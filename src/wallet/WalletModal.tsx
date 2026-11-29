@@ -8,6 +8,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
 import { copyText } from '../lib/clipboard';
 import { addNotification } from '../lib/notifications';
+import { openExternal } from '../lib/nav';
 import { useKeyboardNav } from '../lib/useKeyboardNav';
 import { BaseModal, MODAL_PADDING, ModalSection } from '../ui/BaseModal';
 import { Button } from '../ui/Button';
@@ -220,6 +221,9 @@ export function WalletModal({
   const wcRowShown = wcOn && !(pairing && mobile) && !waiting;
   const wKey = (w: WalletInfo) => w.uuid ?? w.id;
   const otherLink = (w: WalletDef) => otherHref(w, mobile, location.href);
+  // A wallet's website takes the host's external-link confirm; a deep link is the wallet handoff.
+  const openOther = (l: { href: string; deepLink: boolean }) =>
+    l.deepLink ? void window.open(l.href, '_blank', 'noopener,noreferrer') : openExternal(l.href);
   // Keyboard order = the rows in view, top to bottom: Recent, Installed, the WalletConnect row, Other.
   const nav = [
     ...recentRows.map((r) =>
@@ -229,7 +233,7 @@ export function WalletModal({
     ),
     ...installedRows.map((w) => ({ id: wKey(w), run: () => void connectInjected(w) })),
     ...(wcRowShown ? [{ id: 'wc', run: () => setMore(!more) }] : []),
-    ...(otherShown ? otherRows.map((w) => ({ id: `other-${w.id}`, run: () => void window.open(otherLink(w).href, '_blank', 'noopener,noreferrer') })) : []),
+    ...(otherShown ? otherRows.map((w) => ({ id: `other-${w.id}`, run: () => openOther(otherLink(w)) })) : []),
   ];
   const navKey = nav.map((n) => n.id).join('|');
   const navIds = useMemo(() => navKey.split('|'), [navKey]);
