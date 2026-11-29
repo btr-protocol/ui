@@ -5,7 +5,7 @@ export { chartColors, themeColor, seriesColors, seriesSlot, keyColors, assetSlot
 export { ChartPanel, type ChartPanelProps } from './ChartPanel';
 export { Heatmap, type HeatmapProps } from './Heatmap';
 export { Doughnut, type DoughnutProps } from './Doughnut';
-export { Sankey, type SankeyProps } from './Sankey';
+export { Sankey, sankeyNodeKey, type SankeyProps } from './Sankey';
 export { sankeyLayout, placeLabels, orderSides, crossings, type SankeySide, type SankeyLink, type SankeyGeometry, type SankeyNodeBox, type SankeyRibbon, type SankeyLabel } from './sankeyMath';
 export { seriesCss, heatDomain, heatTone, arcs, type HeatDomain, type Slice, type Arc } from './heatmapMath';
 export { ChartStack, type ChartStackProps, type StackPane } from './ChartStack';

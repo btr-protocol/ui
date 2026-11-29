@@ -2,6 +2,10 @@
 // inside the plot over the ribbon ends, so the rails sit flush with the container's edges;
 // both columns share one px-per-value scale, so a source bar and a sink bar mean the same money.
 // Unpriced links are counted by the caller's table, never drawn as a zero-width ribbon.
+//
+// Selection is a caller-owned multi-select set: a ribbon by its link id, a node by its side key
+// (`s:ID` on the left rail, `t:ID` on the right), so one asset sold and bought stays two items.
+import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { cn } from '../lib/cn';
 import {
@@ -11,6 +15,9 @@ import {
   placeLabels,
   sankeyLayout,
 } from './sankeyMath';
+
+/** The selection key of a node: `s:` on the sold (left) rail, `t:` on the bought (right) rail. */
+export const sankeyNodeKey = (rail: 0 | 1, id: string): string => `${rail === 0 ? 's' : 't'}:${id}`;
 
 export interface SankeyProps {
   left: readonly SankeySide[];
@@ -25,13 +32,17 @@ export interface SankeyProps {
   heads?: readonly [string, string];
   /** Node id kept at the bottom of both rails (a Rest bucket); the rest are ordered by `orderSides`. */
   last?: string;
-  /** Hover / click identity of a ribbon, so a side table can follow it. Hover ends when the
-   *  pointer leaves the ribbon; a click pins (`selected`), and `onSelect(null)` asks to unpin
-   *  (click on empty plot, Escape). */
+  /** Hover preview of a ribbon (fine pointers only), so a side table can follow it. */
   onHover?: (id: string | null) => void;
-  onSelect?: (id: string | null) => void;
-  /** The pinned ribbon, outlined; hover still previews others over it. */
-  selected?: string | null;
+  /** Tap/click/Enter toggles an item: a ribbon id or a node key ({@link sankeyNodeKey}). Empty
+   *  space does nothing. */
+  onToggle?: (id: string) => void;
+  /** Escape. */
+  onClear?: () => void;
+  /** Selected ribbon ids and node keys; a non-empty set dims everything it does not touch. */
+  selected?: ReadonlySet<string>;
+  /** A control drawn beside one node (the drill chip); return null for the rest. */
+  nodeAction?: (key: string, label: string) => ComponentChildren;
   /** Accessible summary: what the two columns and the ribbons are. */
   label: string;
   className?: string;
@@ -39,6 +50,8 @@ export interface SankeyProps {
 
 const HEAD = 16;
 const OPACITY = { idle: 0.32, hover: 0.7, dim: 0.08 } as const;
+const NONE: ReadonlySet<string> = new Set();
+const fine = (e: PointerEvent) => e.pointerType === 'mouse';
 
 export function Sankey({
   left,
@@ -50,14 +63,14 @@ export function Sankey({
   heads,
   last,
   onHover,
-  onSelect,
-  selected = null,
+  onToggle,
+  onClear,
+  selected = NONE,
+  nodeAction,
   label,
   className,
 }: SankeyProps) {
   const [hover, setHover] = useState<string | null>(null);
-  // A poll can replace the links under the pointer: an id that no longer exists must not dim the
-  // whole chart or leave the caller's table describing a vanished pair.
   const [walk, setWalk] = useState<number | null>(null);
   const top = heads ? HEAD : 0;
   const sides = orderSides(left, right, links, { last });
@@ -71,37 +84,54 @@ export function Sankey({
   const TEXT = 'pointer-events-none fill-current stroke-bg-1 text-2xs';
   const halo = { 'paint-order': 'stroke', 'stroke-width': 3, 'stroke-linejoin': 'round' } as const;
   const ids = g.ribbons.map((r) => r.id);
-  const known = (id: string | null): id is string => id != null && ids.includes(id);
-  const active = known(hover) ? hover : known(selected) ? selected : null;
-  const walked = walk != null && ids.length > 0 ? ids[((walk % ids.length) + ids.length) % ids.length]! : null;
-  const hot = active ?? walked;
+  // A poll can replace the links under the pointer: an id that no longer exists must not dim.
+  const hovered = hover != null && ids.includes(hover) ? hover : null;
+  const walked =
+    walk != null && ids.length > 0 ? ids[((walk % ids.length) + ids.length) % ids.length]! : null;
+  const touches = (r: { id: string; from: string; to: string }) =>
+    selected.has(r.id) ||
+    selected.has(sankeyNodeKey(0, r.from)) ||
+    selected.has(sankeyNodeKey(1, r.to));
+  const any = [...selected].some(
+    (k) =>
+      ids.includes(k) ||
+      g.ribbons.some((r) => k === sankeyNodeKey(0, r.from) || k === sankeyNodeKey(1, r.to)),
+  );
   const clear = () => {
     setHover(null);
     setWalk(null);
     onHover?.(null);
   };
-  const unpin = () => known(selected) && onSelect?.(null);
   const step = (d: number) => {
     const next = walk == null ? (d > 0 ? 0 : ids.length - 1) : walk + d;
     setWalk(next);
     onHover?.(ids[((next % ids.length) + ids.length) % ids.length]!);
   };
-  const canWalk = ids.length > 0 && (!!onHover || !!onSelect);
+  const canWalk = ids.length > 0 && (!!onHover || !!onToggle);
+  const nodeLabel = new Map([...g.left, ...g.right].map((n) => [n.id, n.label]));
   return (
     <div className={cn('relative min-h-0 w-full', className)} style={{ height }}>
       <svg
-        role="group"
+        role="listbox"
+        aria-multiselectable="true"
         aria-label={`${label}. ${
-          canWalk ? 'Use the arrow keys to step through the flows, Enter to pin one.' : ''
+          canWalk
+            ? 'Use the arrow keys to step through the flows, Enter to select, Escape to clear.'
+            : ''
         }`}
+        aria-activedescendant={walked ? `sk-${walked}` : undefined}
         width={width}
         height={height}
         className="overflow-visible focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         tabIndex={canWalk ? 0 : undefined}
         onPointerLeave={clear}
         onBlur={clear}
-        onClick={unpin}
         onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            clear();
+            onClear?.();
+            return;
+          }
           if (!canWalk) return;
           if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
             e.preventDefault();
@@ -111,10 +141,7 @@ export function Sankey({
             step(-1);
           } else if ((e.key === 'Enter' || e.key === ' ') && walked) {
             e.preventDefault();
-            onSelect?.(walked === selected ? null : walked);
-          } else if (e.key === 'Escape') {
-            clear();
-            unpin();
+            onToggle?.(walked);
           }
         }}
       >
@@ -137,65 +164,112 @@ export function Sankey({
           )}
         <g transform={top ? `translate(0 ${top})` : undefined}>
           {g.ribbons.map((r) => {
-            const on = hot == null || hot === r.id;
             const color = fill({ id: r.id, from: r.from, to: r.to, value: r.value });
-            const pinned = r.id === selected;
+            const on = touches(r);
+            const lit = hovered === r.id || walked === r.id;
             return (
-              <path
-                key={r.id}
-                d={r.d}
-                fill={color}
-                fillOpacity={hot === r.id ? OPACITY.hover : on ? OPACITY.idle : OPACITY.dim}
-                stroke={pinned ? color : undefined}
-                strokeWidth={pinned ? 1.5 : undefined}
-                className="cursor-pointer transition-[fill-opacity]"
-                onPointerEnter={() => {
-                  setHover(r.id);
-                  onHover?.(r.id);
-                }}
-                onPointerLeave={() => {
-                  setHover(null);
-                  onHover?.(null);
-                }}
-                onClick={(e) => {
-                  // Click toggles the pin; the plot's own click (empty space) clears it.
-                  e.stopPropagation();
-                  onSelect?.(pinned ? null : r.id);
-                }}
-              />
+              <g key={r.id}>
+                <path
+                  d={r.d}
+                  fill={color}
+                  fillOpacity={lit ? OPACITY.hover : any && !on ? OPACITY.dim : OPACITY.idle}
+                  stroke={selected.has(r.id) ? 'currentColor' : undefined}
+                  strokeWidth={selected.has(r.id) ? 2 : undefined}
+                  className="pointer-events-none text-fg-0 transition-[fill-opacity]"
+                />
+                {/* The hit target: the ribbon plus a transparent 16 px stroke, so a hairline is tappable. */}
+                <path
+                  id={`sk-${r.id}`}
+                  role="option"
+                  aria-selected={selected.has(r.id)}
+                  aria-label={`${nodeLabel.get(r.from) ?? r.from} to ${nodeLabel.get(r.to) ?? r.to}`}
+                  d={r.d}
+                  fill="transparent"
+                  stroke="transparent"
+                  strokeWidth={16}
+                  className="cursor-pointer"
+                  onPointerEnter={(e) => {
+                    if (!fine(e)) return;
+                    setHover(r.id);
+                    onHover?.(r.id);
+                  }}
+                  onPointerLeave={(e) => {
+                    if (!fine(e)) return;
+                    setHover(null);
+                    onHover?.(null);
+                  }}
+                  onClick={() => onToggle?.(r.id)}
+                />
+              </g>
             );
           })}
         </g>
         {[g.left, g.right].map((side, i) => (
           <g key={i} transform={top ? `translate(0 ${top})` : undefined}>
-            {side.map((n) => (
-              <rect
-                key={n.id}
-                x={n.x}
-                y={n.y}
-                width={n.width}
-                height={n.height}
-                rx={1.5}
-                fill={n.color ?? 'currentColor'}
-                className="text-fg-2"
-              />
-            ))}
-            {placeLabels(side, height - top, i === 0 ? 'left' : 'right').map(({ id, x, y, label: text }) => (
-              <text
-                key={id}
-                x={xOf(i as 0 | 1, x)}
-                y={y}
-                dominant-baseline="middle"
-                text-anchor={anchor(i as 0 | 1)}
-                className={`${TEXT} font-medium text-fg-1`}
-                {...halo}
-              >
-                {text}
-              </text>
-            ))}
+            {side.map((n) => {
+              const key = sankeyNodeKey(i as 0 | 1, n.id);
+              const sel = selected.has(key);
+              return (
+                <rect
+                  key={n.id}
+                  role="option"
+                  aria-selected={sel}
+                  aria-label={`${n.label} ${i === 0 ? 'sold' : 'bought'}`}
+                  x={n.x}
+                  y={n.y}
+                  width={n.width}
+                  height={n.height}
+                  rx={1.5}
+                  fill={n.color ?? 'currentColor'}
+                  fillOpacity={any && !sel ? 0.5 : 1}
+                  stroke={sel ? 'currentColor' : undefined}
+                  strokeWidth={sel ? 2 : undefined}
+                  className="cursor-pointer text-fg-0"
+                  onClick={() => onToggle?.(key)}
+                />
+              );
+            })}
+            {placeLabels(side, height - top, i === 0 ? 'left' : 'right').map(
+              ({ id, x, y, label: text }) => (
+                <text
+                  key={id}
+                  x={xOf(i as 0 | 1, x)}
+                  y={y}
+                  dominant-baseline="middle"
+                  text-anchor={anchor(i as 0 | 1)}
+                  className={`${TEXT} font-medium text-fg-1`}
+                  {...halo}
+                >
+                  {text}
+                </text>
+              ),
+            )}
           </g>
         ))}
       </svg>
+      {nodeAction &&
+        [g.left, g.right].flatMap((side, i) =>
+          side.map((n) => {
+            const action = nodeAction(sankeyNodeKey(i as 0 | 1, n.id), n.label);
+            if (!action) return null;
+            // Past the node's label on the inner side, vertically centred, kept inside the plot.
+            const pad = n.label.length * 6 + 12;
+            const y = Math.min(Math.max(n.y + top + n.height / 2, 14), height - 14);
+            return (
+              <div
+                key={`a${i}${n.id}`}
+                className="absolute -translate-y-1/2"
+                style={
+                  i === 0
+                    ? { left: n.x + n.width + pad, top: y }
+                    : { right: width - n.x + pad, top: y }
+                }
+              >
+                {action}
+              </div>
+            );
+          }),
+        )}
     </div>
   );
 }
