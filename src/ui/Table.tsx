@@ -76,9 +76,9 @@ const PHONE =
   'max-sm:[&_td:first-child]:sticky max-sm:[&_th:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_th:first-child]:left-0 max-sm:[&_td:first-child]:z-base max-sm:[&_th:first-child]:z-base max-sm:[&_td:first-child]:bg-bg-1 max-sm:[&_th:first-child]:bg-bg-1';
 /** THE figure-cell style (see `TableColumn.numeric`): monospace tabular digits so a column of
  *  figures lines up digit by digit; no size of its own, it shares the row's one size. */
-export const NUMERIC_CELL = 'font-mono tabular-nums whitespace-nowrap';
+export const NUMERIC_CELL = 'font-numeric tabular-nums whitespace-nowrap';
 /** THE identifier/time cell text (hash, address, clock): the figure font, muted. */
-export const MONO_CELL = 'font-mono tabular-nums text-fg-2';
+export const MONO_CELL = 'font-numeric tabular-nums text-fg-2';
 /** ONE size for every cell of every table (phones step down to 2xs in `PHONE`): cells never set
  *  their own size, so a row cannot mix sizes. */
 const TABLE_BASE = 'w-full text-xs';
