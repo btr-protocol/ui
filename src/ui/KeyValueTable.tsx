@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { cn } from '../lib/cn';
+import { DATA_TABLE_HEADER } from './Table';
 
 export interface KeyValueRow {
   key: string;
@@ -25,7 +26,7 @@ export function KeyValueTable({ sections, className }: { sections: readonly KeyV
     <div className={cn('surface divide-y divide-border overflow-hidden rounded-lg border border-border bg-bg-1', className)}>
       {sections.map((s) => (
         <section key={s.id}>
-          {s.title && <h4 className="bg-bg-2 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-fg-2">{s.title}</h4>}
+          {s.title && <h4 className={cn(DATA_TABLE_HEADER, 'px-3 py-1.5')}>{s.title}</h4>}
           {s.rows && (
             <dl>
               {s.rows.map((r, i) => (

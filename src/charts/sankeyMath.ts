@@ -251,24 +251,27 @@ export interface SankeyLabel {
 const LABEL_LINE = 11;
 
 /**
- * One line per label, never two on top of each other: the tail of a rail is a run of 1 px nodes,
- * so each label sits on its own node where it can and slides down to the next free line where it
- * cannot. A label that would leave the plot is dropped, not clipped.
+ * One line per label, centred on its own band, never two on top of each other. The tail of a rail
+ * is a run of 1 px nodes, so labels are spread in two passes: down from the top (no overlap), then
+ * up from the plot's bottom (no label pushed out), which keeps the LAST nodes labelled instead of
+ * dropping them. Only when the rail holds more lines than the plot does a label get dropped, from
+ * the smallest bands first (the list order is the rail's, biggest first, `last` bucket at the end).
  */
 export function placeLabels(
   nodes: readonly SankeyNodeBox[],
   height: number,
   rail: 'left' | 'right',
 ): SankeyLabel[] {
-  const out: SankeyLabel[] = [];
-  let floor = -Infinity;
-  for (const n of nodes) {
-    const want = n.y + Math.min(n.height, LABEL_LINE) / 2;
-    const y = Math.max(want, floor + LABEL_LINE);
-    if (y > height - LABEL_LINE / 2) continue;
-    floor = y;
-    // Inside the plot: the left rail's text starts at the bar's right edge, the right rail's ends at its left one.
-    out.push({ id: n.id, label: n.label, x: rail === 'left' ? n.x + n.width : n.x, y });
-  }
-  return out;
+  const room = Math.max(0, Math.floor(height / LABEL_LINE));
+  // Keep the biggest bands when the rail cannot hold a line each.
+  const keep = new Set(
+    [...nodes].sort((a, b) => b.height - a.height).slice(0, room).map((n) => n.id),
+  );
+  const shown = nodes.filter((n) => keep.has(n.id));
+  const ys = shown.map((n) => n.y + n.height / 2);
+  for (let i = 0; i < ys.length; i++) ys[i] = Math.max(ys[i]!, LABEL_LINE / 2, i ? ys[i - 1]! + LABEL_LINE : -Infinity);
+  for (let i = ys.length - 1; i >= 0; i--)
+    ys[i] = Math.min(ys[i]!, height - LABEL_LINE / 2, i < ys.length - 1 ? ys[i + 1]! - LABEL_LINE : Infinity);
+  // Inside the plot: the left rail's text starts at the bar's right edge, the right rail's ends at its left one.
+  return shown.map((n, i) => ({ id: n.id, label: n.label, x: rail === 'left' ? n.x + n.width : n.x, y: ys[i]! }));
 }

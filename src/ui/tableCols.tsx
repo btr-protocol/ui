@@ -15,7 +15,7 @@ export function numCol<R>(
     numeric: true,
     hint: o.hint ? { label, content: o.hint } : undefined,
     getValue: (r) => get(r) ?? null,
-    render: (r) => <span className={o.tone?.(get(r))}>{fmt(get(r))}</span>,
+    render: (r) => <span className={o.tone?.(get(r)) || undefined}>{fmt(get(r))}</span>,
   };
 }
 

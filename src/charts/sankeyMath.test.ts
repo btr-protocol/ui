@@ -71,6 +71,16 @@ describe('sankeyLayout', () => {
     expect(labels[0]!.x).toBe(g.left[0]!.x + g.left[0]!.width);
   });
 
+  test('labels centre on their band and the last node keeps its label', () => {
+    const box = (id: string, y: number, height: number) => ({ id, label: id, x: 0, y, width: 8, height });
+    const nodes = [box('A', 0, 100), box('B', 108, 1), box('C', 117, 1), box('D', 126, 1)];
+    const out = placeLabels(nodes, 130, 'left');
+    expect(out[0]!.y).toBe(50);
+    expect(out.map((l) => l.id)).toEqual(['A', 'B', 'C', 'D']);
+    for (const l of out) expect(l.y).toBeLessThanOrEqual(130 - 11 / 2);
+    for (let i = 1; i < out.length; i++) expect(out[i]!.y - out[i - 1]!.y).toBeGreaterThanOrEqual(11);
+  });
+
   test('degenerate width or height draws nothing rather than inverted geometry', () => {
     const flat = sankeyLayout(L, R, [link('USDC', 'WETH', 10)], 10, 300);
     expect(flat.ribbons).toEqual([]);

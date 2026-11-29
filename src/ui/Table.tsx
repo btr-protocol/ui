@@ -74,9 +74,14 @@ export const ROW_FOCUS =
 const PHONE =
   'max-sm:overflow-x-auto max-sm:[&_table]:min-w-full max-sm:[&_table]:text-2xs max-sm:[&_td]:whitespace-nowrap max-sm:[&_th]:whitespace-nowrap max-sm:[&_td]:px-2 max-sm:[&_th]:px-2 ' +
   'max-sm:[&_td:first-child]:sticky max-sm:[&_th:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_th:first-child]:left-0 max-sm:[&_td:first-child]:z-base max-sm:[&_th:first-child]:z-base max-sm:[&_td:first-child]:bg-bg-1 max-sm:[&_th:first-child]:bg-bg-1';
-/** The one figure-cell style (see `TableColumn.numeric`). */
-export const NUMERIC_CELL = 'font-numeric whitespace-nowrap';
-const TABLE_BASE = 'w-full text-sm';
+/** THE figure-cell style (see `TableColumn.numeric`): monospace tabular digits so a column of
+ *  figures lines up digit by digit; no size of its own, it shares the row's one size. */
+export const NUMERIC_CELL = 'font-mono tabular-nums whitespace-nowrap';
+/** THE identifier/time cell text (hash, address, clock): the figure font, muted. */
+export const MONO_CELL = 'font-mono tabular-nums text-fg-2';
+/** ONE size for every cell of every table (phones step down to 2xs in `PHONE`): cells never set
+ *  their own size, so a row cannot mix sizes. */
+const TABLE_BASE = 'w-full text-xs';
 
 /** A figure column right-aligns (header included) unless it says otherwise. */
 const colAlign = (c: { align?: 'left' | 'right' | 'center'; numeric?: boolean }) =>
@@ -716,7 +721,7 @@ export function Table<Row>({
               <div className={desktop}>
                 <table
                   ref={headRef}
-                  className={cn(TABLE_BASE, compact && 'text-xs')}
+                  className={TABLE_BASE}
                   style={{ paddingRight: sbGutter }}
                 >
                   <thead className={noHeader ? 'sr-only' : undefined}>{head}</thead>
@@ -741,7 +746,7 @@ export function Table<Row>({
                   <table
                     data-table={variant}
                     {...tableRole}
-                    className={cn(TABLE_BASE, 'table-fixed', compact && 'text-xs')}
+                    className={cn(TABLE_BASE, 'table-fixed')}
                   >
                     {colW.length === columns.length && (
                       <colgroup>
@@ -835,7 +840,7 @@ export function Table<Row>({
               )}
               style={maxHeight ? { maxHeight } : undefined}
             >
-              <table data-table={variant} {...tableRole} className={cn(TABLE_BASE, compact && 'text-xs')}>
+              <table data-table={variant} {...tableRole} className={TABLE_BASE}>
                 <thead className={noHeader ? 'sr-only' : undefined}>{head}</thead>
                 <tbody>
                   {pinned?.map((row, idx) => (
