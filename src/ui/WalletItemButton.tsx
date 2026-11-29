@@ -21,7 +21,9 @@ interface WalletItemButtonProps {
   /** Renders a real link (long-press / open-in-app work) instead of a button; the row is a button
    *  again while it is unset or `disabled`. */
   href?: string;
-  /** With `href`: a page outside this app, opened in a new tab (`noopener noreferrer`). */
+  /** With `href`: a page outside this app, opened in a new tab (`noopener noreferrer`). Without it the
+   *  href is a wallet handoff (deep/universal link), marked `data-wallet-launch` so a host link-out
+   *  guard lets the row's own launch run. */
   external?: boolean;
   disabled?: boolean;
   variant?: WalletItemVariant;
@@ -107,7 +109,7 @@ export function WalletItemButton({
       {content}
     </div>
   ) : href && !off ? (
-      <a href={href} className={cls} onClick={onClick} aria-label={ariaLabel} {...(external && { target: '_blank', rel: 'noopener noreferrer' })}>
+      <a href={href} className={cls} onClick={onClick} aria-label={ariaLabel} {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : { 'data-wallet-launch': '' })}>
         {content}
       </a>
     ) : (
