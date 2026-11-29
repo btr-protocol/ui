@@ -15,6 +15,7 @@ import {
   placeLabels,
   sankeyLayout,
 } from './sankeyMath';
+import { MARK_DIM, MARK_FILL, MARK_LABEL, MARK_STROKE } from './marks';
 
 /** The selection key of a node: `s:` on the sold (left) rail, `t:` on the bought (right) rail. */
 export const sankeyNodeKey = (rail: 0 | 1, id: string): string => `${rail === 0 ? 's' : 't'}:${id}`;
@@ -49,7 +50,6 @@ export interface SankeyProps {
 }
 
 const HEAD = 16;
-const OPACITY = { idle: 0.32, hover: 0.7, dim: 0.08 } as const;
 const NONE: ReadonlySet<string> = new Set();
 const fine = (e: PointerEvent) => e.pointerType === 'mouse';
 
@@ -122,7 +122,7 @@ export function Sankey({
         aria-activedescendant={walked ? `sk-${walked}` : undefined}
         width={width}
         height={height}
-        className="overflow-visible focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="overflow-visible outline-none"
         tabIndex={canWalk ? 0 : undefined}
         onPointerLeave={clear}
         onBlur={clear}
@@ -172,9 +172,10 @@ export function Sankey({
                 <path
                   d={r.d}
                   fill={color}
-                  fillOpacity={lit ? OPACITY.hover : any && !on ? OPACITY.dim : OPACITY.idle}
-                  stroke={selected.has(r.id) ? 'currentColor' : undefined}
-                  strokeWidth={selected.has(r.id) ? 2 : undefined}
+                  fillOpacity={lit ? MARK_FILL.hover : any && !on ? MARK_FILL.dim : MARK_FILL.idle}
+                  stroke={selected.has(r.id) || walked === r.id ? 'currentColor' : undefined}
+                  strokeWidth={selected.has(r.id) ? MARK_STROKE : walked === r.id ? 1 : undefined}
+                  strokeDasharray={walked === r.id && !selected.has(r.id) ? '3 2' : undefined}
                   className="pointer-events-none text-fg-0 transition-[fill-opacity]"
                 />
                 {/* The hit target: the ribbon plus a transparent 16 px stroke, so a hairline is tappable. */}
@@ -221,10 +222,11 @@ export function Sankey({
                   height={n.height}
                   rx={1.5}
                   fill={n.color ?? 'currentColor'}
-                  fillOpacity={any && !sel ? 0.5 : 1}
+                  fillOpacity={any && !sel ? MARK_DIM : 1}
                   stroke={sel ? 'currentColor' : undefined}
-                  strokeWidth={sel ? 2 : undefined}
-                  className="cursor-pointer text-fg-0"
+                  strokeWidth={sel ? MARK_STROKE : undefined}
+                  // Keyboard focus shows on the node itself (dashed stroke), never as a ring on the plot.
+                  className="cursor-pointer text-fg-0 outline-none focus-visible:[stroke-dasharray:3_2] focus-visible:[stroke-width:2px] focus-visible:[stroke:currentColor]"
                   tabIndex={onToggle ? 0 : undefined}
                   onClick={() => onToggle?.(key)}
                   onKeyDown={(e) => {
@@ -245,7 +247,7 @@ export function Sankey({
                   y={y}
                   dominant-baseline="middle"
                   text-anchor={anchor(i as 0 | 1)}
-                  className={`${TEXT} font-medium text-fg-1`}
+                  className={`${TEXT} ${MARK_LABEL}`}
                   {...halo}
                 >
                   {text}
