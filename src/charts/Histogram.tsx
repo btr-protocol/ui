@@ -1,6 +1,7 @@
 // Histogram: bars of a distribution, drawn at the panel's real pixel size (full width, full height), with an optional normal overlay scaled to the
 // same bins, vertical markers whose labels never overprint, a log-count axis, and the end bins marked as overflow / underflow. SVG, tokens only.
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { formatPercentSig } from '@btr-protocol/sdk/utils/format';
 import { cn } from '../lib/cn';
 import { type Bins, normalPdf } from './seriesMath';
 
@@ -100,7 +101,7 @@ export function Histogram({ edges, counts, format, normal, markers = [], logCoun
           const edge = edgeBins && (i === 0 || i === n - 1);
           return (
             <rect key={edges[i]} x={sx(edges[i]) + 0.5} y={sy(c)} width={Math.max(1, sx(edges[i + 1]) - sx(edges[i]) - 1)} height={Math.max(0, H - bottom - sy(c))} rx="1" fill="var(--series-2)" opacity={edge ? 0.4 : 0.8}>
-              <title>{`${edge && i === 0 ? '<= ' : ''}${format(edges[i])} to ${format(edges[i + 1])}${edge && i === n - 1 ? ' and beyond' : ''}: ${c} (${((c / total) * 100).toFixed(1)}%)`}</title>
+              <title>{`${edge && i === 0 ? '<= ' : ''}${format(edges[i])} to ${format(edges[i + 1])}${edge && i === n - 1 ? ' and beyond' : ''}: ${c} (${formatPercentSig((c / total) * 100)})`}</title>
             </rect>
           );
         })}

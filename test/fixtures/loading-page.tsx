@@ -3,7 +3,7 @@
 import { render } from 'preact';
 import { useState } from 'preact/hooks';
 import type { Cell } from '../../src/lib/cell';
-import { Loader, Button, Figure, Hairline, Skeleton, Spinner, ValuePlaceholder } from '../../src/ui';
+import { Loader, Button, Figure, Skeleton, Spinner, ValuePlaceholder } from '../../src/ui';
 
 const v = new URLSearchParams(location.search).get('v') ?? 'all';
 const fmt = (n: number) => n.toFixed(2);
@@ -56,8 +56,7 @@ function App() {
         </table>
       </div>
       <div className="relative max-w-xs rounded-md border border-border bg-bg-1 p-4">
-        <Hairline />
-        <div className="mb-3 text-fg-2">Card: refreshing in the background</div>
+        <div className="mb-3 text-fg-2">Card: loading</div>
         <Skeleton lines={3} />
         <div className="mt-3 flex items-center gap-2"><span>TVL</span><ValuePlaceholder ch={8} /><span id="cascade"><Spinner className="hidden text-warning bg-bg-3" /></span><span id="plain"><Spinner /></span><span id="solo"><Figure ch={6} cell={{ s: 'loading' }} format={fmt} /></span></div>
       </div>

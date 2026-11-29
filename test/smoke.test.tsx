@@ -78,7 +78,7 @@ import {
 test('formatters: sdk core, metric dash, amount ladder', () => {
   expect(formatCompact(1234567)).toBe('1.23M');
   expect(fmtUsd(null)).toBe('-');
-  expect(fmtApr(0.12)).toBe('12%');
+  expect(fmtApr(0.12)).toBe('12.00%');
   expect(formatBalance(0)).toBe('-');
   expect(parseAmountInput('1,2.3.4')).toBe('12.34');
   expect(formatAmountDisplay('1234567.5')).toBe('1,234,567.5');

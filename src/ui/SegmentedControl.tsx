@@ -8,6 +8,7 @@
 //   attached  browser-style: the strip sits on the top edge of the card the tabs control and the
 //             active tab shares the card's surface (styles/button-group.css, `.tabs-*`). Pass the
 //             card's content as `children` (rendered as the tabpanel), or `panelId` when the panel is yours.
+//   nav       independent ghost items spaced apart, the active one lit: the header nav's look (Header NavButton), no group border.
 //
 // Overflow: ONE line that scrolls (the active tab is centred, `seg-fade` masks the edge with more).
 // A tab strip that wraps would stack the active tab's merge with the card on several rows.
@@ -43,8 +44,8 @@ export type SegmentedControlProps<T extends string> = TablistName & {
   size?: 'xs' | 'sm' | 'md';
   /** Every option as wide as the widest label (toggles that should not jump or look ragged). */
   equal?: boolean;
-  /** `group` (default): a plain ButtonGroup. `attached`: the strip sits on the top edge of the card it controls. */
-  presentation?: 'group' | 'attached';
+  /** `group` (default): a plain ButtonGroup. `attached`: the strip sits on the top edge of the card it controls. `nav`: header-nav items (ghost, spaced, no border). */
+  presentation?: 'group' | 'attached' | 'nav';
   /** attached only: a primary accent on the active tab's top edge (default true; false = flush with the card). */
   accent?: boolean;
   /** `auto` (default): arrows move focus AND select. `manual`: arrows move focus only, Enter / Space selects (for tabs whose change is expensive: a route or a fetch). */
@@ -77,12 +78,13 @@ export function SegmentedControl<T extends string>({
   const scroller = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const attached = presentation === 'attached';
+  const nav = presentation === 'nav';
   const hasPanel = attached && children != null;
   const controls = panelId ?? (hasPanel ? `${id}-panel` : undefined); // ONE id: the built-in panel carries exactly it
   const panel = useRef<HTMLDivElement>(null);
   const btnSize = size === 'xs' ? 'xs' : 'sm';
   // Inside a HeaderBar the segments are toolbar cells (the chart toolbar's timeframe row), not a boxed group.
-  const inHeader = useContext(InHeader) && !attached;
+  const inHeader = useContext(InHeader) && presentation === 'group';
   const on = options.filter((o) => !o.disabled);
   // Roving tabindex: the selected tab is the one tab stop (else the first enabled one).
   const stop = on.some((o) => o.value === value) ? value : on[0]?.value;
@@ -153,7 +155,7 @@ export function SegmentedControl<T extends string>({
       aria-label={label}
       aria-labelledby={labelledby}
       onKeyDown={onKeyDown}
-      className={inHeader ? 'flex items-stretch' : cn(
+      className={inHeader ? 'flex items-stretch' : nav ? cn('flex items-center gap-1', className) : cn(
         'btn-group',
         equal && 'btn-group-equal',
         attached ? ['btn-group-attached', accent && 'btn-group-accent'] : ['btn-group-scroll seg-fade', className],
@@ -176,7 +178,8 @@ export function SegmentedControl<T extends string>({
           tabIndex: opt.value === stop ? 0 : -1,
           title: opt.title,
         } as const;
-        const dim = opt.disabled && 'cursor-not-allowed opacity-50 hover:border-transparent hover:bg-glass';
+        const dim = cn(opt.disabled && 'cursor-not-allowed opacity-50 hover:border-transparent hover:bg-glass', nav && ['whitespace-nowrap', equal && 'flex-1']);
+        const variant = nav ? ('ghost' as const) : undefined;
         if (inHeader) {
           return (
             <button key={opt.value} {...tab} type="button" onClick={pick} className={cn(TOOLBAR_CELL, 'border-border [&+&]:border-l', selected && 'toolbar-btn-active', opt.disabled && 'cursor-not-allowed opacity-50')}>
@@ -190,7 +193,9 @@ export function SegmentedControl<T extends string>({
             {...tab}
             href={safeHref(opt.href)}
             size={btnSize}
+            variant={variant}
             active={selected}
+            className={dim || undefined}
             onClick={(e: MouseEvent) => {
               if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return;
               e.preventDefault();
@@ -200,7 +205,7 @@ export function SegmentedControl<T extends string>({
             {opt.label}
           </Button>
         ) : (
-          <Button key={opt.value} {...tab} type="button" size={btnSize} active={selected} className={dim} onClick={pick}>
+          <Button key={opt.value} {...tab} type="button" size={btnSize} variant={variant} active={selected} className={dim || undefined} onClick={pick}>
             {opt.label}
           </Button>
         );

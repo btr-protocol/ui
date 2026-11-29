@@ -1,4 +1,4 @@
-/* Kit loaders: Loader (section), Skeleton / ValuePlaceholder (cell), Hairline, ProgressSteps pending, Spinner (button actions only). SELF-CONTAINED: needs only styles/tokens.css
+/* Kit loaders: Loader (section), Skeleton / ValuePlaceholder (cell), ProgressSteps pending, Spinner (button actions only). SELF-CONTAINED: needs only styles/tokens.css
    (--bg-3, --fg-0, --fg-1, --fg-primary, --line-ui, --dur-spin, --dur-sweep, --ease-linear); no Tailwind layer. Imported by index.css; an app
    that takes only tokens.css + button-group.css imports `@btr-protocol/ui/styles/loaders.css` as well. The one Tailwind class named here,
    `animate-spin`, is matched only so the kit keyframes win over Tailwind's own `spin`. */
@@ -10,8 +10,7 @@
   overflow: hidden;
   background-color: var(--bg-3);
 }
-.sk::after,
-.hairline::after {
+.sk::after {
   content: "";
   position: absolute;
   inset-block: 0;
@@ -21,8 +20,7 @@
   animation: loader-sweep var(--dur-sweep) var(--ease-linear) infinite; /* */
 }
 .sk { --sweep: color-mix(in srgb, var(--fg-0) 14%, transparent); }
-.sk:dir(rtl)::after,
-.hairline:dir(rtl)::after {
+.sk:dir(rtl)::after {
   background: linear-gradient(270deg, transparent 0%, var(--sweep) 50%, transparent 100%);
   animation-name: loader-sweep-rtl;
 }
@@ -44,30 +42,6 @@
 /* Reserved figure widths (tabular figures): a skeleton and its value take the same room. */
 .ch-4 { min-width: 4ch } .ch-5 { min-width: 5ch } .ch-6 { min-width: 6ch } .ch-7 { min-width: 7ch }
 .ch-8 { min-width: 8ch } .ch-10 { min-width: 10ch } .ch-12 { min-width: 12ch }
-/* Hairline: a 2px sweep on the top edge of a `relative` parent, for a refresh while the old value stays. */
-.hairline {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline: 0;
-  height: 2px;
-  overflow: hidden;
-  pointer-events: none;
-  --sweep: var(--fg-primary);
-}
-/* refreshing: the old value stays; a 2px hairline sweeps the top edge of the element (no extra node). */
-.refreshing { position: relative; }
-.refreshing::before {
-  content: "";
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline: 0;
-  height: 2px;
-  pointer-events: none;
-  background: linear-gradient(90deg, transparent 0%, var(--fg-primary) 50%, transparent 100%);
-  transform: translateX(-100%);
-  animation: loader-sweep var(--dur-sweep) var(--ease-linear) infinite;
-}
-.refreshing:dir(rtl)::before { animation-name: loader-sweep-rtl; }
 /* Spinner: a conic arc masked to a ring (the -webkit- mask for Safari), one turn per --dur-spin. User-initiated pending only. */
 :where(.spinner) { /* size and shape at zero specificity: w-* / h-* from className win */
   width: 1rem;
@@ -121,7 +95,6 @@
 }
 /* Lite mode (a consumer's `[data-lite]` on :root): data sweeps hold still, like reduced motion. */
 :root[data-lite] .sk::after,
-:root[data-lite] .hairline::after,
 :root[data-lite] .progress-pending::after {
   animation: none;
   transform: none;
@@ -133,7 +106,6 @@
   /* Loaders: data shimmer holds still (a static block still reads as "not here yet"); the spinner keeps turning, slowly
      (>= 2 s), because a frozen ring looks hung. The class beats the `*` rule above on specificity at equal !important. */
   .sk::after,
-  .hairline::after,
   .progress-pending::after {
     animation: none !important;
     transform: none !important;

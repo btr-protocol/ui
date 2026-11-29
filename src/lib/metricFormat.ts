@@ -97,11 +97,10 @@ export function weightedRate<T>(
 
 /** Input already in percent units (12.5 → "12.5%"). */
 
-/** Ratio 0-1 (or >1 coverage) → percent string, through the shared adaptive formatter:
- *  three significant figures at every magnitude, so a 0.42% rate never reads as "0%". */
+/** Ratio 0-1 (or >1 coverage) → percent string through THE percent law (`formatPercentSig`). */
 export function fmtRatio(v: number | null | undefined, stale = false, _decimals = 2): string {
   if (stale || v == null || !Number.isFinite(v)) return DASH;
-  return formatPercentSig(v * 100, 3);
+  return formatPercentSig(v * 100);
 }
 
 /**
@@ -114,19 +113,9 @@ export function fmtApr(v: number | null | undefined, stale = false): string {
   return formatYield(v * 100);
 }
 
-/**
- * Allocation / share column: `pct` is already in percent units (0.912 = 0.912%).
- * Floored (never rounded up) to 0.01% with exactly 2 decimals, so the cell is at most "100.00%" wide
- * and never switches to subscript notation. Anything above 0 but under 0.01% reads "<0.01%": an
- * allocation that small is insignificant, which is why this deliberately differs from the auto
- * formatter (`formatPercentSig`) used for rates.
- */
+/** Allocation / share column: `pct` already in percent units (0.912 = 0.912%), THE percent law. */
 export function fmtShare(pct: number | null | undefined): string {
-  if (pct == null || !Number.isFinite(pct)) return DASH;
-  if (pct < 0) return `-${fmtShare(-pct)}`;
-  if (pct === 0) return '0.00%';
-  const floored = Math.floor(pct * 100 + 1e-9) / 100; // 1e-9: 0.29 * 100 = 28.999999999999996
-  return floored < 0.01 ? '<0.01%' : `${floored.toFixed(2)}%`;
+  return pct == null || !Number.isFinite(pct) ? DASH : formatPercentSig(pct);
 }
 
 /** Window length from milliseconds: "7d", "36h", "20m". Missing = dash. */

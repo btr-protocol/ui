@@ -31,17 +31,12 @@ export function ValuePlaceholder({ ch = 6, className }: { ch?: Ch; className?: s
 }
 export type Ch = 4 | 5 | 6 | 7 | 8 | 10 | 12;
 
-/** A 2px sweep along the top edge of a `relative` parent: a refresh in the background while the old value stays. */
-export function Hairline({ active = true }: { active?: boolean }) {
-  return active ? <span aria-hidden="true" className="hairline" /> : null;
-}
-
 /** THE section loader: while `busy`, the region keeps its layout but its content is hidden under one centred Spinner (`.loader`),
  *  so tiles, panels and tables that load together show no number, dash or word. `aria-busy` on the region and ONE visually hidden
  *  `role="status"` that stays mounted OUTSIDE it (a live region must exist before its text changes). `error` (a short line) is the section's
  *  ONE `role="alert"`: its cells render the error mark but never their own alert. Content that has nothing to hold (a depth pane before its
  *  first answer) renders a `DataSpinner` instead of a Loader, so no hidden children sit under the sweep. A held value that
- *  refreshes gets `className={refreshing(busy)}` (a CSS hairline), never a Loader. */
+ *  refreshes stays as is: no bar, no Loader. */
 export function Loader({ busy, label = 'Loading', error, className, children }: { busy: boolean; label?: string; error?: string; className?: string; children?: ComponentChildren }) {
   return (
     <>
@@ -55,5 +50,3 @@ export function Loader({ busy, label = 'Loading', error, className, children }: 
   );
 }
 
-/** Class for a background refresh over a value that stays visible: a 2px hairline sweeps its top edge (CSS only, no node). */
-export const refreshing = (busy: boolean): string | undefined => (busy ? 'refreshing' : undefined);

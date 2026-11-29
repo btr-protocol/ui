@@ -40,14 +40,14 @@ export interface FigureProps<T> {
 /** THE renderer of a figure: one state, one look, everywhere. Stateless (the data hook decides the Cell with `toCell`) and LIGHT: a value,
  *  unavailable and na are one text node in one span (`title` carries the reason), never a focus stop. Unavailable is the one `-`; error is a
  *  different mark (warning icon / "Not read") and carries NO `role="alert"`: the section (`Loader error`, the table, the banner) owns the one alert.
- *  A loading figure announces itself unless it sits in a busy `Loader`. A refresh over a held value is `refreshing` (a CSS hairline on the span). */
+ *  A loading figure announces itself unless it sits in a busy `Loader`. A refresh over a held value keeps the value as is (no bar): a section that loads uses `Loader`. */
 export function Figure<T>({ cell, format, ch, className, placeholderClassName, label, variant = 'cell' }: FigureProps<T>) {
   const inBusy = useInBusy();
   const cls = (more?: string) => cn('inline-block tabular-nums', ch && `ch-${ch}`, more, className);
   switch (cell.s) {
     case 'value':
       return (
-        <span data-state="value" className={cls(cell.refreshing ? 'refreshing' : undefined)}>
+        <span data-state="value" className={cls()}>
           {format(cell.v)}
         </span>
       );

@@ -4,7 +4,7 @@ import { DASH } from './metricPhase';
  *  Kinds: value (a real number, 0 included), loading (skeleton; "measuring" is loading too), unavailable (the one glyph), error (short message + retry). Never a made-up 0.
  *  `asOf` is epoch ms. Decided ONCE, in the data hook (`toCell`); `Figure` only draws it (stateless: no timers, no state). */
 export type Cell<T> =
-  | { s: 'value'; v: T; asOf?: number; /** A refresh is in flight while this value stays: draw the `refreshing` hairline, never a loader. */ refreshing?: boolean }
+  | { s: 'value'; v: T; asOf?: number; /** A refresh is in flight while this value stays: the value stays as is, never a loader or bar. */ refreshing?: boolean }
   | { s: 'stale'; v: T; asOf: number }
   | { s: 'loading' }
   | { s: 'error'; retry?: () => void }
