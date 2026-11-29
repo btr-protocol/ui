@@ -2,15 +2,15 @@
 // inside the plot over the ribbon ends, so the rails sit flush with the container's edges;
 // both columns share one px-per-value scale, so a source bar and a sink bar mean the same money.
 // Unpriced links are counted by the caller's table, never drawn as a zero-width ribbon.
-import { useState } from "preact/hooks";
-import { cn } from "../lib/cn";
+import { useState } from 'preact/hooks';
+import { cn } from '../lib/cn';
 import {
   type SankeyLink,
   type SankeySide,
   orderSides,
   placeLabels,
   sankeyLayout,
-} from "./sankeyMath";
+} from './sankeyMath';
 
 export interface SankeyProps {
   left: readonly SankeySide[];
@@ -63,18 +63,17 @@ export function Sankey({
   const sides = orderSides(left, right, links, { last });
   const g = sankeyLayout(sides.left, sides.right, links, width, height - top);
   const color = new Map([...sides.left, ...sides.right].map((n) => [n.id, n.color]));
-  const fill = ribbonColor ?? ((l: SankeyLink) => color.get(l.from) ?? "currentColor");
+  const fill = ribbonColor ?? ((l: SankeyLink) => color.get(l.from) ?? 'currentColor');
   // The caption and the node labels share one anchor per rail: the bar's inner edge plus a pad.
   const xOf = (rail: 0 | 1, x: number) => (rail === 0 ? x + 4 : x - 4);
-  const anchor = (rail: 0 | 1) => (rail === 0 ? "start" : "end");
+  const anchor = (rail: 0 | 1) => (rail === 0 ? 'start' : 'end');
   // Text over ribbons: a background halo keeps it legible at any ribbon opacity; it never eats clicks.
-  const TEXT = "pointer-events-none fill-current stroke-bg-1 text-2xs";
-  const halo = { "paint-order": "stroke", "stroke-width": 3, "stroke-linejoin": "round" } as const;
+  const TEXT = 'pointer-events-none fill-current stroke-bg-1 text-2xs';
+  const halo = { 'paint-order': 'stroke', 'stroke-width': 3, 'stroke-linejoin': 'round' } as const;
   const ids = g.ribbons.map((r) => r.id);
   const known = (id: string | null): id is string => id != null && ids.includes(id);
   const active = known(hover) ? hover : known(selected) ? selected : null;
-  const walked =
-    walk != null && ids.length > 0 ? ids[((walk % ids.length) + ids.length) % ids.length]! : null;
+  const walked = walk != null && ids.length > 0 ? ids[((walk % ids.length) + ids.length) % ids.length]! : null;
   const hot = active ?? walked;
   const clear = () => {
     setHover(null);
@@ -89,11 +88,11 @@ export function Sankey({
   };
   const canWalk = ids.length > 0 && (!!onHover || !!onSelect);
   return (
-    <div className={cn("relative min-h-0 w-full", className)} style={{ height }}>
+    <div className={cn('relative min-h-0 w-full', className)} style={{ height }}>
       <svg
         role="group"
         aria-label={`${label}. ${
-          canWalk ? "Use the arrow keys to step through the flows, Enter to pin one." : ""
+          canWalk ? 'Use the arrow keys to step through the flows, Enter to pin one.' : ''
         }`}
         width={width}
         height={height}
@@ -104,16 +103,16 @@ export function Sankey({
         onClick={unpin}
         onKeyDown={(e) => {
           if (!canWalk) return;
-          if (e.key === "ArrowDown" || e.key === "ArrowRight") {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
             e.preventDefault();
             step(1);
-          } else if (e.key === "ArrowUp" || e.key === "ArrowLeft") {
+          } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
             e.preventDefault();
             step(-1);
-          } else if ((e.key === "Enter" || e.key === " ") && walked) {
+          } else if ((e.key === 'Enter' || e.key === ' ') && walked) {
             e.preventDefault();
-            onSelect?.(walked);
-          } else if (e.key === "Escape") {
+            onSelect?.(walked === selected ? null : walked);
+          } else if (e.key === 'Escape') {
             clear();
             unpin();
           }
@@ -177,25 +176,23 @@ export function Sankey({
                 width={n.width}
                 height={n.height}
                 rx={1.5}
-                fill={n.color ?? "currentColor"}
+                fill={n.color ?? 'currentColor'}
                 className="text-fg-2"
               />
             ))}
-            {placeLabels(side, height - top, i === 0 ? "left" : "right").map(
-              ({ id, x, y, label: text }) => (
-                <text
-                  key={id}
-                  x={xOf(i as 0 | 1, x)}
-                  y={y}
-                  dominant-baseline="middle"
-                  text-anchor={anchor(i as 0 | 1)}
-                  className={`${TEXT} font-medium text-fg-1`}
-                  {...halo}
-                >
-                  {text}
-                </text>
-              ),
-            )}
+            {placeLabels(side, height - top, i === 0 ? 'left' : 'right').map(({ id, x, y, label: text }) => (
+              <text
+                key={id}
+                x={xOf(i as 0 | 1, x)}
+                y={y}
+                dominant-baseline="middle"
+                text-anchor={anchor(i as 0 | 1)}
+                className={`${TEXT} font-medium text-fg-1`}
+                {...halo}
+              >
+                {text}
+              </text>
+            ))}
           </g>
         ))}
       </svg>

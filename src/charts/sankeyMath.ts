@@ -47,14 +47,7 @@ export interface SankeyGeometry {
 }
 
 /** A plot that cannot hold its own labels and bars: draw nothing rather than inside-out geometry. */
-const EMPTY: SankeyGeometry = {
-  left: [],
-  right: [],
-  ribbons: [],
-  leftTotal: 0,
-  rightTotal: 0,
-  scale: 0,
-};
+const EMPTY: SankeyGeometry = { left: [], right: [], ribbons: [], leftTotal: 0, rightTotal: 0, scale: 0 };
 
 const sum = (m: Map<string, number>, id: string): number => m.get(id) ?? 0;
 const MIN_BAR = 1;
@@ -82,8 +75,7 @@ export function sankeyLayout(
   // rails touch the container's edges); never more than half the plot.
   const label = Math.max(0, Math.min(opts.label ?? 0, (width - nodeWidth) / 2));
   const priced = links.filter(
-    (l): l is SankeyLink & { value: number } =>
-      l.value != null && Number.isFinite(l.value) && l.value > 0,
+    (l): l is SankeyLink & { value: number } => l.value != null && Number.isFinite(l.value) && l.value > 0,
   );
   const lt = new Map<string, number>();
   const rt = new Map<string, number>();
@@ -97,11 +89,7 @@ export function sankeyLayout(
 
   // Bar height from the node's own priced total, floored at a hairline; its ribbons stack by the
   // same values, so they always fit inside it (a sub-pixel ribbon is drawn thin, not widened).
-  const heightsOf = (
-    side: readonly SankeySide[],
-    totals: Map<string, number>,
-    s: number,
-  ): Map<string, number> => {
+  const heightsOf = (side: readonly SankeySide[], totals: Map<string, number>, s: number): Map<string, number> => {
     const h = new Map<string, number>();
     for (const n of side) h.set(n.id, Math.max(MIN_BAR, sum(totals, n.id) * s));
     return h;
@@ -133,11 +121,7 @@ export function sankeyLayout(
   const xR = width - label - nodeWidth;
   // Ribbons need room between the rails; a sliver draws nothing rather than inverted geometry.
   if (!(xR - xL > 2 * nodeWidth)) return EMPTY;
-  const place = (
-    side: readonly SankeySide[],
-    h: Map<string, number>,
-    x: number,
-  ): SankeyNodeBox[] => {
+  const place = (side: readonly SankeySide[], h: Map<string, number>, x: number): SankeyNodeBox[] => {
     let y = 0;
     return side.map((n) => {
       const box = { ...n, x, y, width: nodeWidth, height: h.get(n.id) ?? MIN_BAR };
@@ -164,14 +148,8 @@ export function sankeyLayout(
     }
     return y;
   };
-  const yFrom = offsets(
-    (l) => l.from,
-    (l) => at(ri, l.to),
-  );
-  const yTo = offsets(
-    (l) => l.to,
-    (l) => at(li, l.from),
-  );
+  const yFrom = offsets((l) => l.from, (l) => at(ri, l.to));
+  const yTo = offsets((l) => l.to, (l) => at(li, l.from));
   const ribbons: SankeyRibbon[] = [];
   for (const l of priced) {
     const s = lb.get(l.from);
@@ -194,17 +172,10 @@ export function sankeyLayout(
 }
 
 const pricedOf = (links: readonly SankeyLink[]) =>
-  links.filter(
-    (l): l is SankeyLink & { value: number } =>
-      l.value != null && Number.isFinite(l.value) && l.value > 0,
-  );
+  links.filter((l): l is SankeyLink & { value: number } => l.value != null && Number.isFinite(l.value) && l.value > 0);
 
 /** Value-weighted ribbon crossings of an ordering: two ribbons cross when their ends swap order. */
-export function crossings(
-  left: readonly SankeySide[],
-  right: readonly SankeySide[],
-  links: readonly SankeyLink[],
-): number {
+export function crossings(left: readonly SankeySide[], right: readonly SankeySide[], links: readonly SankeyLink[]): number {
   const li = new Map(left.map((n, i) => [n.id, i]));
   const ri = new Map(right.map((n, i) => [n.id, i]));
   const ls = pricedOf(links).filter((l) => li.has(l.from) && ri.has(l.to));
@@ -213,8 +184,7 @@ export function crossings(
     for (let j = i + 1; j < ls.length; j++) {
       const a = ls[i]!;
       const b = ls[j]!;
-      if ((li.get(a.from)! - li.get(b.from)!) * (ri.get(a.to)! - ri.get(b.to)!) < 0)
-        c += a.value * b.value;
+      if ((li.get(a.from)! - li.get(b.from)!) * (ri.get(a.to)! - ri.get(b.to)!) < 0) c += a.value * b.value;
     }
   return c;
 }
@@ -232,21 +202,18 @@ export function orderSides(
   opts: { last?: string; passes?: number } = {},
 ): { left: SankeySide[]; right: SankeySide[] } {
   const priced = pricedOf(links);
-  const total = (end: "from" | "to") => {
+  const total = (end: 'from' | 'to') => {
     const m = new Map<string, number>();
     for (const l of priced) m.set(l[end], (m.get(l[end]) ?? 0) + l.value);
     return m;
   };
-  const pin = (a: SankeySide, b: SankeySide) =>
-    Number(a.id === opts.last) - Number(b.id === opts.last);
+  const pin = (a: SankeySide, b: SankeySide) => Number(a.id === opts.last) - Number(b.id === opts.last);
   const byTotal = (side: readonly SankeySide[], t: Map<string, number>) =>
-    [...side].sort(
-      (a, b) => pin(a, b) || (t.get(b.id) ?? 0) - (t.get(a.id) ?? 0) || a.id.localeCompare(b.id),
-    );
+    [...side].sort((a, b) => pin(a, b) || (t.get(b.id) ?? 0) - (t.get(a.id) ?? 0) || a.id.localeCompare(b.id));
   // Barycentre of `side` against the fixed order of the other rail; a node with no partner keeps its place.
-  const sweep = (side: SankeySide[], fixed: SankeySide[], mine: "from" | "to") => {
+  const sweep = (side: SankeySide[], fixed: SankeySide[], mine: 'from' | 'to') => {
     const pos = new Map(fixed.map((n, i) => [n.id, i]));
-    const other = mine === "from" ? "to" : "from";
+    const other = mine === 'from' ? 'to' : 'from';
     const bary = new Map<string, number>();
     side.forEach((n, i) => {
       let w = 0;
@@ -259,16 +226,14 @@ export function orderSides(
       bary.set(n.id, w > 0 ? s / w : i);
     });
     const rank = new Map(side.map((n, i) => [n.id, i]));
-    return [...side].sort(
-      (a, b) => pin(a, b) || bary.get(a.id)! - bary.get(b.id)! || rank.get(a.id)! - rank.get(b.id)!,
-    );
+    return [...side].sort((a, b) => pin(a, b) || bary.get(a.id)! - bary.get(b.id)! || rank.get(a.id)! - rank.get(b.id)!);
   };
-  let l = byTotal(left, total("from"));
-  let r = byTotal(right, total("to"));
+  let l = byTotal(left, total('from'));
+  let r = byTotal(right, total('to'));
   let best = { left: l, right: r, c: crossings(l, r, priced) };
   for (let i = 0; i < (opts.passes ?? 8) && best.c > 0; i++) {
-    if (i % 2 === 0) r = sweep(r, l, "to");
-    else l = sweep(l, r, "from");
+    if (i % 2 === 0) r = sweep(r, l, 'to');
+    else l = sweep(l, r, 'from');
     const c = crossings(l, r, priced);
     if (c < best.c) best = { left: l, right: r, c };
   }
@@ -293,7 +258,7 @@ const LABEL_LINE = 11;
 export function placeLabels(
   nodes: readonly SankeyNodeBox[],
   height: number,
-  rail: "left" | "right",
+  rail: 'left' | 'right',
 ): SankeyLabel[] {
   const out: SankeyLabel[] = [];
   let floor = -Infinity;
@@ -303,7 +268,7 @@ export function placeLabels(
     if (y > height - LABEL_LINE / 2) continue;
     floor = y;
     // Inside the plot: the left rail's text starts at the bar's right edge, the right rail's ends at its left one.
-    out.push({ id: n.id, label: n.label, x: rail === "left" ? n.x + n.width : n.x, y });
+    out.push({ id: n.id, label: n.label, x: rail === 'left' ? n.x + n.width : n.x, y });
   }
   return out;
 }
