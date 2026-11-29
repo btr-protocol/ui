@@ -6,6 +6,7 @@ import { cn } from '../lib/cn';
 import {
   type SankeyLink,
   type SankeySide,
+  orderSides,
   placeLabels,
   sankeyLayout,
 } from './sankeyMath';
@@ -17,8 +18,12 @@ export interface SankeyProps {
   /** Height of the plot in px; width follows the container (use a measured wrapper). */
   width: number;
   height: number;
-  /** Ribbon fill from the source node (a theme colour, not a literal). */
-  ribbonColor: (link: SankeyLink) => string;
+  /** Ribbon fill; defaults to the source node's colour. */
+  ribbonColor?: (link: SankeyLink) => string;
+  /** Column captions ("Sold", "Bought"), drawn at the node labels' own x anchor. */
+  heads?: readonly [string, string];
+  /** Node id kept at the bottom of both rails (a Rest bucket); the rest are ordered by `orderSides`. */
+  last?: string;
   /** Hover / click identity of a ribbon, so a side table can follow it. */
   onHover?: (id: string | null) => void;
   onSelect?: (id: string) => void;
@@ -28,6 +33,7 @@ export interface SankeyProps {
   className?: string;
 }
 
+const HEAD = 16;
 const OPACITY = { idle: 0.32, hover: 0.7, dim: 0.08 } as const;
 
 export function Sankey({
@@ -37,6 +43,8 @@ export function Sankey({
   width,
   height,
   ribbonColor,
+  heads,
+  last,
   onHover,
   onSelect,
   selected = null,
@@ -47,7 +55,14 @@ export function Sankey({
   // A poll can replace the links under the pointer: an id that no longer exists must not dim the
   // whole chart or leave the caller's table describing a vanished pair.
   const [walk, setWalk] = useState<number | null>(null);
-  const g = sankeyLayout(left, right, links, width, height);
+  const top = heads ? HEAD : 0;
+  const sides = orderSides(left, right, links, { last });
+  const g = sankeyLayout(sides.left, sides.right, links, width, height - top);
+  const color = new Map([...sides.left, ...sides.right].map((n) => [n.id, n.color]));
+  const fill = ribbonColor ?? ((l: SankeyLink) => color.get(l.from) ?? 'currentColor');
+  // The caption and the node labels share one anchor per rail: the bar's outer edge plus the gutter.
+  const xOf = (rail: 0 | 1, x: number) => (rail === 0 ? x - 6 : x + 6);
+  const anchor = (rail: 0 | 1) => (rail === 0 ? 'end' : 'start');
   const ids = g.ribbons.map((r) => r.id);
   const known = (id: string | null): id is string => id != null && ids.includes(id);
   const active = known(hover) ? hover : known(selected) ? selected : null;
@@ -93,14 +108,30 @@ export function Sankey({
           }
         }}
       >
-        <g>
+        {heads &&
+          [g.left[0], g.right[0]].map(
+            (n, i) =>
+              n && (
+                <text
+                  key={`h${i}`}
+                  x={xOf(i as 0 | 1, i === 0 ? n.x : n.x + n.width)}
+                  y={HEAD / 2}
+                  dominant-baseline="middle"
+                  text-anchor={anchor(i as 0 | 1)}
+                  className="fill-current text-2xs uppercase tracking-wide text-fg-3"
+                >
+                  {heads[i]}
+                </text>
+              ),
+          )}
+        <g transform={top ? `translate(0 ${top})` : undefined}>
           {g.ribbons.map((r) => {
             const on = hot == null || hot === r.id;
             return (
               <path
                 key={r.id}
                 d={r.d}
-                fill={ribbonColor({ id: r.id, from: r.from, to: r.to, value: r.value })}
+                fill={fill({ id: r.id, from: r.from, to: r.to, value: r.value })}
                 fillOpacity={hot === r.id ? OPACITY.hover : on ? OPACITY.idle : OPACITY.dim}
                 className="cursor-pointer transition-[fill-opacity]"
                 onMouseEnter={() => {
@@ -113,7 +144,7 @@ export function Sankey({
           })}
         </g>
         {[g.left, g.right].map((side, i) => (
-          <g key={i}>
+          <g key={i} transform={top ? `translate(0 ${top})` : undefined}>
             {side.map((n) => (
               <rect
                 key={n.id}
@@ -126,13 +157,13 @@ export function Sankey({
                 className="text-fg-2"
               />
             ))}
-            {placeLabels(side, height, i === 0 ? 'left' : 'right').map(({ id, x, y, label: text }) => (
+            {placeLabels(side, height - top, i === 0 ? 'left' : 'right').map(({ id, x, y, label: text }) => (
               <text
                 key={id}
-                x={i === 0 ? x - 6 : x + 6}
+                x={xOf(i as 0 | 1, x)}
                 y={y}
                 dominant-baseline="middle"
-                text-anchor={i === 0 ? 'end' : 'start'}
+                text-anchor={anchor(i as 0 | 1)}
                 className="fill-current text-2xs text-fg-2"
               >
                 {text}

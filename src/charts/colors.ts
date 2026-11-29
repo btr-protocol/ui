@@ -122,3 +122,16 @@ export function keyColors(keys: readonly string[]): string[] {
   const col = new Map([...slot].map(([k, s]) => [k, themeColor(seriesVar(s))]));
   return keys.map((k) => col.get(k)!);
 }
+
+/** Fixed series slot (0-based) per major asset, so an asset wears ONE colour on every chart, table and legend of the app: the stables on the
+ *  blue/green/teal side, the gas asset on the violet, BTC on the brand orange. Any other symbol takes its hashed `seriesSlot`. */
+const ASSET_SLOT: Record<string, number> = {
+  USDC: 1, USDCB: 14, USDT: 2, USDT0: 2, USDS: 10, EURC: 12, EURCB: 12, JPYC: 3, QCAD: 7,
+  MON: 5, WMON: 5, ETH: 9, WETH: 9, BTC: 0, WBTC: 0, CBBTC: 15, XAUT: 8, XAUT0: 8, BNB: 4, NVDA: 13,
+};
+export const assetSlot = (symbol: string): number => {
+  const s = symbol.trim().toUpperCase();
+  return ASSET_SLOT[s] ?? seriesSlot(s);
+};
+/** THE colour of an asset (#rrggbb, live theme): same symbol, same colour, everywhere. */
+export const assetColor = (symbol: string): string => themeColor(seriesVar(assetSlot(symbol)));

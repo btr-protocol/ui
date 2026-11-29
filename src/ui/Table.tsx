@@ -74,6 +74,8 @@ export const ROW_FOCUS =
 const PHONE =
   'max-sm:overflow-x-auto max-sm:[&_table]:min-w-full max-sm:[&_table]:text-2xs max-sm:[&_td]:whitespace-nowrap max-sm:[&_th]:whitespace-nowrap max-sm:[&_td]:px-2 max-sm:[&_th]:px-2 ' +
   'max-sm:[&_td:first-child]:sticky max-sm:[&_th:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_th:first-child]:left-0 max-sm:[&_td:first-child]:z-base max-sm:[&_th:first-child]:z-base max-sm:[&_td:first-child]:bg-bg-1 max-sm:[&_th:first-child]:bg-bg-1';
+/** The one figure-cell style (see `TableColumn.numeric`). */
+export const NUMERIC_CELL = 'font-numeric whitespace-nowrap';
 const TABLE_BASE = 'w-full text-sm';
 
 const alignCls = (a?: 'left' | 'right' | 'center') =>
@@ -186,6 +188,8 @@ export interface TableColumn<Row> {
   sortable?: boolean; // header click toggles sort
   search?: boolean; // include in search match (default: true)
   align?: 'left' | 'right' | 'center';
+  /** A figure column (amount, bps, percent, count): left-aligned like every value column, monospace tabular digits so rows compare at a glance. */
+  numeric?: boolean;
   className?: string;
   /** Preferred header-cell width (any CSS width). Auto-layout treats it as the column's
    *  share; content can still force it wider. */
@@ -399,6 +403,7 @@ function BodyCells<Row>({
             dense ? 'py-0' : 'py-1.5',
             compact && (dense ? 'px-2' : 'px-2 py-1'),
             alignCls(col.align),
+            col.numeric && NUMERIC_CELL,
             col.className,
           )}
         >

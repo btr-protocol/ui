@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { type SankeyLink, placeLabels, sankeyLayout } from './sankeyMath';
+import { type SankeyLink, crossings, orderSides, placeLabels, sankeyLayout } from './sankeyMath';
 
 const L = [
   { id: 'USDC', label: 'USDC' },
@@ -74,5 +74,24 @@ describe('sankeyLayout', () => {
     const flat = sankeyLayout(L, R, [link('USDC', 'WETH', 10)], 10, 300);
     expect(flat.ribbons).toEqual([]);
     expect(sankeyLayout(L, R, [link('USDC', 'WETH', 10)], 600, 0).ribbons).toEqual([]);
+  });
+});
+
+describe('orderSides', () => {
+  const n = (id: string) => ({ id, label: id });
+  test('the biggest flow faces its partner and the crossing disappears', () => {
+    const links = [link('USDC', 'WMON', 100), link('WMON', 'USDC', 60), link('WETH', 'USDC', 10)];
+    const o = orderSides([n('WETH'), n('WMON'), n('USDC')], [n('USDC'), n('WMON')], links);
+    expect(o.left.map((x) => x.id)).toEqual(['USDC', 'WMON', 'WETH']);
+    expect(o.right.map((x) => x.id)).toEqual(['WMON', 'USDC']);
+    expect(crossings(o.left, o.right, links)).toBe(0);
+  });
+  test('`last` stays at the bottom of both rails; deterministic', () => {
+    const links = [link('rest', 'A', 500), link('A', 'rest', 400), link('B', 'A', 5)];
+    const a = orderSides([n('rest'), n('A'), n('B')], [n('A'), n('rest')], links, { last: 'rest' });
+    const b = orderSides([n('B'), n('A'), n('rest')], [n('rest'), n('A')], links, { last: 'rest' });
+    expect(a.left.at(-1)!.id).toBe('rest');
+    expect(a.right.at(-1)!.id).toBe('rest');
+    expect(a).toEqual(b);
   });
 });

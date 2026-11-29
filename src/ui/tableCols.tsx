@@ -1,7 +1,6 @@
-import { cn } from '../lib/cn';
 import type { TableColumn } from './Table';
 
-/** Numeric column: right-aligned, tabular figures, sortable on the raw number; `tone` colours the text (negatives red), `hint` is the header's ⓘ. */
+/** Numeric column: left-aligned monospace tabular figures (`numeric`), sortable on the raw number; `tone` colours the text (negatives red), `hint` is the header's ⓘ. */
 export function numCol<R>(
   key: string,
   label: string,
@@ -13,10 +12,10 @@ export function numCol<R>(
     key,
     label,
     sortable: true,
-    align: 'right',
+    numeric: true,
     hint: o.hint ? { label, content: o.hint } : undefined,
     getValue: (r) => get(r) ?? null,
-    render: (r) => <span className={cn('font-numeric tabular-nums', o.tone?.(get(r)))}>{fmt(get(r))}</span>,
+    render: (r) => <span className={o.tone?.(get(r))}>{fmt(get(r))}</span>,
   };
 }
 

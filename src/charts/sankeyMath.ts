@@ -132,22 +132,30 @@ export function sankeyLayout(
   const byId = (boxes: SankeyNodeBox[]) => new Map(boxes.map((b) => [b.id, b]));
   const lb = byId(lBoxes);
   const rb = byId(rBoxes);
-  // Running offsets keep sibling ribbons stacked in the same order at both ends.
-  const lOff = new Map<string, number>();
-  const rOff = new Map<string, number>();
-  const ordered = [...priced].sort(
-    (a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to),
-  );
+  // Each end stacks its ribbons in the order of the OTHER end's bars: siblings never cross at a bar.
+  const li = new Map(lBoxes.map((b, i) => [b.id, i]));
+  const ri = new Map(rBoxes.map((b, i) => [b.id, i]));
+  const at = (m: Map<string, number>, id: string) => m.get(id) ?? Infinity;
+  const offsets = (key: (l: SankeyLink) => string, other: (l: SankeyLink) => number) => {
+    const off = new Map<string, number>();
+    const y = new Map<SankeyLink, number>();
+    for (const l of [...priced].sort((a, b) => other(a) - other(b) || a.id.localeCompare(b.id))) {
+      const k = key(l);
+      y.set(l, off.get(k) ?? 0);
+      off.set(k, (off.get(k) ?? 0) + l.value * scale);
+    }
+    return y;
+  };
+  const yFrom = offsets((l) => l.from, (l) => at(ri, l.to));
+  const yTo = offsets((l) => l.to, (l) => at(li, l.from));
   const ribbons: SankeyRibbon[] = [];
-  for (const l of ordered) {
+  for (const l of priced) {
     const s = lb.get(l.from);
     const t = rb.get(l.to);
     if (!s || !t) continue;
     const th = l.value * scale;
-    const y0 = s.y + (lOff.get(l.from) ?? 0);
-    const y1 = t.y + (rOff.get(l.to) ?? 0);
-    lOff.set(l.from, (lOff.get(l.from) ?? 0) + th);
-    rOff.set(l.to, (rOff.get(l.to) ?? 0) + th);
+    const y0 = s.y + yFrom.get(l)!;
+    const y1 = t.y + yTo.get(l)!;
     const mx = (s.x + s.width + t.x) / 2;
     ribbons.push({
       id: l.id,
@@ -159,6 +167,75 @@ export function sankeyLayout(
     });
   }
   return { left: lBoxes, right: rBoxes, ribbons, leftTotal, rightTotal, scale };
+}
+
+const pricedOf = (links: readonly SankeyLink[]) =>
+  links.filter((l): l is SankeyLink & { value: number } => l.value != null && Number.isFinite(l.value) && l.value > 0);
+
+/** Value-weighted ribbon crossings of an ordering: two ribbons cross when their ends swap order. */
+export function crossings(left: readonly SankeySide[], right: readonly SankeySide[], links: readonly SankeyLink[]): number {
+  const li = new Map(left.map((n, i) => [n.id, i]));
+  const ri = new Map(right.map((n, i) => [n.id, i]));
+  const ls = pricedOf(links).filter((l) => li.has(l.from) && ri.has(l.to));
+  let c = 0;
+  for (let i = 0; i < ls.length; i++)
+    for (let j = i + 1; j < ls.length; j++) {
+      const a = ls[i]!;
+      const b = ls[j]!;
+      if ((li.get(a.from)! - li.get(b.from)!) * (ri.get(a.to)! - ri.get(b.to)!) < 0) c += a.value * b.value;
+    }
+  return c;
+}
+
+/**
+ * Order both rails so the biggest flows face each other and ribbons cross as little as possible:
+ * start from each rail sorted by its total (ties by id), then alternate barycentric passes (a node
+ * moves to the value-weighted mean position of its partners) and keep the ordering with the least
+ * weighted crossings. Deterministic. `last` (e.g. a Rest bucket) stays at the bottom of both rails.
+ */
+export function orderSides(
+  left: readonly SankeySide[],
+  right: readonly SankeySide[],
+  links: readonly SankeyLink[],
+  opts: { last?: string; passes?: number } = {},
+): { left: SankeySide[]; right: SankeySide[] } {
+  const priced = pricedOf(links);
+  const total = (end: 'from' | 'to') => {
+    const m = new Map<string, number>();
+    for (const l of priced) m.set(l[end], (m.get(l[end]) ?? 0) + l.value);
+    return m;
+  };
+  const pin = (a: SankeySide, b: SankeySide) => Number(a.id === opts.last) - Number(b.id === opts.last);
+  const byTotal = (side: readonly SankeySide[], t: Map<string, number>) =>
+    [...side].sort((a, b) => pin(a, b) || (t.get(b.id) ?? 0) - (t.get(a.id) ?? 0) || a.id.localeCompare(b.id));
+  // Barycentre of `side` against the fixed order of the other rail; a node with no partner keeps its place.
+  const sweep = (side: SankeySide[], fixed: SankeySide[], mine: 'from' | 'to') => {
+    const pos = new Map(fixed.map((n, i) => [n.id, i]));
+    const other = mine === 'from' ? 'to' : 'from';
+    const bary = new Map<string, number>();
+    side.forEach((n, i) => {
+      let w = 0;
+      let s = 0;
+      for (const l of priced)
+        if (l[mine] === n.id && pos.has(l[other])) {
+          w += l.value;
+          s += l.value * pos.get(l[other])!;
+        }
+      bary.set(n.id, w > 0 ? s / w : i);
+    });
+    const rank = new Map(side.map((n, i) => [n.id, i]));
+    return [...side].sort((a, b) => pin(a, b) || bary.get(a.id)! - bary.get(b.id)! || rank.get(a.id)! - rank.get(b.id)!);
+  };
+  let l = byTotal(left, total('from'));
+  let r = byTotal(right, total('to'));
+  let best = { left: l, right: r, c: crossings(l, r, priced) };
+  for (let i = 0; i < (opts.passes ?? 8) && best.c > 0; i++) {
+    if (i % 2 === 0) r = sweep(r, l, 'to');
+    else l = sweep(l, r, 'from');
+    const c = crossings(l, r, priced);
+    if (c < best.c) best = { left: l, right: r, c };
+  }
+  return { left: best.left, right: best.right };
 }
 
 export interface SankeyLabel {
