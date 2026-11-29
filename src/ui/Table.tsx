@@ -78,6 +78,10 @@ const PHONE =
 export const NUMERIC_CELL = 'font-numeric whitespace-nowrap';
 const TABLE_BASE = 'w-full text-sm';
 
+/** A figure column right-aligns (header included) unless it says otherwise. */
+const colAlign = (c: { align?: 'left' | 'right' | 'center'; numeric?: boolean }) =>
+  c.align ?? (c.numeric ? 'right' : undefined);
+
 const alignCls = (a?: 'left' | 'right' | 'center') =>
   a === 'right' ? 'text-right' : a === 'center' ? 'text-center' : 'text-left';
 
@@ -188,7 +192,7 @@ export interface TableColumn<Row> {
   sortable?: boolean; // header click toggles sort
   search?: boolean; // include in search match (default: true)
   align?: 'left' | 'right' | 'center';
-  /** A figure column (amount, bps, percent, count): left-aligned like every value column, monospace tabular digits so rows compare at a glance. */
+  /** A figure column (amount, bps, percent, count): right-aligned (header too), monospace, no-wrap, tabular digits so rows compare at a glance. */
   numeric?: boolean;
   className?: string;
   /** Preferred header-cell width (any CSS width). Auto-layout treats it as the column's
@@ -336,7 +340,7 @@ function HeadRow<Row>({
             className={cn(
               TABLE_HEAD_CELL,
               compact && 'px-2 py-1 text-2xs',
-              alignCls(col.align),
+              alignCls(colAlign(col)),
               col.sortable && TABLE_HEAD_SORTABLE,
             )}
             aria-sort={
@@ -352,7 +356,7 @@ function HeadRow<Row>({
             <span
               className={cn(
                 'inline-flex items-center gap-1',
-                col.align === 'right' && 'flex-row-reverse',
+                colAlign(col) === 'right' && 'flex-row-reverse',
               )}
             >
               {col.sortable ? (
@@ -362,7 +366,7 @@ function HeadRow<Row>({
                   active={active}
                   dir={active ? sortDir : null}
                   onToggle={onToggle}
-                  align={col.align === 'right' ? 'right' : 'left'}
+                  align={colAlign(col) === 'right' ? 'right' : 'left'}
                 />
               ) : (
                 col.label
@@ -402,7 +406,7 @@ function BodyCells<Row>({
             TABLE_CELL,
             dense ? 'py-0' : 'py-1.5',
             compact && (dense ? 'px-2' : 'px-2 py-1'),
-            alignCls(col.align),
+            alignCls(colAlign(col)),
             col.numeric && NUMERIC_CELL,
             col.className,
           )}

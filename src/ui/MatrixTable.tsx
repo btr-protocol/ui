@@ -29,8 +29,8 @@ export function MatrixTable({ title, cols, rows, meta, diff = false }: { title: 
     ...cols.map((c, i) => ({
       key: c.id,
       label: c.label,
-      align: 'right' as const,
-      render: (r: MatrixRow) => <span className={cn('block font-numeric tabular-nums', diff && new Set(r.cells).size > 1 && 'text-primary', tone(r, i))}>{r.cells[i]}</span>,
+      numeric: true,
+      render: (r: MatrixRow) => <span className={cn(diff && new Set(r.cells).size > 1 && 'text-primary', tone(r, i))}>{r.cells[i]}</span>,
     })),
   ];
   return <Table variant="compact" scrollX searchable={false} title={title} meta={meta} columns={columns} data={rows} rowKey={(r) => r.key} />;
