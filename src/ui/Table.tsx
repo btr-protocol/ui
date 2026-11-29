@@ -18,6 +18,7 @@ import { InfoTip } from './InfoBox';
 import { HeaderBar, InFrame, Panel } from './Panel';
 import { SearchInput } from './SearchInput';
 import type { InputProps } from './Input';
+import { ExpandCell } from './toolbar';
 
 export const DATA_TABLE_HEADER =
   'border-b border-border bg-bg-3 text-xs uppercase tracking-wide text-fg-1 font-semibold';
@@ -676,19 +677,14 @@ export function Table<Row>({
   // the chart expand uses; a refused popup falls through to the anchor.
   const expandHref = expand && safeHref(expand.href);
   const expandButton = expandHref ? (
-    <a
+    <ExpandCell
       href={expandHref}
-      target="_blank"
-      rel="noopener noreferrer"
-      aria-label={expand?.label ?? 'Open table in a new window'}
+      label={expand?.label ?? 'Open table in a new window'}
       onClick={(e) => {
         if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         if (openPopout(expandHref, expand?.name ?? 'btr-table')) e.preventDefault();
       }}
-      className="flex min-h-8 min-w-8 items-center justify-center text-fg-2 transition-colors hover:bg-bg-2 hover:text-fg-0"
-    >
-      <Icon name="corners-out" className="h-4 w-4" />
-    </a>
+    />
   ) : undefined;
 
   return (
