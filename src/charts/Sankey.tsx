@@ -225,7 +225,15 @@ export function Sankey({
                   stroke={sel ? 'currentColor' : undefined}
                   strokeWidth={sel ? 2 : undefined}
                   className="cursor-pointer text-fg-0"
+                  tabIndex={onToggle ? 0 : undefined}
                   onClick={() => onToggle?.(key)}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter' && e.key !== ' ') return;
+                    // The plot's own Enter toggles the walked ribbon: this one is the node's.
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onToggle?.(key);
+                  }}
                 />
               );
             })}
