@@ -105,7 +105,7 @@ test('Figure: error is a short line plus a named Retry; no raw text', () => {
 });
 
 test('toCell: a held value is never blanked: refresh keeps it, a failed refresh marks it stale', () => {
-  expect(toCell({ value: 5, loading: true, since: 1 })).toMatchObject({ s: 'value', v: 5, refreshing: true });
+  expect(toCell({ value: 5, loading: true, since: 1 })).toMatchObject({ s: 'value', v: 5 });
   expect(toCell({ value: 5, error: true, asOf: 9 })).toEqual({ s: 'stale', v: 5, asOf: 9 });
   // no real asOf: there is no honest age, so never a false "stale 0s": the read is an error
   expect(toCell({ value: 5, error: true, now: 77 }).s).toBe('error');

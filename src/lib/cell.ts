@@ -4,7 +4,7 @@ import { DASH } from './metricPhase';
  *  Kinds: value (a real number, 0 included), loading (skeleton; "measuring" is loading too), unavailable (the one glyph), error (short message + retry). Never a made-up 0.
  *  `asOf` is epoch ms. Decided ONCE, in the data hook (`toCell`); `Figure` only draws it (stateless: no timers, no state). */
 export type Cell<T> =
-  | { s: 'value'; v: T; asOf?: number; /** A refresh is in flight while this value stays: the value stays as is, never a loader or bar. */ refreshing?: boolean }
+  | { s: 'value'; v: T; asOf?: number }
   | { s: 'stale'; v: T; asOf: number }
   | { s: 'loading' }
   | { s: 'error'; retry?: () => void }
@@ -41,7 +41,7 @@ type ToCellBase<T> = {
   error?: unknown;
   now?: number;
   retry?: () => void;
-  /** Epoch ms of the held value. Held value + failed read: `stale` (the age mark) ONLY when `asOf` is a real time; without it there is no honest age, so the read is `error` (never a false "stale 0s"). With a refresh in flight it is `value` + `refreshing`. */
+  /** Epoch ms of the held value. Held value + failed read: `stale` (the age mark) ONLY when `asOf` is a real time; without it there is no honest age, so the read is `error` (never a false "stale 0s"). */
   asOf?: number;
   /** Reason when nothing is loading, failing or held (default 'unserved'). */
   reason?: UnavailableReason;
@@ -55,15 +55,15 @@ export type ToCellOptions<T> = ToCellBase<T> &
  *  text. Use it only for a named, bounded-by-nature wait; every other load keeps `since` and ends at the deadline. */
 
 /** The ONE adapter from a hook's `value | null | undefined` + flags to a Cell. A read that failed is `error`, never a 0; a value that is
- *  not a finite number (NaN/Infinity) is unread; a real 0 stays `value`. A value we already hold is never blanked: a refresh keeps it
- *  (`refreshing`), a failed refresh marks it `stale`. */
+ *  not a finite number (NaN/Infinity) is unread; a real 0 stays `value`. A value we already hold is never blanked: a refresh keeps it,
+ *  a failed refresh marks it `stale`. */
 export function toCell<T>(o: ToCellOptions<T>): Cell<T> {
   const v = o.value;
   const now = o.now ?? Date.now();
   const held = v != null && !(typeof v === 'number' && !Number.isFinite(v));
   if (held) {
     if (o.error) return o.asOf !== undefined ? { s: 'stale', v: v as T, asOf: o.asOf } : { s: 'error', retry: o.retry };
-    return { s: 'value', v: v as T, asOf: o.asOf, ...(o.loading && { refreshing: true }) };
+    return { s: 'value', v: v as T, asOf: o.asOf };
   }
   if (o.error) return { s: 'error', retry: o.retry };
   if (o.loading) return !o.measuring && now - (o.since as number) >= LOADING_DEADLINE_MS ? { s: 'unavailable', reason: 'timeout' } : { s: 'loading' };

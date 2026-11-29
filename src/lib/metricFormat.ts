@@ -95,10 +95,8 @@ export function weightedRate<T>(
   return totalWeight > 0 ? weighted / totalWeight : plain / seen;
 }
 
-/** Input already in percent units (12.5 → "12.5%"). */
-
 /** Ratio 0-1 (or >1 coverage) → percent string through THE percent law (`formatPercentSig`). */
-export function fmtRatio(v: number | null | undefined, stale = false, _decimals = 2): string {
+export function fmtRatio(v: number | null | undefined, stale = false): string {
   if (stale || v == null || !Number.isFinite(v)) return DASH;
   return formatPercentSig(v * 100);
 }

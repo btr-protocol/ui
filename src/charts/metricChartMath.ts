@@ -172,11 +172,11 @@ function formatRaw(format: MetricValueFormat, span = 0): (v: number) => string {
       // Fixed decimals only where they beat the three significant figures of this value
       // (50.001% vs 50.002% on a thin band); elsewhere the shared sig-fig law stands.
       const x = v * 100;
-      if (!Number.isFinite(x)) return fmtRatio(v, false, 2);
+      if (!Number.isFinite(x)) return fmtRatio(v);
       const sig = x === 0 ? 2 : Math.max(0, 2 - Math.floor(Math.log10(Math.abs(x))));
       return decimals - 2 > sig
         ? `${x.toLocaleString('en-US', { minimumFractionDigits: decimals - 2, maximumFractionDigits: decimals - 2 })}%`
-        : fmtRatio(v, false, 2);
+        : fmtRatio(v);
     };
   // 'yield' is NOT 'pct': a coverage ratio wants a fixed 2dp, a yield wants significant figures,
   // and an APR axis reading "3.7%" under a table cell reading "3.68%" is the same disagreement
