@@ -72,7 +72,7 @@ export const ROW_FOCUS =
 /** Phones get the desktop table: horizontal scroll (nowrap cells; `min-w-full`, not `min-w-max`, which
  *  resolves a `width:100%` column to ~1e6px), sticky first column, compact 2xs cells. */
 const PHONE =
-  'max-sm:overflow-x-auto max-sm:[&_table]:min-w-full max-sm:[&_table]:text-2xs max-sm:[&_td]:whitespace-nowrap max-sm:[&_th]:whitespace-nowrap max-sm:[&_td]:px-2 max-sm:[&_th]:px-2 ' +
+  'max-sm:overflow-x-auto max-sm:[&_table]:min-w-full max-sm:[&_td]:whitespace-nowrap max-sm:[&_th]:whitespace-nowrap max-sm:[&_td]:px-2 max-sm:[&_th]:px-2 ' +
   'max-sm:[&_td:first-child]:sticky max-sm:[&_th:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_th:first-child]:left-0 max-sm:[&_td:first-child]:z-base max-sm:[&_th:first-child]:z-base max-sm:[&_td:first-child]:bg-bg-1 max-sm:[&_th:first-child]:bg-bg-1';
 /** THE figure-cell style (see `TableColumn.numeric`): monospace tabular digits so a column of
  *  figures lines up digit by digit; no size of its own, it shares the row's one size. */
