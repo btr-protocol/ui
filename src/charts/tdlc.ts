@@ -25,6 +25,23 @@ export function removeChart(chart: IChartApi | null | undefined): void {
 }
 
 /**
+ * Re-arm autoscale on every pane's price scales. A vertical drag turns it off and
+ * `fitContent` only touches time, so a new window (timeframe/pair) must call this
+ * or the value axis stays framed on the old data.
+ */
+export function rearmAutoScale(chart: IChartApi, ids: readonly string[] = ['right', 'left']): void {
+  const panes = Math.max(1, chart.panes().length);
+  for (let i = 0; i < panes; i++)
+    for (const id of ids) {
+      try {
+        chart.priceScale(id, i).applyOptions({ autoScale: true });
+      } catch {
+        /* scale not on this pane, or chart mid-dispose */
+      }
+    }
+}
+
+/**
  * Drop an instance created after the host unmounted mid-`getTDLC()`.
  * Call immediately after `createChart` - assigning into a ref first leaks it.
  */
