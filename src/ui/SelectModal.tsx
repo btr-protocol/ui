@@ -124,7 +124,7 @@ export function SelectModal<T extends string>({ value, onChange, items, label, t
 
 /** Several choices: the same trigger, the modal in multi mode (Select all / none, Apply). THE multi picker of chains, pools, legs and
  *  assets: `groups` sections the list (pools by chain), `presets` are the quick picks (Whole DEX, a pool, an asset). */
-export function MultiSelectModal<T extends string>({ value, onChange, items, label, title, searchPlaceholder = 'Search…', routeKey, applyLabel = 'Apply', allLabel = 'All', triggerLabel, triggerContent, searchable, sortColumns, primaryColumnLabel, listHeader, groups, presets, disabled, labels }: Common<T> & {
+export function MultiSelectModal<T extends string>({ value, onChange, items, label, title, heading, searchPlaceholder = 'Search…', routeKey, applyLabel = 'Apply', allLabel = 'All', triggerLabel, triggerContent, searchable, sortColumns, primaryColumnLabel, listHeader, groups, presets, disabled, labels }: Common<T> & {
   value: readonly T[];
   onChange: (v: T[]) => void;
   allLabel?: string;
@@ -146,6 +146,7 @@ export function MultiSelectModal<T extends string>({ value, onChange, items, lab
         isOpen={open}
         onClose={() => setOpen(false)}
         title={title ?? label}
+        heading={heading}
         searchPlaceholder={searchPlaceholder}
         searchable={searchable}
         items={sel}

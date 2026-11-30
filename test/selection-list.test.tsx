@@ -63,9 +63,17 @@ test('labels.noteSep and labels.reset reach the shared list (inline and modal)',
 
 test('a section heading toggles its enabled rows only', () => {
   const got: string[][] = [];
-  const rows = [...items, { id: 'c', label: 'Gamma', group: 'g1', disabled: true }];
-  const { host, unmount } = mount(<SelectionList items={rows} groups={[{ id: 'g1', label: 'One' }]} selected={[]} onToggle={() => {}} onToggleMany={(ids) => got.push([...ids])} />);
+  const rows = [...items, { id: 'c', label: 'Gamma', group: 'g1', disabled: true }, { id: 'd', label: 'Delta', group: 'g2' }];
+  const { host, unmount } = mount(<SelectionList items={rows} groups={[{ id: 'g1', label: 'One' }, { id: 'g2', label: 'Two' }]} selected={[]} onToggle={() => {}} onToggleMany={(ids) => got.push([...ids])} />);
   click(host.querySelector<HTMLElement>('button[data-group=g1]')!);
   expect(got).toEqual([['a', 'b']]);
+  unmount();
+});
+
+test('a lone section draws no heading: it would repeat the modal title', () => {
+  const { unmount } = mount(<SelectionModal isOpen onClose={() => {}} title="Currency" items={items} groups={[{ id: 'g1', label: 'Conversion' }, { id: 'g2', label: 'Empty' }]} selectedIds={[]} onSelect={() => {}} />);
+  expect(document.body.querySelector('[data-group]')).toBeNull();
+  expect(document.body.textContent).not.toContain('Conversion');
+  expect(document.body.textContent).toContain('Alpha');
   unmount();
 });

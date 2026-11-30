@@ -73,6 +73,13 @@ export interface SelectionFilter {
   group?: string;
 }
 
+/** Sections worth a heading: each with rows, plus one for rows outside every section; a noted section always shows. */
+export function sectionCount(groups: readonly SelectionGroup[], items: readonly SelectionItem[]): number {
+  const known = new Set(groups.map((g) => g.id));
+  const n = groups.filter((g) => items.some((i) => i.group === g.id)).length + (items.some((i) => !i.group || !known.has(i.group)) ? 1 : 0);
+  return groups.some((g) => g.note) ? Math.max(n, 2) : n;
+}
+
 export const groupOf = (f: SelectionFilter) => f.group ?? f.id;
 /** Does a row with these `tags` pass the chips switched on? None on: everything passes. */
 export function chipMatch(tags: readonly string[] | undefined, filters: readonly SelectionFilter[], active: readonly string[]): boolean {
@@ -151,6 +158,9 @@ export function useSelectionView(p: SelectionViewProps) {
     const known = new Set(groups.map((g) => g.id));
     return [...groups.flatMap((g) => sorted.filter((i) => i.group === g.id)), ...sorted.filter((i) => !i.group || !known.has(i.group))];
   }, [sorted, groups]);
+  // Section headings only when they tell rows apart: >= 2 sections (rows outside every section count as one), or a noted
+  // section ("DEX not deployed"). A lone heading repeats the modal title, so it is never drawn. Counted on the full list: no flicker on search.
+  const showHeads = useMemo(() => !!groups?.length && sectionCount(groups, items) >= 2, [groups, items]);
   const { selectedIndex, handleKeyDown } = useKeyboardNav({ items: ordered, onSelect: (i) => !i.disabled && onToggle(i.id), isEnabled: enabled });
   const uid = useId();
   const headId = (g: string) => `${uid}-sec-${g.replace(/[^\w-]/g, '_')}`;
@@ -260,7 +270,7 @@ export function useSelectionView(p: SelectionViewProps) {
   };
 
   const searching = !!q.trim();
-  const rows = groups?.length
+  const rows = showHeads && groups
     ? (() => {
         let idx = 0;
         const known = new Set(groups.map((g) => g.id));
@@ -283,7 +293,7 @@ export function useSelectionView(p: SelectionViewProps) {
   const body = (
     <div className="divide-y divide-border">
       {rows}
-      {ordered.length === 0 && !(groups?.length && !searching) && (
+      {ordered.length === 0 && !(showHeads && !searching) && (
         <PageState kind="empty" message={search ? `${emptyMessage} for "${search}"` : emptyMessage} action={hasActiveFilters || !!search ? { label: L.reset, onClick: onResetFilters || (() => undefined) } : undefined} />
       )}
     </div>
