@@ -52,7 +52,7 @@ interface Common<T extends string> {
   className?: string;
   /** Apply button label (multi). */
   applyLabel?: string;
-  /** Trigger text instead of the default (multi: the label + count), e.g. "5 of 6 tokens selected". */
+  /** Trigger text instead of the default (single: the chosen label; multi: the label + count), e.g. "5 of 6 tokens selected". */
   triggerLabel?: string;
   /** Show the selected row's icon before its label in the trigger (a Safe's colour dot). Single only. */
   triggerIcon?: boolean;
@@ -90,7 +90,7 @@ function Trigger({ disabled, onClick, open, children }: { disabled?: boolean; on
 }
 
 /** Single choice: a trigger Button (label + current value) that opens the modal picker. THE selector of the design system: no dropdown popups. */
-export function SelectModal<T extends string>({ value, onChange, items, label, title, heading, searchPlaceholder = 'Search…', routeKey, applyLabel, triggerIcon = false, triggerPrefix, searchable, sortColumns, primaryColumnLabel, listHeader, groups, disabled }: Common<T> & { value: T | ''; onChange: (v: T) => void; disabled?: boolean }) {
+export function SelectModal<T extends string>({ value, onChange, items, label, title, heading, searchPlaceholder = 'Search…', routeKey, applyLabel, triggerLabel, triggerIcon = false, triggerPrefix, searchable, sortColumns, primaryColumnLabel, listHeader, groups, disabled }: Common<T> & { value: T | ''; onChange: (v: T) => void; disabled?: boolean }) {
   const [open, setOpen] = useOpen(routeKey);
   const sel = useMemo(() => items.map(toItem), [items]);
   const cur = items.find((i) => i.value === value);
@@ -99,7 +99,7 @@ export function SelectModal<T extends string>({ value, onChange, items, label, t
       <Trigger disabled={disabled} onClick={() => setOpen(true)} open={open}>
         {triggerPrefix}
         {triggerIcon && cur?.icon && typeof cur.icon !== 'string' ? <span className="flex h-5 w-5 shrink-0 items-center justify-center [&>*]:h-5 [&>*]:w-5 [&>*]:text-2xs">{cur.icon}</span> : null}
-        <span className="min-w-0 max-w-[10rem] truncate">{cur?.label ?? label}</span>
+        <span className="min-w-0 max-w-[10rem] truncate">{triggerLabel ?? cur?.label ?? label}</span>
       </Trigger>
       <SelectionModal
         isOpen={open}
