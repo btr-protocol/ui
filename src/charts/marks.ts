@@ -5,9 +5,9 @@
 export const MARK_FILL = { idle: 0.32, hover: 0.5, dim: 0.08 } as const;
 /** Opacity of a whole solid mark (node bar, tile with its text) outside a non-empty selection. */
 export const MARK_DIM = 0.4;
-/** Selected mark: a `currentColor` stroke of this width on a `text-fg-0` element (a tile: `ring-2 ring-fg-0`). */
-export const MARK_STROKE = 2;
-export const MARK_SELECTED_RING = 'ring-2 ring-inset ring-fg-0';
+/** Selected mark: a `currentColor` stroke of this width on a `text-fg-0` element (a tile: `ring-1 ring-fg-0`). */
+export const MARK_STROKE = 1;
+export const MARK_SELECTED_RING = 'ring-1 ring-inset ring-fg-0';
 /** Mark title (tile name) and mark label (node name, tile figures). */
 export const MARK_TITLE = 'text-xs font-semibold text-fg-0';
 export const MARK_LABEL = 'text-2xs font-medium text-fg-1';
