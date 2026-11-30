@@ -494,10 +494,11 @@ export function MetricChart({
           b || scaleId !== 'hidden'
             ? {
                 autoscaleInfoProvider: (
-                  orig: () => { priceRange: { minValue: number; maxValue: number } } | null,
+                  orig: () => { priceRange: { minValue: number; maxValue: number } | null } | null,
                 ) => {
                   const r = orig();
-                  if (!r) return r;
+                  // No visible bar: `{ priceRange: null }`. A throw here leaves the series scale-less.
+                  if (!r?.priceRange) return r;
                   const lo = b ? Math.max(r.priceRange.minValue, b[0]) : r.priceRange.minValue;
                   const live = seriesNowRef.current.find((x) => x.id === spec.id);
                   const floor = scaleId !== 'hidden' && live != null && nonNegative(live.points);
@@ -537,9 +538,9 @@ export function MetricChart({
         // Underwater curve: values <= 0, the axis tops out at 0 and the fill runs from the curve up to that line (an inverted area).
         if (spec.invert)
           Object.assign(common, {
-            autoscaleInfoProvider: (orig: () => { priceRange: { minValue: number; maxValue: number } } | null) => {
+            autoscaleInfoProvider: (orig: () => { priceRange: { minValue: number; maxValue: number } | null } | null) => {
               const r = orig();
-              return r ? { ...r, priceRange: { minValue: r.priceRange.minValue, maxValue: 0 } } : r;
+              return r?.priceRange ? { ...r, priceRange: { minValue: r.priceRange.minValue, maxValue: 0 } } : r;
             },
           });
         const api =
