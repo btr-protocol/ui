@@ -16,3 +16,4 @@ export { mean, std, quantile, returns, rolling, rollingReturn, rollingVol, rolli
 export { MonthHeatmap } from './MonthHeatmap';
 export { joinChartGroup, groupUserRange, setGroupUserRange, padToGrid, tailWindow, type GroupMember } from './chartGroup';
 export { baseChartOptions, AXIS_MIN_WIDTH, RIGHT_OFFSET } from './chartOptions';
+export { getTDLC, removeChart, rearmAutoScale, adoptChart, useChartDisposed, ifChartAlive, whenHostReady } from './tdlc';
