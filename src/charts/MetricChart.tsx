@@ -18,6 +18,8 @@ import { HEADER_TITLE } from '../ui/toolbar';
  * metric cell can never grow an inner scrollbar.
  */
 
+import { joinChartGroup, padToGrid } from './chartGroup';
+import { baseChartOptions } from './chartOptions';
 import { NUMERIC_FONT_FAMILY, SCALE_ON, scrollOn, tickMarkFormatter, timeLabel } from '../lib/chart';
 import { cn } from '../lib/cn';
 import { Skeleton } from '../ui/Loaders';
@@ -202,6 +204,7 @@ export function MetricChart({
   // logic clamps every visible range against this so no chart can be zoomed or
   // panned past the common data window.
   const extentRef = useRef<TimeExtent | null>(null);
+  const memberRef = useRef<ReturnType<typeof joinChartGroup> | null>(null);
   // Specs used by the async series-attach callback: setData must run in THAT
   // turn, not in a sibling effect. React/Preact flushes the data effect in the
   // same commit, while getTDLC().then still has an empty seriesRef.
@@ -302,7 +305,11 @@ export function MetricChart({
     const specs = seriesNowRef.current;
     let points = 0;
     const hadExtent = extentRef.current != null;
-    extentRef.current = timeGrid(specs.flatMap((sp) => sp.points.map((p) => p.t)));
+    const ownTimes = specs.flatMap((sp) => sp.points.map((p) => p.t));
+    // Grouped: every member draws on the group's union grid, whitespace-padded, so a logical index
+    // is one instant on every chart and bar counts (hence widths) match.
+    const member = memberRef.current;
+    extentRef.current = member ? member.report(ownTimes) : timeGrid(ownTimes);
     // A data update moves the logical window under a stationary pointer: it is not a gesture, so
     // it must not be broadcast to the group.
     syncingRef.current = true;
@@ -311,7 +318,7 @@ export function MetricChart({
         const api = seriesRef.current.get(spec.id);
         if (!api) return;
         const below = specs.slice(0, i).filter((o) => (o.pane ?? 0) === (spec.pane ?? 0));
-        const data = stackedPoints(spec, below);
+        const data = padToGrid(stackedPoints(spec, below), member ? extentRef.current : null);
         points += data.length;
         api.setData(data);
       });
@@ -368,6 +375,9 @@ export function MetricChart({
     }
   };
 
+  const pushRef = useRef(pushData);
+  pushRef.current = pushData;
+
   // Chart is created once. Series are reconciled separately so a data refresh
   // never tears down and rebuilds the canvas (that caused flicker on the swap page).
   useEffect(() => {
@@ -383,60 +393,24 @@ export function MetricChart({
         return null;
       });
       if (!lib || cancelled || chartRef.current) return;
-      const { createChart, ColorType } = lib;
-      const colors = chartColors();
+      const { createChart } = lib;
+      const base = baseChartOptions(chartColors(), { fontFamily: NUMERIC_FONT_FAMILY, timeAxis });
       const chart = adoptChart(
         cancelled,
         createChart(host, {
           autoSize: true,
           // Cumulative stacks depend on paint order, including while hovered.
           hoveredSeriesOnTop: false,
-          layout: {
-            background: { type: ColorType.Solid, color: 'transparent' },
-            textColor: colors.chartText,
-            fontFamily: NUMERIC_FONT_FAMILY,
-            // Axis type drives the price-scale WIDTH: the scale sizes to its widest label, so
-            // `minimumWidth` is only a floor and cannot shrink it. 10px is the same rung as the
-            // chart's own captions.
-            fontSize: 10,
-            attributionLogo: false,
-            panes: {
-              separatorColor: colors.chartBorder,
-              separatorHoverColor: colors.chartBorder,
-              enableResize: false,
-            },
-          },
+          ...base,
           localization: { timeFormatter: (time: number) => timeLabel(time) },
-          grid: { vertLines: { visible: false }, horzLines: { visible: false } },
           timeScale: {
-            borderColor: colors.chartBorder,
-            timeVisible: true,
-            secondsVisible: false,
-            rightOffset: 8,
+            ...base.timeScale,
             tickMarkFormatter: (time: number, type: number) => tickMarkFormatter(time, type),
-            visible: timeAxis,
           },
-          rightPriceScale: {
-            borderColor: colors.chartBorder,
-            textColor: colors.chartText,
-            visible: true,
-            mode: panes[0]?.log ? 1 : 0, // PriceScaleMode.Logarithmic
-            scaleMargins: { top: 0.12, bottom: 0.08 },
-            // The scale reserved 64px and the labels never reached its right edge - dead gutter
-            // on desktop, a real bite out of the plot at 320px. 44px still fits "$450.00K".
-            minimumWidth: 44,
-          },
-          leftPriceScale: {
-            borderColor: colors.chartBorder,
-            textColor: colors.chartText,
-            visible: false,
-            scaleMargins: { top: 0.12, bottom: 0.08 },
-            minimumWidth: 44,
-          },
+          rightPriceScale: { ...base.rightPriceScale, mode: panes[0]?.log ? 1 : 0 },
           crosshair: {
-            mode: 0,
-            vertLine: { labelBackgroundColor: colors.bg2, color: colors.fg2 },
-            horzLine: { labelBackgroundColor: colors.bg2, color: colors.fg2, labelVisible: priceTags },
+            ...base.crosshair,
+            horzLine: { ...base.crosshair.horzLine, labelVisible: priceTags },
           },
           handleScroll: scrollOn(),
           handleScale: { ...SCALE_ON },
@@ -865,6 +839,8 @@ export function MetricChart({
     };
     if (syncId) syncBus(syncId).add(listener);
     listenerRef.current = listener;
+    const member = syncId ? joinChartGroup(syncId, { regrid: () => pushRef.current(chart) }) : null;
+    memberRef.current = member;
     chart.subscribeCrosshairMove(handler);
     chart.timeScale().subscribeVisibleLogicalRangeChange(onRange);
     return () => {
@@ -872,6 +848,8 @@ export function MetricChart({
       rafRef.current = null;
       if (syncId) syncBus(syncId).delete(listener);
       if (listenerRef.current === listener) listenerRef.current = null;
+      member?.leave();
+      if (memberRef.current === member) memberRef.current = null;
       ifChartAlive(disposed, () => {
         chart.unsubscribeCrosshairMove(handler);
         chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRange);
