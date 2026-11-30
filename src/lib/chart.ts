@@ -44,9 +44,9 @@ export const timeLabel = (time: number, locale = 'en-US') =>
 
 /** `autoscaleInfoProvider` for a non-negative stacked series: floor just under 0 (5% of the span), so
  *  the "$0.00" tick sits inside the pane instead of being cut in half by the time axis. */
-export function zeroBased<T extends { priceRange: { minValue: number; maxValue: number } } | null>(orig: () => T): T {
+export function zeroBased<T extends { priceRange: { minValue: number; maxValue: number } | null } | null>(orig: () => T): T {
   const r = orig();
-  if (r) r.priceRange.minValue = -r.priceRange.maxValue * 0.05;
+  if (r?.priceRange) r.priceRange.minValue = -r.priceRange.maxValue * 0.05;
   return r;
 }
 
