@@ -106,19 +106,18 @@ export function setGroupUserRange(id: string, r: { from: number; to: number } | 
   group(id).user = r;
 }
 
-/** Whitespace `{time}` on every grid time a series has no point at: equal bar counts per member. */
-/** `T` must admit whitespace (`{ time }` with no value), as every TVLC series datum does. */
+/**
+ * Put a series on the group grid: one datum per grid bucket, whitespace `{time}` where it has none,
+ * so every member holds exactly the grid's bar count. The grid IS the axis domain, so a datum
+ * outside it (or off its lattice) is not drawn: it would lengthen the series and give that chart a
+ * different x domain from its siblings.
+ * `T` must admit whitespace (`{ time }` with no value), as every TVLC series datum does.
+ */
 export function padToGrid<T extends Datum>(data: readonly T[], grid: TimeExtent | null): T[] {
   if (!grid) return [...data];
-  const out: T[] = [];
-  let i = 0;
-  for (const t of grid.times) {
-    while (i < data.length && (data[i]!.time as number) < t) out.push(data[i++]!);
-    if (i < data.length && data[i]!.time === t) out.push(data[i++]!);
-    else out.push({ time: t } as T);
-  }
-  while (i < data.length) out.push(data[i++]!);
-  return out;
+  const byTime = new Map<unknown, T>();
+  for (const d of data) byTime.set(d.time, d);
+  return grid.times.map((t) => byTime.get(t) ?? ({ time: t } as T));
 }
 
 /** Logical window of the last `spanSec` of the grid, its last bar at the right edge (half a bar of air). */
