@@ -359,9 +359,9 @@ export function BaseModal({
               {/* Decorative rule; below `sm` its 17px is width the search field needs. */}
               {headerRight && <div className="w-px h-6 bg-border mx-2 max-sm:hidden" />}
               {info && (
-                // 40px box like the close X beside it; InHeader keeps the InfoTip a bare inline trigger.
+                // 40px box like the close X: the ⓘ trigger fills it (hit box 40px, the glyph is 12px), InHeader keeps it a bare inline trigger.
                 <InHeader.Provider value>
-                  <span className="inline-flex size-10 shrink-0 items-center justify-center">{info}</span>
+                  <span className="inline-flex size-10 shrink-0 items-center justify-center [&_button]:size-10 [&_button]:justify-center">{info}</span>
                 </InHeader.Provider>
               )}
               {showClose && (
