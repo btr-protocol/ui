@@ -342,7 +342,7 @@ export function BaseModal({
                   onKeyDown={handleInputKeyDown}
                   inputRef={inputRef}
                   stopPropagation
-                  placeholder={placeholder || 'Search...'}
+                  placeholder={placeholder || `${title}…`}
                   ariaLabel={title}
                   inputProps={inputProps as Partial<InputProps>}
                 />

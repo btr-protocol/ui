@@ -36,7 +36,7 @@ const HEADER_SEARCH =
 export function SearchInput({
   value,
   onChange,
-  placeholder = 'Search...',
+  placeholder = 'Search…',
   variant = 'boxed',
   onKeyDown,
   inputRef,

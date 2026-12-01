@@ -462,7 +462,7 @@ export function Table<Row>({
   title,
   meta,
   resetKey,
-  searchPlaceholder = 'Search...',
+  searchPlaceholder = 'Search…',
   searchable = true,
   onRowClick,
   onSelect,
