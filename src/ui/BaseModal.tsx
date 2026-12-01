@@ -12,7 +12,7 @@ import { CloseButton } from './CloseButton';
 import type { InputProps } from './Input';
 import { ScrollPane } from './ScrollPane';
 import { SearchInput } from './SearchInput';
-import { HEADER_TITLE } from './toolbar';
+import { HEADER_TITLE, InHeader } from './toolbar';
 
 /** Body scroll lock is shared: refcounted, because swapping one dialog for another (search ->
  *  settings) unmounts the old one after the new one mounted, and a per-dialog save/restore would
@@ -57,8 +57,9 @@ export interface BaseModalProps {
   dismissible?: boolean;
   /** Icon to display left of title (headerType='title' only) */
   headerIcon?: ComponentChildren;
-  /** Visible title when it is richer than text (an InfoTip term); `title` stays the accessible name. */
-  heading?: ComponentChildren;
+  /** Glossary info slot: an ⓘ InfoTip (no label text) at the header's right, before the close X.
+   *  Set only when a term is explained; `title` names the sheet (the search field's aria-label). */
+  info?: ComponentChildren;
   /** Extra classes for the title text (e.g. font-numeric for addresses). */
   titleClassName?: string;
   headerRight?: ComponentChildren;
@@ -110,9 +111,9 @@ export function BaseModal({
   header = true,
   dismissible = true,
   headerIcon,
-  heading,
   titleClassName,
   headerRight,
+  info,
   bodyHeader,
   children,
   footer,
@@ -331,8 +332,7 @@ export function BaseModal({
           <div className={cn('flex items-center gap-2 sm:gap-3 h-12', MODAL_PADDING)}>
             {headerType === 'input' ? (
               <>
-                {/* The search field replaces the title; `heading` (label + InfoTip) stays beside it. */}
-                {heading && <span className="shrink-0 text-sm font-semibold text-fg-0 flex items-center gap-1">{heading}</span>}
+                {/* No title row: the field is the header. The sheet's name is its aria-label and placeholder. */}
                 {inputPrefix}
                 <SearchInput
                   variant="bare"
@@ -343,13 +343,14 @@ export function BaseModal({
                   inputRef={inputRef}
                   stopPropagation
                   placeholder={placeholder || 'Search...'}
+                  ariaLabel={title}
                   inputProps={inputProps as Partial<InputProps>}
                 />
               </>
             ) : (
               <h2 className={cn(HEADER_TITLE, 'flex-1 min-w-0 flex items-center gap-2')}>
                 {headerIcon && <span className="text-fg-0 shrink-0">{headerIcon}</span>}
-                <span className={cn('truncate', titleClassName)}>{heading ?? title}</span>
+                <span className={cn('truncate', titleClassName)}>{title}</span>
               </h2>
             )}
 
@@ -357,6 +358,12 @@ export function BaseModal({
               {headerRight}
               {/* Decorative rule; below `sm` its 17px is width the search field needs. */}
               {headerRight && <div className="w-px h-6 bg-border mx-2 max-sm:hidden" />}
+              {info && (
+                // 40px box like the close X beside it; InHeader keeps the InfoTip a bare inline trigger.
+                <InHeader.Provider value>
+                  <span className="inline-flex size-10 shrink-0 items-center justify-center">{info}</span>
+                </InHeader.Provider>
+              )}
               {showClose && (
                 // 40px box, icon kept on the px-3 edge; own box instead of the 44px ::after,
                 // which would poke past the card's right edge (scrollWidth +1).

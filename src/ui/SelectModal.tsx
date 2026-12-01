@@ -44,8 +44,9 @@ interface Common<T extends string> {
   label: string;
   /** Modal title; defaults to `label`. */
   title?: string;
-  /** Visible modal title node (an InfoTip term); `title` stays the accessible name. */
-  heading?: ComponentChildren;
+  /** Glossary info button at the header's right (an InfoTip term); the sheet's name stays `title`. */
+  info?: ComponentChildren;
+  /** Search placeholder; default `<title>…` (Timeframe…, Legs…). An explicit value overrides it. */
   searchPlaceholder?: string;
   /** History key: the modal is a route entry (Back closes it). Required: every sheet is routed. */
   routeKey: string;
@@ -90,7 +91,7 @@ function Trigger({ disabled, onClick, open, children }: { disabled?: boolean; on
 }
 
 /** Single choice: a trigger Button (label + current value) that opens the modal picker. THE selector of the design system: no dropdown popups. */
-export function SelectModal<T extends string>({ value, onChange, items, label, title, heading, searchPlaceholder = 'Search…', routeKey, applyLabel, triggerLabel, triggerIcon = false, triggerPrefix, searchable, sortColumns, primaryColumnLabel, listHeader, groups, disabled }: Common<T> & { value: T | ''; onChange: (v: T) => void; disabled?: boolean }) {
+export function SelectModal<T extends string>({ value, onChange, items, label, title, info, searchPlaceholder, routeKey, applyLabel, triggerLabel, triggerIcon = false, triggerPrefix, searchable, sortColumns, primaryColumnLabel, listHeader, groups, disabled }: Common<T> & { value: T | ''; onChange: (v: T) => void; disabled?: boolean }) {
   const [open, setOpen] = useOpen(routeKey);
   const sel = useMemo(() => items.map(toItem), [items]);
   const cur = items.find((i) => i.value === value);
@@ -105,7 +106,7 @@ export function SelectModal<T extends string>({ value, onChange, items, label, t
         isOpen={open}
         onClose={() => setOpen(false)}
         title={title ?? label}
-        heading={heading}
+        info={info}
         searchPlaceholder={searchPlaceholder}
         searchable={searchable}
         items={sel}
@@ -124,7 +125,7 @@ export function SelectModal<T extends string>({ value, onChange, items, label, t
 
 /** Several choices: the same trigger, the modal in multi mode (Select all / none, Apply). THE multi picker of chains, pools, legs and
  *  assets: `groups` sections the list (pools by chain), `presets` are the quick picks (Whole DEX, a pool, an asset). */
-export function MultiSelectModal<T extends string>({ value, onChange, items, label, title, heading, searchPlaceholder = 'Search…', routeKey, applyLabel = 'Apply', allLabel = 'All', triggerLabel, triggerContent, searchable, sortColumns, primaryColumnLabel, listHeader, groups, presets, disabled, labels }: Common<T> & {
+export function MultiSelectModal<T extends string>({ value, onChange, items, label, title, info, searchPlaceholder, routeKey, applyLabel = 'Apply', allLabel = 'All', triggerLabel, triggerContent, searchable, sortColumns, primaryColumnLabel, listHeader, groups, presets, disabled, labels }: Common<T> & {
   value: readonly T[];
   onChange: (v: T[]) => void;
   allLabel?: string;
@@ -146,7 +147,7 @@ export function MultiSelectModal<T extends string>({ value, onChange, items, lab
         isOpen={open}
         onClose={() => setOpen(false)}
         title={title ?? label}
-        heading={heading}
+        info={info}
         searchPlaceholder={searchPlaceholder}
         searchable={searchable}
         items={sel}

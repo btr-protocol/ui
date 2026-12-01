@@ -526,8 +526,9 @@ interface SelectionModalProps {
   isOpen: boolean;
   onClose: () => void;
   title: string;
-  /** Visible title node (an InfoTip term) when the header shows a title. */
-  heading?: ComponentChildren;
+  /** Glossary info button at the header's right (an InfoTip term, no label text). */
+  info?: ComponentChildren;
+  /** Search placeholder; default `<title>…`. */
   searchPlaceholder?: string;
   items: SelectionItem[];
   selectedIds: string[];
@@ -572,8 +573,8 @@ export function SelectionModal({
   isOpen,
   onClose,
   title,
-  heading,
-  searchPlaceholder = 'Search...',
+  info,
+  searchPlaceholder,
   searchable: searchableProp,
   items,
   selectedIds,
@@ -720,9 +721,9 @@ export function SelectionModal({
       isOpen={isOpen}
       onClose={onClose}
       title={title}
-      heading={heading}
+      info={info}
       headerType={searchable ? 'input' : 'title'}
-      placeholder={searchPlaceholder}
+      placeholder={searchPlaceholder ?? `${title}…`}
       searchValue={search}
       onSearchChange={setSearch}
       onSearchKeyDown={view.keyDown}
