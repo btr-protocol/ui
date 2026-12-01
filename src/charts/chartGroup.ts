@@ -2,7 +2,8 @@
  * Linked chart group: ONE time index for every chart sharing a group id.
  *
  * The grid is the group WINDOW, not the data: buckets of one grain, on the epoch lattice, from the
- * first bucket inside `from` to the last inside `to`. Every member pads its series with whitespace
+ * bucket holding `from` (a partial first bucket included: the back answers a window's first bucket
+ * from before `from`) to the last bucket starting by `to`. Every member pads its series with whitespace
  * on that grid (`padToGrid`), so all members hold the same bars at the same logical indices: the x
  * domain is the window on every chart, tick positions and bar widths match, and a series whose data
  * starts later simply leaves empty space on the left instead of stretching its axis. Range sync
@@ -24,8 +25,10 @@ export interface GroupWindow {
 }
 
 export interface GroupMember {
-  /** The group grid changed: re-push data on it. */
-  regrid: () => void;
+  /** The group grid changed. Optional: a member whose data is re-pushed by its own owner (the
+   *  usual case: a new answer lands with its window) passes none, so an old series is never
+   *  padded onto a grid it was not answered on. */
+  regrid?: () => void;
 }
 
 interface Group {
@@ -50,14 +53,15 @@ function group(id: string): Group {
 
 /**
  * The buckets of a group window: `barMs` wide, aligned to the epoch lattice (the same times the
- * back returns), first at/after `from` and last at/before `to`. Independent of any series' extent,
+ * back returns), from the bucket holding `from` (floor, so a partial first bucket is kept) to the
+ * last bucket starting at/before `to`. Independent of any series' extent,
  * so two series with different data windows get the identical domain, ticks and bar width.
  */
 export function windowGrid(w: GroupWindow): TimeExtent | null {
   const barSec = Math.floor(w.barMs / 1000);
   if (!Number.isFinite(barSec) || barSec <= 0) return null;
   if (!Number.isFinite(w.from) || !Number.isFinite(w.to) || w.to < w.from) return null;
-  const first = Math.ceil(w.from / 1000 / barSec) * barSec;
+  const first = Math.floor(w.from / 1000 / barSec) * barSec;
   const last = Math.floor(w.to / 1000 / barSec) * barSec;
   if (last < first) return null;
   const times: number[] = [];
@@ -73,7 +77,7 @@ function rebuild(g: Group, from: GroupMember | null): void {
   if (key === g.key) return;
   g.grid = grid;
   g.key = key;
-  for (const m of g.times.keys()) if (m !== from) m.regrid();
+  for (const m of g.times.keys()) if (m !== from) m.regrid?.();
 }
 
 /** Join a group. Returns the member's handle; `leave` drops its times from the union. */

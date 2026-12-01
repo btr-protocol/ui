@@ -39,9 +39,10 @@ describe('chartGroup', () => {
   });
 
   test('windowGrid aligns to the bucket lattice and never follows data', () => {
-    // 90 s buckets over a window that starts and ends mid-bucket.
+    // 90 s buckets over a window that starts and ends mid-bucket: the bucket holding `from` (90 s)
+    // is kept, the last bucket starts at 360 s and holds `to`.
     const g = windowGrid({ from: 95_000, to: 400_000, barMs: 90_000 })!;
-    expect(g.times).toEqual([180, 270, 360]);
+    expect(g.times).toEqual([90, 180, 270, 360]);
     expect(g.barSec).toBe(90);
     expect(windowGrid({ from: 400_000, to: 95_000, barMs: 90_000 })).toBeNull();
     expect(windowGrid({ from: 0, to: 1000, barMs: 0 })).toBeNull();
