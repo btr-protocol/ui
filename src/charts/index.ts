@@ -14,6 +14,6 @@ export { Histogram, type HistogramProps, type HistogramMarker } from './Histogra
 export { Radar, type RadarProps, type RadarAxis, type RadarSeries } from './Radar';
 export { mean, std, quantile, returns, rolling, rollingReturn, rollingVol, rollingSharpe, histogram, normalPdf, resample, type Bins, type Period } from './seriesMath';
 export { MonthHeatmap } from './MonthHeatmap';
-export { joinChartGroup, groupUserRange, setGroupUserRange, padToGrid, tailWindow, type GroupMember } from './chartGroup';
+export { joinChartGroup, groupUserRange, setGroupUserRange, padToGrid, tailWindow, windowGrid, type GroupMember, type GroupWindow } from './chartGroup';
 export { baseChartOptions, AXIS_MIN_WIDTH, RIGHT_OFFSET } from './chartOptions';
 export { getTDLC, removeChart, rearmAutoScale, adoptChart, useChartDisposed, ifChartAlive, whenHostReady } from './tdlc';
