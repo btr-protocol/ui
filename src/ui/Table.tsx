@@ -715,13 +715,14 @@ export function Table<Row>({
             const view = body.items.slice(win.start, win.end);
             return (
               <div className={desktop}>
-                <table
-                  ref={headRef}
-                  className={TABLE_BASE}
-                  style={{ paddingRight: sbGutter }}
-                >
-                  <thead className={noHeader ? 'sr-only' : undefined}>{head}</thead>
-                </table>
+                {/* The gutter is padding on the wrapper, not on the table: Chrome ignores a table's
+                    own padding when it sizes its columns, so the header columns would otherwise sum
+                    to the full panel width and the body (which loses the gutter) would overflow. */}
+                <div style={{ paddingRight: sbGutter }}>
+                  <table ref={headRef} className={TABLE_BASE}>
+                    <thead className={noHeader ? 'sr-only' : undefined}>{head}</thead>
+                  </table>
+                </div>
                 <div
                   ref={bodyRef}
                   className="overflow-y-auto [scrollbar-gutter:stable]"
