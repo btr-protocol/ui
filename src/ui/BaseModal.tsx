@@ -402,7 +402,7 @@ export function BaseModal({
             >
               {footerNav && (
                 <div
-                  className={`modal-footer-nav bg-bg-1 ${MODAL_PADDING} py-1.5 flex justify-center [@media(pointer:coarse)]:hidden ${!footerContent && !footerControls ? 'sm:rounded-b-[inherit]' : ''}`}
+                  className={`modal-footer-nav bg-bg-1 ${MODAL_PADDING} py-1.5 flex justify-center pointer-coarse:hidden ${!footerContent && !footerControls ? 'sm:rounded-b-[inherit]' : ''}`}
                 >
                   {footerNav}
                 </div>
