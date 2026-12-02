@@ -445,7 +445,8 @@ function DayRow({
     <tr id={id} aria-hidden="true" style={{ height: DAY_ROW_H }}>
       <td
         colSpan={cols}
-        className="bg-bg-2 px-3 text-left align-middle text-2xs font-normal uppercase tracking-wide text-fg-3"
+        // Exempt from the phone first-column rule in PHONE (sticky, bg-bg-1): a day row keeps its own band.
+        className="bg-bg-2 max-sm:!static max-sm:!bg-bg-2 px-3 text-left align-middle text-2xs font-normal uppercase tracking-wide text-fg-3"
       >
         {/* Pinned to the scroller's left edge: the full-width row scrolls sideways on a phone, and its
          * label must stay readable, not leave a blank band behind. */}
