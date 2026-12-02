@@ -251,21 +251,21 @@
   /* Light theme, designed rather than mirrored (Linear / Stripe / Mercury family): a warm off-white CANVAS,
        WHITE-ish raised surfaces (panels, header, inputs sit ABOVE the canvas, the opposite of dark), quiet 1px
        borders, near-black text, muted text >=4.5:1 on every surface. Rationale + token table: README. */
-  --paper: #f6f6f4; /* canvas */
-  --raised: #fdfdfc; /* panels, header, modals */
-  --ink: #1a1a18; /* near-black, never #000 */
+  --paper: #f1f0eb; /* canvas: warm stone, ~94% L; pure/near white glares behind dense data */
+  --raised: #f9f8f5; /* panels, header, modals: one step above the canvas, never #fff */
+  --ink: #1f1f1c; /* near-black, never #000: 14.5:1 on canvas */
   --fg-0: var(--ink);
-  --fg-1: #3a3a36;
-  --fg-2: #5b5b55; /* muted text: 5.9:1 on canvas, >=4.5:1 down to bg-3 */
-  --fg-3: #8e8e87; /* chrome only (icons, scrollbar thumb), never text */
+  --fg-1: #3b3b36; /* 9.9:1 on canvas */
+  --fg-2: #5a5a53; /* muted text: 6.1:1 on canvas, 5.4:1 on bg-3 */
+  --fg-3: #8c8b83; /* chrome only (icons, scrollbar thumb, grid), never text: 3:1 on canvas */
 
   --bg-0: var(--paper);
   --bg-1: var(--raised);
-  --bg-2: #f0f0ed; /* inset: inputs, chips, table header */
-  --bg-3: #e9e9e5; /* hover */
-  --bg-4: #e0e0db; /* active, pressed */
-  --bg-5: #d2d2cc; /* strong border */
-  --border-color: #dcdcd6; /* quiet 1px line: 1.2:1 on raised, deliberately felt not seen */
+  --bg-2: #ebeae4; /* inset: inputs, chips, table header */
+  --bg-3: #e4e3dc; /* hover */
+  --bg-4: #dad9d1; /* active, pressed */
+  --bg-5: #c9c8bf; /* strong border */
+  --border-color: #d9d8d0; /* quiet 1px line: 1.35:1 on raised, 1.25:1 on canvas */
   --line-ui: rgb(26 26 24 / 55%); /* controls outlines, focus: >=3:1 */
   --shadow-float: 0 1px 2px rgb(26 26 24 / 6%), 0 6px 16px rgb(26 26 24 / 7%);
 

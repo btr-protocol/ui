@@ -111,11 +111,11 @@ Designed, not mirrored from dark (Linear / Stripe / Mercury family). Dark separa
 
 | Token | Light | Role |
 |---|---|---|
-| `--bg-0` (`--paper`) | `#f6f6f4` | canvas |
-| `--bg-1` (`--raised`) | `#fdfdfc` | panels, header, modals |
-| `--bg-2` / `--bg-3` / `--bg-4` | `#f0f0ed` / `#e9e9e5` / `#e0e0db` | inset, hover, active |
-| `--border-color` / `--bg-5` | `#dcdcd6` / `#d2d2cc` | quiet line / strong line |
-| `--fg-0` / `--fg-1` / `--fg-2` | `#1a1a18` / `#3a3a36` / `#5b5b55` | text, secondary, muted (>=4.5:1 on bg-0..3) |
+| `--bg-0` (`--paper`) | `#f1f0eb` | canvas |
+| `--bg-1` (`--raised`) | `#f9f8f5` | panels, header, modals |
+| `--bg-2` / `--bg-3` / `--bg-4` | `#ebeae4` / `#e4e3dc` / `#dad9d1` | inset, hover, active |
+| `--border-color` / `--bg-5` | `#d9d8d0` / `#c9c8bf` | quiet line / strong line |
+| `--fg-0` / `--fg-1` / `--fg-2` | `#1f1f1c` / `#3b3b36` / `#5a5a53` | text, secondary, muted (>=4.5:1 on bg-0..3) |
 | `--fg-primary` (orange text) | `#9a5200` | AA on canvas and on `--bg-orange` |
 | `--fg-success/error/warning/info/secondary` | `#0f6b49 #a7323f #8f4f00 #1d6670 #2b55b8` | tone text, AA on its `--bg-*` tint |
 | `--series-1..6` | `#c26a00 #2f63e0 #0a8f64 #c02ac7 #6d55e6 #0e8a96` | chart series, >=3:1 |

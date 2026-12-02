@@ -72,8 +72,8 @@ for (const [name, vars] of Object.entries({ dark, light })) {
     expect(ratio(vars, '--brand-safe', '--bg-0')).toBeGreaterThanOrEqual(3);
   });
 }
-test('light canvas is a soft off-white, raised surfaces are lighter than the canvas', () => {
-  expect(light['--paper']).toMatch(/^#f[5-9]/i);
+test('light canvas is a soft stone off-white (no glare), raised surfaces are lighter than the canvas', () => {
+  expect(light['--paper']).toMatch(/^#(e[c-f]|f[0-4])/i);
   expect(light['--paper']).not.toMatch(/^#f(a|b|c|d|e|f)/i);
   const [c, r] = [resolve('var(--bg-0)', light), resolve('var(--bg-1)', light)];
   expect(lum(r.slice(0, 3))).toBeGreaterThan(lum(c.slice(0, 3)));
