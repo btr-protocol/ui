@@ -133,8 +133,6 @@ export default {
       addVariant('coarse', '@media (pointer: coarse)');
       // Touch scale gate (matches tokens.css): coarse pointer OR a window narrower than lg.
       addVariant('touch', '@media (pointer: coarse), (max-width: 1023.98px)');
-      // Touch-only (no width clause): hints and keys that a finger cannot use.
-      addVariant('pointer-coarse', '@media (pointer: coarse)');
       const customUtilities = {
         // Horizontal scroll region (toolbars, wide rows): keeps content reachable
         // on narrow viewports without a scrollbar eating the row's height.
