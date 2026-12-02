@@ -447,7 +447,11 @@ function DayRow({
         colSpan={cols}
         className="bg-bg-2 px-3 text-left align-middle text-2xs font-normal uppercase tracking-wide text-fg-3"
       >
-        {dateTime ? <time dateTime={dateTime}>{label}</time> : <span>{label}</span>}
+        {/* Pinned to the scroller's left edge: the full-width row scrolls sideways on a phone, and its
+         * label must stay readable, not leave a blank band behind. */}
+        <span className="sticky left-0 inline-block max-w-[calc(100vw-2rem)] align-middle">
+          {dateTime ? <time dateTime={dateTime}>{label}</time> : label}
+        </span>
       </td>
     </tr>
   );
