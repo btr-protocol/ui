@@ -84,7 +84,7 @@
   --cyan: #2ee7e7;
   --pink: #e94cef;
   --violet: #a273f5;
-  /* Chart series: THE app chart palette (front lib/chart/chartRamp.ts), 16 slots: 1-8 the 8 hues (orange, blue, green, pink, gold, violet, teal, red), 9-16 the same hues shaded away from the page (dark: 50% toward white; light: 42% toward ink), all >= 3:1. Light block below holds the light ramp. Keys map to a slot via seriesSlot()/keyColors() (charts/colors.ts); never hardcode a colour in a chart. */
+  /* Chart series: THE app chart palette (front lib/chart/chartRamp.ts), 16 slots: 1-8 the 8 hues (orange, blue, green, pink, gold, violet, teal, red), 9-16 eight more hues (lime, rose, coral, brick, lilac, ocean, moss, umber), never a shade of 1-8; all >= 3:1. Light block below holds the light ramp. Keys map to a slot via seriesSlot()/keyColors() (charts/colors.ts); never hardcode a colour in a chart. */
   --brand-safe: #12ff80;
   --shadow-float: 0 8px 24px rgb(0 0 0 / 40%);
   --series-1: #e99339;
@@ -95,14 +95,14 @@
   --series-6: #a699de;
   --series-7: #53c1c9;
   --series-8: #db4e5c;
-  --series-9: #f2c69a;
-  --series-10: #9cbcfc;
-  --series-11: #85dabe;
-  --series-12: #f2a3f4;
-  --series-13: #e2d4ae;
-  --series-14: #d0caec;
-  --series-15: #a6dee2;
-  --series-16: #eaa4ab;
+  --series-9: #a8d848;
+  --series-10: #fc6ca8;
+  --series-11: #fca89c;
+  --series-12: #d86030;
+  --series-13: #fcb4f0;
+  --series-14: #0090c0;
+  --series-15: #6c9024;
+  --series-16: #a87848;
   --black: #1b1b1b; /* Carbon Black - dark font on light theme, bg on dark theme */
   --white: #fafafa; /* Parchment - light font on dark theme, bg on light theme */
 
@@ -277,7 +277,7 @@
   --fg-primary: #9a5200;
   --fg-secondary: #2b55b8;
   --brand-safe: #0a7a43; /* Safe mark; the dark theme keeps #12ff80 */
-  /* Series: the light chart ramp + its shades; >=3:1 on canvas and raised (graphical objects). */
+  /* Series: the light chart ramp + its 8 extra hues; >=3:1 on canvas and raised (graphical objects). */
   --series-1: #b5641c;
   --series-2: #2f6bd9;
   --series-3: #1b7f56;
@@ -286,14 +286,14 @@
   --series-6: #64529a;
   --series-7: #16808f;
   --series-8: #c03f4c;
-  --series-9: #76471c;
-  --series-10: #284b8a;
-  --series-11: #1d573e;
-  --series-12: #732c68;
-  --series-13: #544a1f;
-  --series-14: #473d65;
-  --series-15: #1a575f;
-  --series-16: #7c3238;
+  --series-9: #549c00;
+  --series-10: #f04890;
+  --series-11: #f0543c;
+  --series-12: #a81800;
+  --series-13: #9c78d8;
+  --series-14: #1890cc;
+  --series-15: #306000;
+  --series-16: #784818;
 
   /* Tinted banner/chip backgrounds over raised; tone text above clears 4.5:1 on each. */
   --bg-green: color-mix(in srgb, var(--green) 10%, var(--bg-1));
