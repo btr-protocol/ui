@@ -69,7 +69,7 @@ export interface BaseModalProps {
   children: ComponentChildren;
   /** Simple footer content */
   footer?: ComponentChildren;
-  /** Navigation shortcuts (top of footer, same bg as body) */
+  /** Navigation shortcuts (top of footer, same bg as body). Hidden on coarse pointers: touch has no keys. */
   footerNav?: ComponentChildren;
   /** Custom content (middle of footer) */
   footerContent?: ComponentChildren;
@@ -402,7 +402,7 @@ export function BaseModal({
             >
               {footerNav && (
                 <div
-                  className={`modal-footer-nav bg-bg-1 ${MODAL_PADDING} py-1.5 flex justify-center ${!footerContent && !footerControls ? 'sm:rounded-b-[inherit]' : ''}`}
+                  className={`modal-footer-nav bg-bg-1 ${MODAL_PADDING} py-1.5 flex justify-center [@media(pointer:coarse)]:hidden ${!footerContent && !footerControls ? 'sm:rounded-b-[inherit]' : ''}`}
                 >
                   {footerNav}
                 </div>
