@@ -74,7 +74,7 @@ export const ROW_FOCUS =
  *  resolves a `width:100%` column to ~1e6px), sticky first column, compact 2xs cells. */
 const PHONE =
   'max-sm:overflow-x-auto max-sm:[&_table]:min-w-full max-sm:[&_td]:whitespace-nowrap max-sm:[&_th]:whitespace-nowrap max-sm:[&_td]:px-2 max-sm:[&_th]:px-2 ' +
-  'max-sm:[&_td:first-child]:sticky max-sm:[&_th:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_th:first-child]:left-0 max-sm:[&_td:first-child]:z-base max-sm:[&_th:first-child]:z-base max-sm:[&_td:first-child]:bg-bg-1 max-sm:[&_th:first-child]:bg-bg-1';
+  'max-sm:[&_td:first-child]:sticky max-sm:[&_th:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_th:first-child]:left-0 max-sm:[&_td:first-child]:z-base max-sm:[&_th:first-child]:z-sticky max-sm:[&_td:first-child]:bg-bg-1 max-sm:[&_th:first-child]:bg-bg-1';
 /** THE figure-cell style (see `TableColumn.numeric`): monospace tabular digits so a column of
  *  figures lines up digit by digit; no size of its own, it shares the row's one size. */
 export const NUMERIC_CELL = 'font-numeric tabular-nums whitespace-nowrap';
@@ -495,6 +495,7 @@ export function Table<Row>({
   const [scrollTop, setScrollTop] = useState(0);
   const bodyRef = useRef<HTMLDivElement>(null);
   const headRef = useRef<HTMLTableElement>(null);
+  const headWrapRef = useRef<HTMLDivElement>(null);
   const [colW, setColW] = useState<number[]>([]);
   // Scrollbar-gutter alignment: the body reserves the scrollbar width
   // ([scrollbar-gutter:stable]) whether or not it overflows; the header lives
@@ -718,7 +719,9 @@ export function Table<Row>({
                 {/* The gutter is padding on the wrapper, not on the table: Chrome ignores a table's
                     own padding when it sizes its columns, so the header columns would otherwise sum
                     to the full panel width and the body (which loses the gutter) would overflow. */}
-                <div style={{ paddingRight: sbGutter }}>
+                {/* The body is the ONE horizontal scroller (phone); the head clips and follows its
+                    scrollLeft, so the two never drift apart and the wrapper never scrolls on its own. */}
+                <div ref={headWrapRef} className="overflow-hidden" style={{ paddingRight: sbGutter }}>
                   <table ref={headRef} className={TABLE_BASE}>
                     <thead className={noHeader ? 'sr-only' : undefined}>{head}</thead>
                   </table>
@@ -730,6 +733,7 @@ export function Table<Row>({
                   onScroll={(e) => {
                     const el = e.target as HTMLDivElement;
                     setScrollTop(el.scrollTop);
+                    if (headWrapRef.current) headWrapRef.current.scrollLeft = el.scrollLeft;
                     const maybe = virtual?.onLoadMore;
                     if (maybe && virtual?.hasMore && !virtual?.loadingMore && !pageRef.current) {
                       const at = itemAt(body.offsets, el.scrollTop + el.clientHeight);
