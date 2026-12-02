@@ -31,8 +31,8 @@ test('ClickMenu: a selected item is a menuitemradio with the check, button and l
 const opts = (n: number) => Array.from({ length: n }, (_, i) => ({ value: `v${i}`, label: `Opt ${i}` }));
 const searchBox = () => document.querySelector('[role=dialog] input');
 
-test('SelectModal: search hidden at 6 options or fewer, shown above, forced by searchable', () => {
-  for (const [n, forced, shown] of [[6, undefined, false], [7, undefined, true], [3, true, true], [9, false, false]] as const) {
+test('SelectModal: the header is the search field at any size; searchable={false} turns it off', () => {
+  for (const [n, forced, shown] of [[6, undefined, true], [7, undefined, true], [3, true, true], [9, false, false]] as const) {
     const { host, unmount } = mount(<SelectModal routeKey={`s-${n}-${forced}`} label="X" items={opts(n)} value="v0" onChange={() => {}} searchable={forced} />);
     click(host.querySelector('button')!);
     expect(!!searchBox()).toBe(shown);
@@ -77,8 +77,8 @@ test('modal rows expose the selection: aria-current when single, aria-pressed pe
   b.unmount();
 });
 
-test('one search rule: every select modal hides search at 6 options or fewer, unless forced', () => {
-  const cases = [[3, undefined, false], [7, undefined, true], [3, true, true], [9, false, false]] as const;
+test('one search rule: every select modal heads with its search field unless searchable={false}', () => {
+  const cases = [[3, undefined, true], [7, undefined, true], [3, true, true], [9, false, false]] as const;
   for (const [n, forced, shown] of cases) {
     const m = mount(<MultiSelectModal routeKey={`m-${n}-${forced}`} label="X" items={opts(n)} value={[]} onChange={() => {}} searchable={forced} />);
     click(m.host.querySelector('button')!);

@@ -59,7 +59,7 @@ interface Common<T extends string> {
   triggerIcon?: boolean;
   /** Content before the chosen label in the trigger (a status icon, "Simulated ·"): one button reads "prefix label". Single only. */
   triggerPrefix?: ComponentChildren;
-  /** Search field in the modal. Default: only when the list has more than `SEARCH_HIDDEN_UP_TO` (6) options, as every kit select modal. */
+  /** Search field in the modal (the header, placeholder = title). Default: on; `false` shows a title row instead. */
   searchable?: boolean;
   /** Sortable columns beside the pinned primary column, as the main app's chain modal (`Network / Chain ID`). */
   sortColumns?: SelectionSortColumn[];

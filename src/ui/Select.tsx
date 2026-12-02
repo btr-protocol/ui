@@ -566,7 +566,7 @@ interface SelectionModalProps {
   presets?: readonly SelectionPreset[];
 }
 
-/** A modal list of this many options or fewer shows no search field (`searchable` forces it either way). */
+/** A list of this many options or fewer opens focused on the picked row, not the search field (no phone keyboard). The header is the search field either way, placeholder = picker name ("Timeframe…"); `searchable={false}` shows a title row instead. */
 export const SEARCH_HIDDEN_UP_TO = 6;
 
 export function SelectionModal({
@@ -722,7 +722,7 @@ export function SelectionModal({
       onClose={onClose}
       title={title}
       info={info}
-      headerType={searchable ? 'input' : 'title'}
+      headerType={searchableProp === false ? 'title' : 'input'}
       placeholder={searchPlaceholder ?? `${title}…`}
       searchValue={search}
       onSearchChange={setSearch}
