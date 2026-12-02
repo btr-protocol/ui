@@ -497,6 +497,8 @@ export function Table<Row>({
   const headRef = useRef<HTMLTableElement>(null);
   const headWrapRef = useRef<HTMLDivElement>(null);
   const [colW, setColW] = useState<number[]>([]);
+  /** Phone: the head is laid out from `colW` (fixed) so it matches the body's widest cells. */
+  const [headFixed, setHeadFixed] = useState(false);
   // Scrollbar-gutter alignment: the body reserves the scrollbar width
   // ([scrollbar-gutter:stable]) whether or not it overflows; the header lives
   // OUTSIDE the scroller, so it pads itself by the same measured amount and
@@ -526,12 +528,24 @@ export function Table<Row>({
       if (body) setSbGutter(body.offsetWidth - body.clientWidth);
       const ths = headRef.current?.querySelectorAll('th');
       if (!ths?.length) return;
-      setColW(Array.from(ths).map((th) => (th as HTMLElement).offsetWidth));
+      const w = Array.from(ths).map((th) => (th as HTMLElement).offsetWidth);
+      // Phone: the body pans sideways, so a column is as wide as its widest rendered cell, not its
+      // header (pills and figures wider than the header overlapped the next column).
+      const phone = !!globalThis.matchMedia?.('(max-width: 639.98px)').matches;
+      setHeadFixed(phone);
+      if (phone) {
+        for (const tr of Array.from(body?.querySelectorAll('tbody tr') ?? []).slice(0, 40)) {
+          const tds = (tr as HTMLTableRowElement).cells;
+          if (tds.length !== w.length) continue;
+          for (let i = 0; i < w.length; i++) w[i] = Math.max(w[i]!, tds[i]!.scrollWidth);
+        }
+      }
+      setColW((cur) => (cur.length === w.length && cur.every((x, i) => x === w[i]) ? cur : w));
     };
     sync();
     window.addEventListener('resize', sync);
     return () => window.removeEventListener('resize', sync);
-  }, [isVirtual, columns]);
+  }, [isVirtual, columns, data]);
 
   const filtered = useMemo(() => {
     if (!query.trim()) return data;
@@ -722,7 +736,15 @@ export function Table<Row>({
                 {/* The body is the ONE horizontal scroller (phone); the head clips and follows its
                     scrollLeft, so the two never drift apart and the wrapper never scrolls on its own. */}
                 <div ref={headWrapRef} className="overflow-hidden" style={{ paddingRight: sbGutter }}>
-                  <table ref={headRef} className={TABLE_BASE}>
+                  <table ref={headRef} className={cn(TABLE_BASE, headFixed && 'table-fixed')}>
+                    {/* Phone: the head takes the body's measured widths, so the two stay column-true. */}
+                    {headFixed && colW.length === columns.length && (
+                      <colgroup>
+                        {colW.map((w, i) => (
+                          <col key={i} style={{ width: `${w}px` }} />
+                        ))}
+                      </colgroup>
+                    )}
                     <thead className={noHeader ? 'sr-only' : undefined}>{head}</thead>
                   </table>
                 </div>
