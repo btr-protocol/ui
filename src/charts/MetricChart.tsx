@@ -551,6 +551,40 @@ export interface MetricChartProps {
   className?: string;
 }
 
+/** Equal arrays of primitives or `{t, v}` points (a tab rebuilds both on every render). */
+function sameItems(a: readonly unknown[], b: readonly unknown[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i] as { t?: unknown; v?: unknown } | null;
+    const y = b[i] as { t?: unknown; v?: unknown } | null;
+    if (x === y) continue;
+    if (!x || !y || typeof x !== 'object' || x.t !== y.t || x.v !== y.v) return false;
+  }
+  return true;
+}
+
+function sameSpec(a: MetricSeriesSpec, b: MetricSeriesSpec): boolean {
+  if (a === b) return true;
+  const ka = Object.keys(a) as (keyof MetricSeriesSpec)[];
+  if (ka.length !== Object.keys(b).length) return false;
+  return ka.every((k) => {
+    const x = a[k];
+    const y = b[k];
+    return x === y || (Array.isArray(x) && Array.isArray(y) && sameItems(x, y));
+  });
+}
+
+/** The previous `series` while its content is unchanged: a parent re-render (a hover moving a table
+ *  beside the chart) rebuilds spec objects and point arrays, which would re-run the pane tables. */
+function useStableSeries(series: MetricSeriesSpec[]): MetricSeriesSpec[] {
+  const ref = useRef(series);
+  const prev = ref.current;
+  if (prev !== series && (prev.length !== series.length || !series.every((s, i) => sameSpec(prev[i]!, s)))) {
+    ref.current = series;
+  }
+  return ref.current;
+}
+
 export function MetricChart({
   title,
   titleNode,
@@ -604,7 +638,8 @@ export function MetricChart({
   const win: Win = grid ?? range ?? null;
   const count = Math.max(1, panes.length, ...series.map((s) => (s.pane ?? 0) + 1));
   const paneKey = JSON.stringify(panes);
-  const shown = useMemo(() => inUnit(series, panes, unit), [series, paneKey, unit]);
+  const stable = useStableSeries(series);
+  const shown = useMemo(() => inUnit(stable, panes, unit), [stable, paneKey, unit]);
   const groups = useMemo(
     () =>
       Array.from({ length: count }, (_, i) => {
@@ -616,8 +651,8 @@ export function MetricChart({
     [shown, paneKey, count],
   );
   const hasData = useMemo(
-    () => series.some((s) => s.points.some((p) => p.v != null && Number.isFinite(p.v))),
-    [series],
+    () => stable.some((s) => s.points.some((p) => p.v != null && Number.isFinite(p.v))),
+    [stable],
   );
 
   // The legend and the tick decimals. `hover` is the bucket under the cursor (null: the resting figure).
