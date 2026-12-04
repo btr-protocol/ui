@@ -495,6 +495,10 @@ export interface MetricChartProps {
   held?: boolean;
   /** A line under the legend: a series the chart draws on its own lattice, named as such. */
   note?: string;
+  /** Drops the legend strip: a table beside the chart already prints every figure. Full size keeps it. */
+  hideLegend?: boolean;
+  /** Row key -> series colour, published on each colour change so a table beside the chart can tint its labels. Empty on unmount. */
+  onColors?: (colors: ReadonlyMap<string, string>) => void;
   className?: string;
 }
 
@@ -518,6 +522,8 @@ export function MetricChart({
   unit,
   held = false,
   note,
+  hideLegend = false,
+  onColors,
   className,
 }: MetricChartProps) {
   const narrow = usePhone();
@@ -572,6 +578,15 @@ export function MetricChart({
   onHoverRef.current = onHoverTime;
   const onViewportRef = useRef(onViewportChange);
   onViewportRef.current = onViewportChange;
+  // Colours of the first series naming each row key (a split's own hue; the aggregate's own).
+  const colorKey = series.map((s) => `${s.rowKey ?? s.id}=${s.color}`).join('|');
+  useEffect(() => {
+    if (!onColors) return;
+    const m = new Map<string, string>();
+    for (const s of series) if (!m.has(s.rowKey ?? s.id)) m.set(s.rowKey ?? s.id, s.color);
+    onColors(m);
+    return () => onColors(new Map());
+  }, [colorKey, onColors]);
   const raf = useRef<number | null>(null);
   const pending = useRef<number | null>(null);
 
@@ -596,7 +611,9 @@ export function MetricChart({
       }
     }
   };
-  useEffect(() => paint(hover.current), [shown, paneKey]);
+  // The strip mounts with the full-size view or without a linked table: its figures are painted then too.
+  const showLegend = full || !hideLegend;
+  useEffect(() => paint(hover.current), [shown, paneKey, showLegend]);
   useEffect(
     () => () => {
       if (raf.current != null) cancelAnimationFrame(raf.current);
@@ -680,6 +697,7 @@ export function MetricChart({
           )
         }
       />
+      {showLegend && (
       <div ref={legendRef} className="flex shrink-0 items-center gap-x-2 min-w-0 px-3 py-1 scroll-x">
           {series.slice(0, LEGEND_MAX).map((s) => {
             const selected = hasMatch && active?.seriesId === s.id;
@@ -716,6 +734,7 @@ export function MetricChart({
             </span>
           )}
       </div>
+      )}
       {note && <div className="shrink-0 px-3 pb-1 text-2xs leading-tight text-fg-2">{note}</div>}
       <ChartShell
         title={title}
