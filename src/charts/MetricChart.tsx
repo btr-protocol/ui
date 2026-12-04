@@ -38,6 +38,7 @@ import {
   interact,
   joinGutter,
   mirrorRange,
+  peersOf,
   resetGutter,
   tags,
   timeAxis,
@@ -87,6 +88,9 @@ export {
 
 /** Mounted plots of each sync group, so a table row can put every crosshair on one bucket. */
 const members = new Map<string, Set<RefObject<Plot | null>>>();
+
+/** Each live plot's quiet reset: its view is cleared and the tab window written, with no emit. A peer's mirror runs this. */
+const resets = new WeakMap<uPlot, () => void>();
 
 /** Set while a table row drives the crosshair: the plots move, but the hover is not the user's. */
 let synthetic = false;
@@ -333,6 +337,13 @@ function Pane(props: PaneProps) {
         if (L.current.syncId) mirrorRange(L.current.syncId, u, min, max);
         L.current.onRange(min, max);
       },
+      // A double-click resets to the tab window (never the history-padded extent) and clears the user's view. The
+      // peers reset quietly: no emit, their own view cleared and window written.
+      fit: (u) => viewX(NO_VIEW, L.current.win, u.data[0] as ArrayLike<number>),
+      onReset: (u) => {
+        view.current.v = NO_VIEW;
+        if (L.current.syncId) for (const p of peersOf(L.current.syncId, u)) resets.get(p)?.();
+      },
       // A % view is relative to the first visible value, so it rebases on every x write, before y ranges.
       onX: (u, min, max) => {
         const q = L.current;
@@ -351,7 +362,15 @@ function Pane(props: PaneProps) {
       series: [{}, ...series],
       plugins: [it.plugin, crossGrid(), tags({ fmt, last, scale: 'y', timeChip: L.current.showTime })],
       hooks: {
-        ready: [(u: uPlot) => apply(u)],
+        ready: [
+          (u: uPlot) => {
+            resets.set(u, () => {
+              view.current.v = NO_VIEW;
+              apply(u);
+            });
+            apply(u);
+          },
+        ],
         setScale: [
           (u: uPlot, key: string) => {
             if (key !== 'x') return;

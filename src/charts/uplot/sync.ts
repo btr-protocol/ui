@@ -13,7 +13,12 @@ export function cursorSync(key: string): uPlot.Cursor.Sync {
   return { key, scales: ['x', null], setSeries: false };
 }
 
+/** The other plots of group `key`: every member but `src`. */
+export function peersOf(key: string, src: uPlot): uPlot[] {
+  return uPlot.sync(key).plots.filter((p) => p !== src);
+}
+
 /** Writes the user's x window `[min, max]` (seconds) to every other plot of `key`, never back to `src`. */
 export function mirrorRange(key: string, src: uPlot, min: number, max: number): void {
-  for (const p of uPlot.sync(key).plots) if (p !== src) writeX(p, min, max);
+  for (const p of peersOf(key, src)) writeX(p, min, max);
 }
