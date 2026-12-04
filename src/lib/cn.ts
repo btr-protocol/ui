@@ -85,6 +85,9 @@ function covers(g: string): string[] {
   return m ? (AXES[m[2]] ?? []).map((a) => m![1] + a) : [];
 }
 
+/** `merge` per joined class list: every render of every cell re-merges the same few strings. */
+const merged = new Map<string, string>();
+
 /** tailwind-merge's rule over those groups: per variant stack (`sm:hover:`) + `!`, the last class of a group wins. */
 function merge(classes: string[]): string {
   const seen = new Set<string>();
@@ -137,5 +140,13 @@ function flatten(inputs: ClassValue[], out: string[]): void {
 export function cn(...inputs: ClassValue[]): string {
   const classes: string[] = [];
   flatten(inputs, classes);
-  return merge(classes.join(' ').split(/\s+/).filter(Boolean));
+  const key = classes.join(' ');
+  let hit = merged.get(key);
+  if (hit === undefined) {
+    hit = merge(key.split(/\s+/).filter(Boolean));
+    // A page has a few hundred distinct class lists; past the cap the cache restarts.
+    if (merged.size >= 2048) merged.clear();
+    merged.set(key, hit);
+  }
+  return hit;
 }
