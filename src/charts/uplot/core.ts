@@ -72,7 +72,7 @@ export function mountPlot(host: HTMLElement, opts: PlotOptions, data: PlotData):
       bumpDataVersion(plot);
       plot.batch(() => {
         plot.setData(d, false);
-        const x = keepX(plot.scales.x, d[0] as ArrayLike<number>, fit);
+        const x = keepX({ min: plot.scales.x?.min ?? null, max: plot.scales.x?.max ?? null }, d[0] as ArrayLike<number>, fit);
         if (x) writeX(plot, x.min, x.max);
       });
     },

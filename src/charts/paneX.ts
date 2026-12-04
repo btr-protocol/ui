@@ -70,5 +70,5 @@ export function presentColumn(ys: ArrayLike<number | null | undefined>, scale: S
 
 export function presentData(data: readonly ArrayLike<number | null | undefined>[], scale: ScaleMode, min: number, max: number): (number | null)[][] {
   const bases = scale === 2 ? pctBases(data, min, max) : data.slice(1).map(() => null);
-  return [Array.from(data[0]!), ...data.slice(1).map((ys, i) => presentColumn(ys, scale, bases[i]!))];
+  return [Array.from(data[0]!, (v) => v ?? null), ...data.slice(1).map((ys, i) => presentColumn(ys, scale, bases[i]!))];
 }
