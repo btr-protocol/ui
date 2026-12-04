@@ -441,15 +441,25 @@ const columnOf = (pts: MetricPoint[], log: boolean, keep: (v: number) => boolean
   ),
 });
 
+/** A series the reader hid: a table row names it by row key, a legend entry by id. */
+export type HiddenTest = (spec: MetricSeriesSpec) => boolean;
+const NONE_HIDDEN: HiddenTest = () => false;
+
+/** The hidden test of a set of keys (row keys or series ids). */
+export const hiddenBy = (keys: ReadonlySet<string>): HiddenTest =>
+  keys.size === 0 ? NONE_HIDDEN : (s) => keys.has(s.id) || (s.rowKey != null && keys.has(s.rowKey));
+
 /**
  * One pane as uPlot data: columns in paint order (x first), a `negColor` bar series split into its positive
- * and negative halves so each takes its own colour. Stacked series are plotted at their running total.
+ * and negative halves so each takes its own colour. Stacked series are plotted at their running total of the
+ * VISIBLE series below them: a hidden leg keeps its column (indices never move, so no plot rebuild) but leaves
+ * the stack, so the bands above it close the gap. Nothing else is recomputed: an aggregate keeps its true value.
  */
-export function paneTable(specs: MetricSeriesSpec[], pane: MetricPaneSpec) {
+export function paneTable(specs: MetricSeriesSpec[], pane: MetricPaneSpec, hidden: HiddenTest = NONE_HIDDEN) {
   const cols: PaneColumn[] = [];
   const tables: { xs: number[]; ys: (number | null)[] }[] = [];
   for (const s of paintOrder(specs)) {
-    const pts = stackedPoints(s, specs.slice(0, specs.indexOf(s)));
+    const pts = stackedPoints(s, specs.slice(0, specs.indexOf(s)).filter((o) => !hidden(o)));
     const log = pane.log === true;
     const scale = plotScale(s);
     if (s.negColor && s.type === 'histogram') {
@@ -532,4 +542,118 @@ export function fitRange(lo: number, hi: number, r: ScaleRule): { min: number; m
 function padRange(lo: number, hi: number, top: number, bottom: number): { min: number; max: number } {
   const span = hi - lo || Math.abs(hi) || 1;
   return { min: lo - span * bottom, max: hi + span * top };
+}
+
+/** Share of the background a faded stacked band takes: it stays opaque, so the bands beneath never show through. */
+export const DIM_MIX = 0.75;
+/** Alpha factor of a faded line or unstacked mark. */
+export const DIM_ALPHA = 0.25;
+
+/**
+ * The colour a series fades to while another one is emphasised. A stacked band or bar blends toward the background
+ * `bg` and stays opaque (a translucent band would show the bands painted under it); a line or an unstacked mark keeps
+ * its hue at a quarter of its alpha. `neg`: the negative half of a `negColor` bar.
+ */
+export function dimColor(spec: MetricSeriesSpec, neg: boolean, bg: string): string {
+  const hue = neg && spec.negColor ? spec.negColor : spec.color;
+  if (spec.stack && spec.type !== 'line') return mix(hue, bg, DIM_MIX);
+  if (neg && spec.negColor) return alpha(hue, DIM_ALPHA);
+  const rest = spec.opacity ?? (spec.type === 'histogram' ? 0.45 : 1);
+  return alpha(hue, rest * DIM_ALPHA);
+}
+
+/**
+ * The ids of the series a hover emphasises: by series id when the hover names one (a legend entry, a plot pick, a
+ * bar segment), else by row key (a table row). A hidden series is never emphasised; no visible match is no emphasis.
+ */
+export function emphasisOf(series: readonly MetricSeriesSpec[], hover: { key: string; seriesId?: string } | null, hidden: HiddenTest): Set<string> {
+  const out = new Set<string>();
+  if (!hover) return out;
+  for (const s of series) {
+    const hit = hover.seriesId ? hover.seriesId === s.id : hover.key === (s.rowKey ?? s.id);
+    if (hit && !hidden(s)) out.add(s.id);
+  }
+  return out;
+}
+
+/** The slice of a uPlot the pick reads: the drawn columns, their visibility and the value-to-pixel map. */
+export interface PickPlot {
+  data: ArrayLike<ArrayLike<number | null> | null | undefined>;
+  series: ArrayLike<{ show?: boolean } | undefined>;
+  scales: Record<string, { min?: number | null } | undefined>;
+  valToPos(v: number, scale: string): number;
+}
+
+/** Distance (CSS px) within which the pointer picks a line. */
+export const LINE_PICK_PX = 8;
+
+/**
+ * The series under the pointer at bucket `idx`, `y` px from the plot top, in O(columns): the topmost drawn wins.
+ * A line within LINE_PICK_PX first (the nearest; a tie goes to the one painted later), then the band or bar that
+ * contains `y`: a stacked mark spans from the stack beneath it to its top (both read from the drawn table), an
+ * unstacked one from zero (the scale floor on a log axis). A hidden column is never picked. `bands: false` (a % view,
+ * whose rebased values are not stack sums) picks lines only.
+ */
+export function pickSeries(u: PickPlot, idx: number | null | undefined, cols: readonly PaneColumn[], y: number | null | undefined, bands = true): MetricSeriesSpec | null {
+  if (idx == null || idx < 0 || y == null || y < 0) return null;
+  const at = (k: number) => {
+    if (u.series[k + 1]?.show === false) return null;
+    const v = u.data[k + 1]?.[idx];
+    return v == null || !Number.isFinite(v) ? null : v;
+  };
+  let best: MetricSeriesSpec | null = null;
+  let dist = LINE_PICK_PX;
+  for (let k = cols.length - 1; k >= 0; k--) {
+    const c = cols[k]!;
+    if (c.spec.type !== 'line') continue;
+    const v = at(k);
+    if (v == null) continue;
+    const d = Math.abs(u.valToPos(v, c.scale) - y);
+    if (d < dist) {
+      dist = d;
+      best = c.spec;
+    }
+  }
+  if (best || !bands) return best;
+  const xs = u.data[0];
+  const tMs = xs?.[idx] == null ? null : xs[idx]! * 1000;
+  for (let k = cols.length - 1; k >= 0; k--) {
+    const c = cols[k]!;
+    if (c.spec.type === 'line') continue;
+    const v = at(k);
+    if (v == null) continue;
+    const own = c.spec.stack && tMs != null ? ownValueAt(c.spec, tMs) : null;
+    const base = own == null ? 0 : v - own;
+    const top = u.valToPos(v, c.scale);
+    let bottom = u.valToPos(base, c.scale);
+    if (!Number.isFinite(bottom)) {
+      const floor = u.scales[c.scale]?.min;
+      bottom = floor == null ? Number.NaN : u.valToPos(floor, c.scale);
+    }
+    if (!Number.isFinite(top) || !Number.isFinite(bottom)) continue;
+    if (y >= Math.min(top, bottom) && y <= Math.max(top, bottom)) return c.spec;
+  }
+  return null;
+}
+
+/** The slice of a uPlot `syncShow` drives. */
+export interface ShowPlot {
+  series: ArrayLike<{ show?: boolean } | undefined>;
+  batch(fn: () => void): void;
+  setSeries(i: number, opts: { show: boolean }, fire?: boolean): void;
+}
+
+/**
+ * Puts every column's visibility on the hidden set, in one batch: only the columns that change are touched, so a
+ * hide re-ranges the axes once and never rebuilds the plot. Both halves of a `negColor` bar follow their series.
+ * Returns the number of columns changed.
+ */
+export function syncShow(u: ShowPlot, cols: readonly PaneColumn[], hidden: HiddenTest): number {
+  const todo: [number, boolean][] = [];
+  cols.forEach((c, k) => {
+    const on = !hidden(c.spec);
+    if ((u.series[k + 1]?.show ?? true) !== on) todo.push([k + 1, on]);
+  });
+  if (todo.length) u.batch(() => todo.forEach(([i, show]) => u.setSeries(i, { show }, false)));
+  return todo.length;
 }
