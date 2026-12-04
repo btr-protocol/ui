@@ -77,7 +77,10 @@ function extent(u: uPlot, scale: string): [number, number] | null {
   for (let i = 1; i < u.series.length; i++) {
     const s = u.series[i]!;
     if (!s.show || s.scale !== scale) continue;
-    for (const v of u.data[i] as ArrayLike<number | null>) {
+    // size() also runs inside the constructor, before setData (u.data is still empty there).
+    const col = u.data?.[i] as ArrayLike<number | null> | undefined;
+    if (!col) continue;
+    for (const v of col) {
       if (v == null) continue;
       if (v < lo) lo = v;
       if (v > hi) hi = v;
