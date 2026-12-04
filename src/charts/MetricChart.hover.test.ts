@@ -1,24 +1,14 @@
 import { expect, test } from 'bun:test';
-import { type MetricSeriesSpec, seriesPaint } from './metricChartMath';
+import { type MetricSeriesSpec, barColorOf, strokeOf } from './metricChartMath';
 
-const spec: MetricSeriesSpec = { id: 'a', label: 'A', type: 'line', color: '#E99339', points: [] };
+const spec: MetricSeriesSpec = { id: 'a', label: 'A', type: 'line', color: '#ff0000', points: [] };
 
-test('hover halves each painted channel while preserving its resting treatment', () => {
-  for (const type of ['line', 'area', 'histogram'] as const) {
-    for (const stack of [false, true]) {
-      const s = { ...spec, type, stack, opacity: 0.4 };
-      const rest = seriesPaint(s);
-      const dim = seriesPaint(s, 0.5);
-      const opacity = (color: string) => Number(color.slice(color.lastIndexOf(',') + 1, -1));
-      for (const key of Object.keys(rest) as (keyof typeof rest)[]) {
-        expect(opacity(dim[key])).toBeCloseTo(opacity(rest[key]) / 2);
-      }
-      expect(seriesPaint(s, 1)).toEqual(rest);
-    }
-  }
+test('a stacked bar is opaque; an unstacked bar keeps its wash behind the lines', () => {
+  expect(barColorOf({ ...spec, type: 'histogram', stack: true })).toBe('rgba(255, 0, 0, 1)');
+  expect(barColorOf({ ...spec, type: 'histogram' })).toBe('rgba(255, 0, 0, 0.45)');
 });
 
-test('stacked histograms stay opaque at rest; unstacked bars retain their wash', () => {
-  expect(seriesPaint({ ...spec, type: 'histogram', stack: true }).color).toEndWith(', 1)');
-  expect(seriesPaint({ ...spec, type: 'histogram' }).color).toEndWith(', 0.45)');
+test('a series opacity sets its stroke alpha', () => {
+  expect(strokeOf(spec)).toBe('rgba(255, 0, 0, 1)');
+  expect(strokeOf({ ...spec, opacity: 0.4 })).toBe('rgba(255, 0, 0, 0.4)');
 });

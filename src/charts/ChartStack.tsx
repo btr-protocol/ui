@@ -112,15 +112,12 @@ export function ChartStack({ title, panes, controls, table, tableWidth = 'clamp(
             <MetricChart
               key={`${themeKey}-${p.id}-${p.log ? 'log' : 'lin'}-${p.series.map((s) => s.id).join()}`}
               title={p.title}
-              watermark={false}
               series={p.series}
               panes={[{ format: p.format, log: p.log, bounds: p.bounds }]}
               range={range}
               syncId={`${sync}`}
               onHoverTime={onHover}
               timeAxis
-              legend={false}
-              priceTags={false}
               className="min-h-0 flex-1"
             />
           </div>

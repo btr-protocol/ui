@@ -1,7 +1,11 @@
+/**
+ * Pure math of the metric charts: value formats and axis decimals, the series and pane spec, the
+ * stack and paint order, the readouts, the autoscale rule and the aligned table uPlot draws.
+ * No DOM and no chart library: MetricChart.tsx is the only React consumer.
+ */
 import { fmtApr, fmtRatio } from '../lib/metricFormat';
 import { formatCompact, formatCurrencyCompact } from '../lib/format';
 import { DASH } from '../lib/metricPhase';
-import type { MouseEventParams, UTCTimestamp } from 'lightweight-charts';
 
 export type MetricSeriesType = 'area' | 'line' | 'histogram';
 export type MetricValueFormat = 'usd' | 'pct' | 'yield' | 'count' | 'bps' | 'compact' | 'multiple';
@@ -18,6 +22,8 @@ export interface MetricSeriesSpec {
   /** Stable key of the linked side-table row/category. Defaults to id. */
   rowKey?: string;
   label: string;
+  /** One short line on the legend entry (its tooltip): what the series does not show. */
+  tip?: string;
   type: MetricSeriesType;
   color: string;
   /** Pane index. Panes stack top to bottom and share the time scale. */
@@ -27,49 +33,84 @@ export interface MetricSeriesSpec {
   stack?: boolean;
   /** Fill/stroke alpha. Drops a series to a supporting role without giving it a second colour. */
   opacity?: number;
-  /** A STACKED area's fill, faded toward the chart background by this much (0..1) yet still opaque: a pale band per series under its
-   *  full-colour line (composition readable, no band bleeding through another). Needs the chart background (seriesPaint `bg`). */
-  fade?: number;
-  /** Vertical scale. 'right'/'left' are the pane's visible axes; 'hidden' puts the
-   *  series on its own overlay scale that is never drawn and never shared with any
-   *  other series - a count next to a dollar figure must not co-scale with it. */
+  /** Vertical scale. 'right'/'left' are the pane's visible axes; 'hidden' puts the series on its own
+   *  overlay scale that is never drawn and never shared with any other series, unless both name the
+   *  same `scaleKey` (deposits and withdrawals: one axis, comparable heights). */
   scale?: 'right' | 'left' | 'hidden';
-  /** A filled series (area, bars) opens its axis at zero. `false` opts out where the reading is a
-   *  small gap between two large levels (TVL vs flow-implied TVL); an area then autoscales to its own
-   *  padded min/max (`paddedRange`) and its fill still runs to the bottom of the plot. */
+  scaleKey?: string;
+  /** Symmetric around 0 on its own scale (autoscale and margins). The pane-wide `zeroCentred` applies to every scale. */
+  zeroCentred?: boolean;
+  /** A filled series (area, bars) opens its axis at zero. `false` opts out where the reading is a small gap
+   *  between two large levels (TVL vs flow-implied TVL). */
   zeroBase?: boolean;
-  /** Area for a series that is <= 0 (drawdown): the fill runs from the curve UP to 0, and the axis tops out at 0. */
-  invert?: boolean;
-  /** Pool aggregate drawn over per-asset series. */
+  /** Dashed line (a reference or aggregate). */
   dashed?: boolean;
   /** No own y-axis: muted min/max in the legend instead of a second scale. */
   extent?: boolean;
   /** Legend/extent format; defaults to the pane's. */
   format?: MetricValueFormat;
-  /** The legend's reading at rest, from the back's window summary: the SAME figure the KPI tiles and
-   *  tables print. Absent = the pane's latest bucket. A bucket the back has not measured yet (the
-   *  newest hook interval) is no reading, and must not stand in for the window. */
+  /** The legend's reading at rest, from the back's window summary: the SAME figure the KPI tiles and tables
+   *  print. Absent = the pane's latest active bucket. */
   resting?: number | null;
+  /** Histogram only: a bar below zero takes this colour, so a net reads as ONE signed series. */
+  negColor?: string;
+  /** Drawn over a stack (solid, after its bands) without being part of it, e.g. the stack's net. */
+  overlay?: boolean;
+  /** Last-value tag on the axis. Default on; off for bars whose tags would clutter. */
+  tag?: boolean;
+  /** Extra hover text for a bucket (ms): the figures behind the plotted value. */
+  detail?: (tMs: number) => string | null;
 }
 
 export interface MetricPaneSpec {
   /** Vertical weight relative to the other panes. */
   stretch?: number;
+  /** Top headroom above the autoscaled range, as a fraction of the pane (default 0.12). */
+  topInset?: number;
   format?: MetricValueFormat;
-  /** Logarithmic right scale (equity curves). Read at mount, like `priceTags`: change it with the chart's key. Needs values > 0. */
-  log?: boolean;
   /** Format for the left scale, when the pane carries two. */
   leftFormat?: MetricValueFormat;
-  /**
-   * Widest the right scale may open, as [min, max].
-   *
-   * Autoscale on its own is set by the single most extreme point, so one asset
-   * at -83% flattens every other series into a hairline at the top of the pane.
-   * The pane still scales to the data when the data is calmer than these bounds;
-   * this only stops one outlier from owning the axis. Points outside are drawn
-   * and clipped, never dropped, and the crosshair still reads their true value.
-   */
+  /** Logarithmic right scale (equity curves). Needs values > 0. */
+  log?: boolean;
+  /** Widest the right scale may open, as [min, max]. One outlier then cannot own the axis; points outside are
+   *  drawn clipped, never dropped. */
   bounds?: [number, number];
+  /** Every scale of the pane autoscales symmetric around 0 with the same margins. */
+  zeroCentred?: boolean;
+}
+
+/** Scale margins of a zero-centred scale: equal top and bottom, so the mid-line IS zero. */
+export const ZERO_MARGINS = { top: 0.1, bottom: 0.1 } as const;
+
+/** The one price scale a series draws on (`pane` + side + `scaleKey`), as a map key. */
+export function scaleKeyOf(spec: Pick<MetricSeriesSpec, 'pane' | 'scale' | 'scaleKey'>): string {
+  return `${spec.pane ?? 0}:${spec.scale ?? 'right'}:${spec.scaleKey ?? ''}`;
+}
+
+/** The uPlot scale key of a series: the right axis, the never-drawn left scale, or a hidden overlay. */
+export function plotScale(spec: Pick<MetricSeriesSpec, 'scale' | 'scaleKey' | 'id'>): string {
+  if (spec.scale === 'hidden') return `h:${spec.scaleKey ?? spec.id}`;
+  return spec.scale === 'left' ? 'l' : 'y';
+}
+
+/** Which series owns the last-value tag of each shared scale. An aggregate drawn OVER its legs
+ *  (`overlay: true`) is the scale's reading; the legs keep their legend readout, never a second tag.
+ *  Returns scale key -> owning series id. */
+export function overlayTagOwners(series: readonly MetricSeriesSpec[]): Map<string, string> {
+  const owners = new Map<string, string>();
+  for (const s of series) {
+    if (s.overlay !== true || s.type !== 'line') continue;
+    if (s.scale === 'hidden' || s.tag === false) continue;
+    const key = scaleKeyOf(s);
+    if (!owners.has(key)) owners.set(key, s.id);
+  }
+  return owners;
+}
+
+/** The symmetric range around 0 that holds [lo, hi]; a flat-zero range stays a unit band. */
+export function zeroCentre(lo: number, hi: number): [number, number] {
+  const m = Math.max(Math.abs(lo), Math.abs(hi));
+  return m > 0 && Number.isFinite(m) ? [-m, m] : [-1, 1];
 }
 
 /** Basis points, always two decimals: '4.00 bps', '0.25 bps'. */
@@ -204,7 +245,7 @@ function formatRaw(format: MetricValueFormat, span = 0): (v: number) => string {
   return (v) => compactAt(v, span, false);
 }
 
-/** #rrggbb + alpha ⇒ rgba(). TDLC will not take a CSS variable. */
+/** #rrggbb + alpha ⇒ rgba(). uPlot takes no CSS variable. */
 export function alpha(color: string, a: number): string {
   const hex = color.trim();
   if (!hex.startsWith('#') || hex.length < 7) return hex;
@@ -214,118 +255,59 @@ export function alpha(color: string, a: number): string {
   return `rgba(${r}, ${g}, ${b}, ${a})`;
 }
 
-/** Blend two `#rrggbb` colours, `t` = share of `b`. `getColors()` resolves every token to opaque
- *  hex, so mixing toward the background is how a colour fades without turning translucent. */
-export function mix(a: string, b: string, t: number): string {
-  if (a[0] !== '#' || b[0] !== '#' || a.length < 7 || b.length < 7) return a;
-  const ch = (s: string, i: number) => parseInt(s.slice(i, i + 2), 16);
-  const to = (n: number) => Math.round(n).toString(16).padStart(2, '0');
-  return `#${[1, 3, 5].map((i) => to(ch(a, i) * (1 - t) + ch(b, i) * t)).join('')}`;
-}
 
-/** Initial colours and hover emphasis share the same alpha defaults. A STACKED series is drawn
- *  from its running total down to the baseline and relies on paint order to hide the bands
- *  beneath, so dimming it by alpha would let every band below show through and the stack would
- *  read as unstacked. It fades toward `bg` instead and keeps its alpha. */
-export function seriesPaint(spec: MetricSeriesSpec, factor = 1, bg?: string) {
-  const solid = spec.stack === true && bg != null;
-  const base = solid && factor < 1 ? mix(spec.color, bg, 1 - factor) : spec.color;
-  const f = solid ? 1 : factor;
-  const fill = solid && spec.fade ? mix(base, bg, spec.fade) : base; // opaque but pale: the faded stacked band
-  return {
-    color: alpha(base, (spec.opacity ?? (spec.type === 'histogram' && !spec.stack ? 0.45 : 1)) * f),
-    lineColor: alpha(base, (spec.opacity ?? 1) * f),
-    topColor: alpha(fill, (spec.stack ? 1 : 0.28) * f),
-    bottomColor: alpha(fill, (spec.stack ? 1 : 0.02) * f),
-    priceLineColor: alpha(base, f),
-  };
-}
+/** Stroke colour of a series at rest: its own colour at its own alpha. */
+export const strokeOf = (spec: MetricSeriesSpec): string => alpha(spec.color, spec.opacity ?? 1);
+
+/** Fill colour of a bar: an unstacked bar is a wash behind the lines it annotates, a stacked one is opaque. */
+export const barColorOf = (spec: MetricSeriesSpec): string =>
+  alpha(spec.color, spec.opacity ?? (spec.stack ? 1 : 0.45));
 
 /**
- * Plots a stacked series at the RUNNING TOTAL of the series below it.
- *
- * lightweight-charts has no stacked-area series, so stacking is done in the DATA: series N is
- * drawn at (Σ series 1..N-1) + its own value, which is what makes the top edge the total and what
- * makes the bands unable to cross. `below` is the same-pane specs that precede this one, so the
- * DECLARED order is the stack order.
- *
- * The value the chart then holds is cumulative and is NOT what the legend may print; every
- * readout re-reads `spec.points` for the series' own value. See `ownValueAt`.
+ * Plots a stacked series at the RUNNING TOTAL of the stacked series declared before it in its pane, per
+ * sign, so a diverging stack grows up from zero with its positives and down with its negatives. A null
+ * bucket stays a gap. The value is cumulative: every readout re-reads `spec.points` (see `ownValueAt`).
  */
-export function stackedPoints(
-  spec: MetricSeriesSpec,
-  below: MetricSeriesSpec[],
-): ({ time: UTCTimestamp; value: number } | { time: UTCTimestamp })[] {
-  // Two running totals per bucket, one per sign: a diverging stack (coverage vs par, skew) grows
-  // up from zero with its positives and down with its negatives, so a bar never covers a
-  // neighbour of the other sign.
+export function stackedPoints(spec: MetricSeriesSpec, below: MetricSeriesSpec[]): MetricPoint[] {
   const base = { pos: new Map<number, number>(), neg: new Map<number, number>() };
-  if (spec.stack) {
+  if (spec.stack)
     for (const other of below) {
+      if (!other.stack) continue;
       for (const p of other.points) {
         if (p.v == null || !Number.isFinite(p.v)) continue;
         const side = p.v < 0 ? base.neg : base.pos;
         side.set(p.t, (side.get(p.t) ?? 0) + p.v);
       }
     }
-  }
-  // A null bucket becomes whitespace, not a dropped point: dropping it would
-  // draw a straight line across the gap and invent continuity that is not there.
-  const byTime = new Map<number, { time: UTCTimestamp; value?: number }>();
-  for (const p of spec.points) {
-    const time = Math.floor(p.t / 1000) as UTCTimestamp;
-    byTime.set(
-      time,
+  return spec.points.map((p) => ({
+    t: p.t,
+    v:
       p.v == null || !Number.isFinite(p.v)
-        ? { time }
-        : { time, value: p.v + ((p.v < 0 ? base.neg : base.pos).get(p.t) ?? 0) },
-    );
-  }
-  return [...byTime.values()].sort((a, b) => (a.time as number) - (b.time as number)) as (
-    | { time: UTCTimestamp; value: number }
-    | { time: UTCTimestamp }
-  )[];
+        ? null
+        : p.v + ((p.v < 0 ? base.neg : base.pos).get(p.t) ?? 0),
+  }));
 }
 
 /**
- * Creation order = paint order, and a stacked pane must be painted TOP BAND FIRST.
- *
- * Every area fill, and every histogram bar, runs from its value down to the baseline, and a
- * stacked series' value is the running total, so the last one drawn covers every band beneath it.
- * That is true of bars exactly as it is of bands. Declared order stays the
- * STACK order (`stackedPoints` sums by spec index); only the order the APIs are created in is
- * reversed, and only for panes that stack. Panes that do not keep their declared order, where
- * later-drawn means on top.
+ * Draw order of a pane: uPlot paints later series on top. A stacked pane paints its stack top band
+ * first (the bands are opaque and each covers the ones beneath); a series NOT in the stack (a target
+ * line over the bands) is painted last. Declared order stays the stack order.
  */
 export function paintOrder(series: MetricSeriesSpec[]): MetricSeriesSpec[] {
   const byPane = new Map<number, MetricSeriesSpec[]>();
   for (const s of series) {
-    const key = s.pane ?? 0;
-    const group = byPane.get(key);
+    const group = byPane.get(s.pane ?? 0);
     if (group) group.push(s);
-    else byPane.set(key, [s]);
+    else byPane.set(s.pane ?? 0, [s]);
   }
   const out: MetricSeriesSpec[] = [];
   for (const group of byPane.values()) {
-    // A stacked pane paints its stack top band first; a series that is NOT part of it (a dashed
-    // target over the bands) is painted last, on top of them, not under their opaque fills.
     if (!group.some((s) => s.stack)) out.push(...group);
-    else
-      out.push(
-        ...[...group.filter((s) => s.stack || !s.dashed)].reverse(),
-        ...group.filter((s) => !s.stack && s.dashed),
-      );
+    else out.push(...group.filter((s) => s.stack).reverse(), ...group.filter((s) => !s.stack));
   }
   return out;
 }
 
-/**
- * A series' OWN value at a bucket time (ms), or null.
- *
- * The single source for every readout. A stacked series is DRAWN at its running total, so reading
- * the value back off the chart would print the total under each label and every stacked legend
- * number would be wrong, larger the further up the stack you look.
- */
 export function ownValueAt(spec: MetricSeriesSpec, tMs: number): number | null {
   // Compared at SECOND resolution: the chart is fed `floor(t / 1000)` and the crosshair hands
   // that back multiplied out, so a bucket whose ms are not a round second would never match.
@@ -367,110 +349,18 @@ export function restingValue(spec: MetricSeriesSpec, at: number | null): number 
 
 /** Height of an axis from its visible range, or `fallback` when the axis has no range yet. `read`
  *  throws while the scale is not attached (a legend can format before its series is), which reads as
- *  "no range". */
-export function scaleSpan(
-  read: () => { from: number; to: number } | null | undefined,
-  fallback?: number,
-): number | undefined {
-  let r: { from: number; to: number } | null | undefined = null;
-  try {
-    r = read();
-  } catch {
-    /* not attached yet: the fallback */
-  }
-  return r ? r.to - r.from : fallback;
-}
 
-/** The span of the axis a series is drawn on (union of every series sharing that price scale), `fallback` until it has a range. */
-export function seriesSpan(
-  spec: { id: string; scale?: 'right' | 'left' | 'hidden'; pane?: number },
-  priceScale: (scaleId: string, pane: number) => { getVisibleRange(): { from: number; to: number } | null | undefined } | undefined,
-  fallback: ReadonlyMap<string, number>,
-): number | undefined {
-  const id = spec.scale === 'hidden' ? `hidden:${spec.id}` : (spec.scale ?? 'right');
-  return scaleSpan(() => priceScale(id, spec.pane ?? 0)?.getVisibleRange(), fallback.get(spec.id));
-}
+/** Legend text of a reading: the format's text, or the dash when there is no reading. */
+export const legendReadout = (v: number | null, fmt: (v: number) => string): string =>
+  v == null || !Number.isFinite(v) ? DASH : fmt(v);
 
-/** Time grid of one chart: the sorted, de-duplicated bucket times of all its series, in seconds.
- *  LWC's logical index IS the position in this list. `barSec` = typical spacing (median), used to
- *  extrapolate beyond either end. */
-export interface TimeExtent {
-  times: number[];
-  barSec: number;
-}
-
-/** Grid of a set of bucket times (ms). Null when there are none. */
-export function timeGrid(timesMs: Iterable<number>): TimeExtent | null {
-  const times = [...new Set([...timesMs].map((t) => Math.floor(t / 1000)))].sort((a, b) => a - b);
-  if (times.length === 0) return null;
-  const gaps = times
-    .slice(1)
-    .map((t, i) => t - times[i]!)
-    .sort((a, b) => a - b);
-  return { times, barSec: gaps.length ? gaps[Math.floor(gaps.length / 2)]! : 60 };
-}
-
-/**
- * Group zoom/pan sync works in LOGICAL (bar-index) space on the source chart and re-expresses the
- * window in time through that chart's own grid, so a peer mirrors it exactly, whitespace beyond the
- * data included (the time-range API clips to the data and made peers disagree with the active
- * chart). Inside the data the index<->time map interpolates the real, possibly irregular, bucket
- * times; beyond either end it extrapolates at the typical spacing.
- */
-export function logicalToSec(l: number, g: TimeExtent): number {
-  const { times, barSec } = g;
-  const last = times.length - 1;
-  if (l <= 0) return times[0]! + l * barSec;
-  if (l >= last) return times[last]! + (l - last) * barSec;
-  const i = Math.floor(l);
-  return times[i]! + (l - i) * (times[i + 1]! - times[i]!);
-}
-export function secToLogical(t: number, g: TimeExtent): number {
-  const { times, barSec } = g;
-  const last = times.length - 1;
-  if (t <= times[0]!) return (t - times[0]!) / barSec;
-  if (t >= times[last]!) return last + (t - times[last]!) / barSec;
-  let lo = 0;
-  let hi = last;
-  while (hi - lo > 1) {
-    const mid = (lo + hi) >> 1;
-    if (times[mid]! <= t) lo = mid;
-    else hi = mid;
-  }
-  return lo + (t - times[lo]!) / (times[hi]! - times[lo]!);
-}
-
-/**
- * Crosshair event time -> hovered bucket time in ms epoch, or null.
- *
- * lightweight-charts hands subscribeCrosshairMove a UTCTimestamp (SECONDS) or a
- * BusinessDay object, but every consumer of onHoverTime samples ms-epoch data
- * points (MetricPoint.t is ms; the chart itself divides by 1000 to feed the
- * library). Emitting raw param.time here is how the live-linked tables saw a
- * hover time three orders of magnitude below every bucket, flipped once to
- * their empty state on the first move, and then never followed the crosshair.
- */
-export function crosshairTimeMs(time: MouseEventParams['time'] | null): number | null {
-  if (time == null) return null;
-  const sec = typeof time === 'number' ? time : Number(time); // BusinessDay => NaN
-  return Number.isFinite(sec) ? sec * 1000 : null;
-}
-
-/** True when there is data and none of it is below zero (null buckets ignored): the axis floor
- *  may then be 0. An empty series says nothing about its sign, so it never floors. */
+/** True when there is data and none of it is below zero (null buckets ignored): the axis floor may then be
+ *  0. An empty series says nothing about its sign, so it never floors. */
 export const nonNegative = (points: MetricPoint[]) =>
   points.some((p) => p.v != null && Number.isFinite(p.v)) &&
   points.every((p) => p.v == null || p.v >= 0);
 
-/** Bottom inset of a price scale: a scale whose series never dip below zero sits flush on it, so
- *  the inset cannot print a negative tick ("-$500") under a chart of non-negatives. */
-export function bottomMargin(series: MetricSeriesSpec[], pane: number, scale: 'right' | 'left') {
-  const on = series.filter((s) => (s.pane ?? 0) === pane && (s.scale ?? 'right') === scale);
-  return on.length > 0 && on.every((s) => nonNegative(s.points)) ? 0.02 : 0.08;
-}
-
-/** Legend value spans by series id. Ids can carry visitor telemetry (device/browser dim keys), so
- *  they are matched as data, never spliced into a selector a quote or bracket would break. */
+/** Legend value nodes by series id. Ids can carry visitor telemetry, so they are matched as data. */
 export function legendValueNodes(el: ParentNode): Map<string, HTMLElement> {
   const nodes = new Map<string, HTMLElement>();
   for (const n of el.querySelectorAll<HTMLElement>('[data-value]')) {
@@ -480,26 +370,121 @@ export function legendValueNodes(el: ParentNode): Map<string, HTMLElement> {
   return nodes;
 }
 
-/**
- * Visible y-range of a filled series that is NOT anchored at zero (`zeroBase: false`): the data's own
- * min/max padded by 10% of the span each side, so a daily wobble fills the plot instead of hugging a
- * line at the top. A flat series (span ~ 0) is padded by 1% of its level instead, never a degenerate
- * range. `nonNeg` keeps the floor at 0 so no "-$500" tick appears under non-negative data.
- */
-export function paddedRange(min: number, max: number, nonNeg: boolean): { min: number; max: number } {
-  const span = max - min;
-  const pad = span > Math.abs(max) * 1e-6 ? span * 0.1 : Math.abs(max) * 0.01 || 1;
-  const lo = min - pad;
-  return { min: nonNeg ? Math.max(0, lo) : lo, max: max + pad };
+/** One column of the aligned table: which series it is, the scale it draws on, and the negative half of a
+ *  `negColor` bar series. */
+export interface PaneColumn {
+  spec: MetricSeriesSpec;
+  scale: string;
+  neg: boolean;
 }
 
-/** Underwater curve of an equity series: each point's drawdown from the running peak as a ratio <= 0 (-0.12 = 12% below the high).
- *  Gaps (null) stay gaps and do not reset the peak. */
-export function underwater(points: readonly MetricPoint[]): MetricPoint[] {
-  let peak = -Infinity;
-  return points.map((p) => {
-    if (p.v == null || !Number.isFinite(p.v) || p.v <= 0) return { ...p, v: null };
-    peak = Math.max(peak, p.v);
-    return { ...p, v: p.v / peak - 1 };
-  });
+/** Aligned columns of ascending x (`xs`), one per table; a bucket a table lacks is null. Last value wins on
+ *  a repeated second. */
+export function alignSeries(
+  tables: { xs: number[]; ys: (number | null)[] }[],
+): [number[], ...(number | null)[][]] {
+  const xs = [...new Set(tables.flatMap((t) => t.xs))].sort((a, b) => a - b);
+  const at = new Map(xs.map((x, i) => [x, i]));
+  return [
+    xs,
+    ...tables.map((t) => {
+      const col: (number | null)[] = new Array<number | null>(xs.length).fill(null);
+      t.xs.forEach((x, i) => {
+        col[at.get(x)!] = t.ys[i]!;
+      });
+      return col;
+    }),
+  ];
+}
+
+/** Seconds (uPlot's x unit) and values of a series, with a zero a log axis cannot draw left as a gap. */
+const columnOf = (pts: MetricPoint[], log: boolean, keep: (v: number) => boolean) => ({
+  xs: pts.map((p) => Math.floor(p.t / 1000)),
+  ys: pts.map((p) =>
+    p.v == null || !Number.isFinite(p.v) || !keep(p.v) || (log && p.v === 0) ? null : p.v,
+  ),
+});
+
+/**
+ * One pane as uPlot data: columns in paint order (x first), a `negColor` bar series split into its positive
+ * and negative halves so each takes its own colour. Stacked series are plotted at their running total.
+ */
+export function paneTable(specs: MetricSeriesSpec[], pane: MetricPaneSpec) {
+  const cols: PaneColumn[] = [];
+  const tables: { xs: number[]; ys: (number | null)[] }[] = [];
+  for (const s of paintOrder(specs)) {
+    const pts = stackedPoints(s, specs.slice(0, specs.indexOf(s)));
+    const log = pane.log === true;
+    const scale = plotScale(s);
+    if (s.negColor && s.type === 'histogram') {
+      cols.push({ spec: s, scale, neg: false }, { spec: s, scale, neg: true });
+      tables.push(columnOf(pts, log, (v) => v >= 0), columnOf(pts, log, (v) => v < 0));
+    } else {
+      cols.push({ spec: s, scale, neg: false });
+      tables.push(columnOf(pts, log, () => true));
+    }
+  }
+  return { cols, data: alignSeries(tables) };
+}
+
+/** A series' identity for a plot rebuild: anything the drawn series, axes or autoscale depend on. */
+export function seriesShape(series: readonly MetricSeriesSpec[]): string {
+  return series
+    .map((s) =>
+      [
+        s.id, s.label, s.type, s.color, s.pane ?? 0, s.scale ?? 'right', s.scaleKey ?? '', s.stack ? 1 : 0,
+        s.negColor ?? '', s.dashed ? 1 : 0, s.format ?? '', s.zeroBase ?? '', s.zeroCentred ? 1 : 0,
+        s.overlay ? 1 : 0, s.tag ?? '', s.extent ? 1 : 0, s.opacity ?? '',
+      ].join('~'),
+    )
+    .join('|');
+}
+
+/** Autoscale rule of one scale: what its series may open to. */
+export interface ScaleRule {
+  /** The axis opens at 0 (linear, non-negative data that is zero-based). */
+  floorAtZero: boolean;
+  zeroCentred: boolean;
+  bounds?: [number, number];
+  top: number;
+  bottom: number;
+}
+
+/** The rule of the scale `key` over its `specs`. Zero-base and bounds are the caller's; the margins are the
+ *  TVLC ones (12% top, 2% bottom for non-negative data, else 8%). */
+export function scaleRule(specs: MetricSeriesSpec[], pane: MetricPaneSpec, key: string): ScaleRule {
+  const nonNeg = specs.length > 0 && specs.every((s) => nonNegative(s.points));
+  const zeroBased = specs.some((s) => s.zeroBase === true) || specs.some((s) => s.type !== 'line' && s.zeroBase !== false);
+  return {
+    floorAtZero: nonNeg && zeroBased && pane.log !== true && !key.startsWith('h:'),
+    zeroCentred: pane.zeroCentred === true || specs.some((s) => s.zeroCentred === true),
+    bounds: key === 'y' ? pane.bounds : undefined,
+    top: pane.topInset ?? 0.12,
+    bottom: nonNeg ? 0.02 : 0.08,
+  };
+}
+
+/**
+ * The y window of a scale holding the visible values [lo, hi]: bounds clamp first, then the zero floor or
+ * the zero-centre, then the margins. All zeros is a unit band, never a sliver.
+ */
+export function fitRange(lo: number, hi: number, r: ScaleRule): { min: number; max: number } {
+  let a = lo;
+  let b = hi;
+  if (r.bounds) {
+    a = Math.max(a, r.bounds[0]);
+    b = Math.min(b, r.bounds[1]);
+  }
+  if (r.zeroCentred) {
+    const [m0, m1] = zeroCentre(a, b);
+    return padRange(m0, m1, ZERO_MARGINS.top, ZERO_MARGINS.bottom);
+  }
+  const min = r.floorAtZero ? 0 : a;
+  if (min === 0 && b === 0) return { min: 0, max: 1 };
+  return padRange(min, b, r.top, r.bottom);
+}
+
+function padRange(lo: number, hi: number, top: number, bottom: number): { min: number; max: number } {
+  const span = hi - lo || Math.abs(hi) || 1;
+  return { min: lo - span * bottom, max: hi + span * top };
 }
