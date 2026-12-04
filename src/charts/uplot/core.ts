@@ -63,7 +63,10 @@ export function mountPlot(host: HTMLElement, opts: PlotOptions, data: PlotData):
     },
     setData(d, resetScales = false) {
       latest = d;
-      u?.setData(d, resetScales);
+      if (!u) return;
+      u.setData(d, resetScales);
+      // uPlot paints a data swap only on a scale reset; without one, repaint and keep the windows.
+      if (!resetScales) repaint();
     },
     redraw: repaint,
     destroy() {

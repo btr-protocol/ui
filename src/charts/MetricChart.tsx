@@ -259,7 +259,7 @@ function Pane(props: PaneProps) {
   const host = useRef<HTMLDivElement>(null);
   const L = useRef(props);
   L.current = props;
-  const ctl = useRef<{ rearm(): void } | null>(null);
+  const ctl = useRef<{ rearm(x?: Range): void } | null>(null);
   // The user's view of x, kept per tab range (`key`). A peer's mirrored zoom counts too.
   const view = useRef<{ key: string; v: XView }>({ key: '', v: NO_VIEW });
   // Set while we write x or data ourselves: any other x write is the user's (or a peer's mirror).
@@ -290,13 +290,17 @@ function Pane(props: PaneProps) {
   };
 
   /**
-   * Writes x. Only the write is ours: the setScale hook takes any other x change as the user's. uPlot fires that
-   * hook from its commit, which a plain setScale defers to a microtask, so the write is batched to fire it here.
+   * Writes x and refits y to it in the same batch. Only the write is ours: the setScale hook takes any other x
+   * change as the user's. uPlot fires that hook from its commit, which a plain setScale defers to a microtask,
+   * so the write is batched to fire it here.
    */
   const setX = (u: uPlot, r: Range) => {
     writing.current = true;
     try {
-      u.batch(() => u.setScale('x', r));
+      u.batch(() => {
+        u.setScale('x', r);
+        ctl.current?.rearm(r);
+      });
     } finally {
       writing.current = false;
     }

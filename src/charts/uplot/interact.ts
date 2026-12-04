@@ -31,9 +31,16 @@ export interface Interact {
   readonly plugin: uPlot.Plugin;
   /** Disable pan and zoom (drawing mode) or restore them. */
   lock(on: boolean): void;
-  /** Re-arm y autoscale on the visible window (after a window or dataset change). */
-  rearm(): void;
+  /**
+   * Re-arm y autoscale and refit y to the window `x` (default: the current x window). Pass `x` when an x
+   * write is still pending in the same batch.
+   */
+  rearm(x?: Range): void;
 }
+
+/** uPlot's own autoscale switch for y: off while a panY pan pins the window. */
+const AUTO_ON = () => true;
+const AUTO_OFF = () => false;
 
 let muted = 0;
 /** Runs `fn` with user-range emission muted. Programmatic and mirrored writes go through this. */
@@ -75,13 +82,15 @@ export function interact(o: InteractOpts = {}): Interact {
   let self: uPlot | null = null;
   let locked = false;
   let busy = false; // our own gesture writes: the x-change refit must not undo them
+  // A panY drag moved y: the window stays where the user put it until rearm.
+  let pinned = false;
   let gate: ReturnType<typeof createRangeGate> | null = null;
   let pinch: { dist: number; mid: number; min: number; max: number } | null = null;
   let drag: { x: number; y: number; min: number; max: number; yMin: number; yMax: number; w: number; h: number } | null = null;
   const pointers = new Map<number, { x: number; y: number }>();
 
-  const fitY = (u: uPlot) => {
-    const { min, max } = u.scales.x;
+  /** The y window the visible points of `x` fit: the yRange of the plot, or the TVLC margins. Null with none visible. */
+  const yFor = (u: uPlot, x: Range): Range | null => {
     const xs = u.data[0] as ArrayLike<number>;
     let lo = Infinity;
     let hi = -Infinity;
@@ -92,27 +101,43 @@ export function interact(o: InteractOpts = {}): Interact {
       for (let j = 0; j < xs.length; j++) {
         const t = xs[j]!;
         const v = ys[j];
-        if (v == null || t < min! || t > max!) continue;
+        if (v == null || t < x.min || t > x.max) continue;
         if (v < lo) lo = v;
         if (v > hi) hi = v;
       }
     }
-    if (lo > hi) return;
-    const r = o.yRange ? o.yRange(u, lo, hi) : pad(lo, hi);
-    u.setScale(yKey, r);
+    if (lo > hi) return null;
+    return o.yRange ? o.yRange(u, lo, hi) : pad(lo, hi);
+  };
+
+  const fitY = (u: uPlot) => {
+    const { min, max } = u.scales.x;
+    if (pinned || min == null || max == null) return;
+    const r = yFor(u, { min, max });
+    if (r) u.setScale(yKey, r);
+  };
+
+  const pin = (u: uPlot) => {
+    pinned = true;
+    u.scales[yKey]!.auto = AUTO_OFF;
+  };
+
+  const unpin = (u: uPlot) => {
+    pinned = false;
+    u.scales[yKey]!.auto = AUTO_ON;
   };
 
   /**
-   * One gesture commit: x to `x`, y to `y` (default: its current window). Pinning y in the same batch
-   * stops uPlot's own autoscale, which would otherwise re-range y on every x write.
+   * One gesture commit in one batch: x, and y refit to the new window (not the old y: a pinned y would
+   * stay put while x moves). A panY drag passes its own y and pins. Inside the batch uPlot applies both
+   * writes at once, so its autoscale never runs on the x write.
    */
   const write = (u: uPlot, x: Range, y?: Range) => {
-    const cur = u.scales[yKey];
-    const yr = y ?? (cur.min != null && cur.max != null ? { min: cur.min, max: cur.max } : null);
     busy = true;
     try {
       u.batch(() => {
         u.setScale('x', x);
+        const yr = y ?? (pinned ? null : yFor(u, x));
         if (yr) u.setScale(yKey, yr);
       });
     } finally {
@@ -186,6 +211,7 @@ export function interact(o: InteractOpts = {}): Interact {
       const yspan = drag.yMax - drag.yMin;
       const dy = ((e.clientY - drag.y) / drag.h) * yspan;
       y = { min: drag.yMin + dy, max: drag.yMax + dy };
+      pin(u);
     }
     write(u, { min: drag.min - dv, max: drag.max - dv }, y);
     gate?.user(u.scales.x.min!, u.scales.x.max!);
@@ -202,8 +228,8 @@ export function interact(o: InteractOpts = {}): Interact {
     if (!u || locked) return;
     const r = o.fit ? o.fit(u) : fullExtent(u);
     if (!r) return;
+    unpin(u);
     setX(u, r.min, r.max);
-    fitY(u);
   };
 
   const fullExtent = (u: uPlot): Range | null => {
@@ -252,8 +278,14 @@ export function interact(o: InteractOpts = {}): Interact {
         pinch = null;
       }
     },
-    rearm() {
-      if (self) fitY(self);
+    rearm(x) {
+      const u = self;
+      if (!u) return;
+      unpin(u);
+      const w = x ?? (u.scales.x.min != null && u.scales.x.max != null ? { min: u.scales.x.min, max: u.scales.x.max } : null);
+      if (!w) return;
+      const r = yFor(u, w);
+      if (r) u.setScale(yKey, r);
     },
   };
 }
