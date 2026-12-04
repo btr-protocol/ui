@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { atSpan, axisDecimals, formatter, legendText, legendTrim, scaleSpan, seriesSpan, trimZeros } from './metricChartMath';
+import { atSpan, axisDecimals, formatter, legendText, legendTrim, trimZeros } from './metricChartMath';
 import { formatCurrencyCompact } from '../lib/format';
 
 // The owner's screenshot: a base-1 index spanning 0.99..1.01 ticked "1.01 1.01 1.01 1 1 1 0.99".
@@ -51,24 +51,6 @@ describe('axis tick decimals on the compact ladders', () => {
     expect(formatter('compact', 500)(1500)).toBe('1.50K');
     expect(formatter('compact')(1500)).toBe('1.50K');
   });
-  test('two series on one axis: the shared scale span (MetricChart seriesSpan), not a flat first series, sets the decimals', () => {
-    // Series A is flat at 1.00 (its own autoscale span is 0); series B spans 0.99..1.01 on the same right scale.
-    const ownSpans = new Map([['a', 0], ['b', 0.02]]);
-    const chart = (id: string, pane: number) => (id === 'right' && pane === 0 ? { getVisibleRange: () => ({ from: 0.99, to: 1.01 }) } : undefined);
-    const a = { id: 'a', pane: 0 };
-    const b = { id: 'b', pane: 0, scale: 'right' as const };
-    const shared = seriesSpan(a, chart, ownSpans);
-    expect(shared).toBeCloseTo(0.02, 10);
-    expect(seriesSpan(b, chart, ownSpans)).toBe(shared);
-    // Not attached (no scale / throws): each series falls back to its own autoscale span.
-    expect(seriesSpan(a, () => undefined, ownSpans)).toBe(0);
-    expect(seriesSpan({ id: 'h', scale: 'hidden' }, (id) => ({ getVisibleRange: () => (id === 'hidden:h' ? { from: 0, to: 4 } : null) }), ownSpans)).toBe(4);
-    const ticks = [1.01, 1.005, 1, 0.995, 0.99];
-    const collapsed = new Set(ticks.map((v) => trimZeros(formatter('compact', ownSpans.get('a'))(v)))).size;
-    const labels = ticks.map((v) => trimZeros(formatter('compact', seriesSpan(a, chart, ownSpans))(v)));
-    expect(collapsed).toBeLessThan(ticks.length);
-    expect(new Set(labels).size).toBe(ticks.length);
-  });
 });
 
 describe('yield and bps follow the axis span too', () => {
@@ -115,23 +97,6 @@ describe('non-finite readings and the legend trim', () => {
     expect(legendTrim('$5.0200K')).toBe('$5.02K');
     expect(legendTrim('1.50K')).toBe('1.50K');
     expect(legendTrim('50.00100%')).toBe('50.001%');
-  });
-});
-
-describe('scaleSpan: the axis span, with its fallback', () => {
-  test('a visible range gives its height, whatever the fallback', () => {
-    expect(scaleSpan(() => ({ from: 0.99, to: 1.01 }), 5)).toBeCloseTo(0.02, 10);
-  });
-  test('a scale that throws (not attached yet) falls back to the autoscale span', () => {
-    const throwing = () => {
-      throw new Error('scale not found');
-    };
-    expect(scaleSpan(throwing, 7)).toBe(7);
-    expect(scaleSpan(throwing)).toBeUndefined();
-  });
-  test('a scale with no range yet (null) falls back too', () => {
-    expect(scaleSpan(() => null, 3)).toBe(3);
-    expect(scaleSpan(() => undefined)).toBeUndefined();
   });
 });
 

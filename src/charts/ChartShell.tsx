@@ -5,7 +5,6 @@ import { PageState } from '../ui/Feedback';
 import { DataSpinner } from '../ui/Spinner';
 import { cn } from '../lib/cn';
 import type { ComponentChildren, JSX } from 'preact';
-import { useRef } from 'preact/hooks';
 import { HEADER_TITLE } from '../ui/toolbar';
 
 interface ChartShellProps {
@@ -47,28 +46,12 @@ export function ChartShell({
   className,
   children,
 }: ChartShellProps) {
-  const gesture = useRef<{ x: number; y: number; page?: boolean } | null>(null);
   return (
     <div
-      className={cn('relative isolate min-h-0 h-full touch-pan-y', className)}
+      className={cn('relative isolate min-h-0 h-full', className)}
       style={{
         containerType: 'inline-size',
         ...(height ? { height: `min(${height}px, calc(100vw - 2rem), 85vh)` } : {}),
-      }}
-      onTouchStartCapture={(e) => {
-        const t = e.touches[0];
-        gesture.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null;
-      }}
-      onTouchMoveCapture={(e) => {
-        const start = gesture.current;
-        if (!start || e.touches.length !== 1) return;
-        const dx = Math.abs(e.touches[0].clientX - start.x);
-        const dy = Math.abs(e.touches[0].clientY - start.y);
-        if (dx + dy < 5) return;
-        // Match TDLC's direction threshold, but keep vertical swipes native even after its
-        // long-press crosshair takes over. Its root touchmove listener must not cancel them.
-        start.page ??= dy >= dx * 0.5;
-        if (start.page) e.stopPropagation();
       }}
     >
       {children}
