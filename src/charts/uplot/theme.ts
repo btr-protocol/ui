@@ -164,15 +164,21 @@ export function logSplits(min: number, max: number, count: number): number[] {
   return decades.filter((_, i) => i % every === 0);
 }
 
+/** Data version of each plot: `bumpDataVersion` on every data push. Rebases (% view, x writes) never bump it. */
+export const dataVersions = new WeakMap<uPlot, number>();
+export function bumpDataVersion(u: uPlot): void {
+  dataVersions.set(u, (dataVersions.get(u) ?? 0) + 1);
+}
+
 /**
- * Value axis. Its width comes from the formatted labels of the FULL data extent and is measured
- * again only when the data changes (a new `u.data` array): a range change never moves the gutter,
- * so zoom cannot feed back into the plot width. With `group`, the width is the group's widest
- * (see `groupGutter`), so linked panes and stacked charts share one plot x position. `log` lays the
- * ticks on 1-2-5 steps (see `logSplits`) and keeps them all (uPlot's log filter would drop the 2s and 5s).
+ * Value axis. Its width comes from the formatted labels of the FULL data extent and is measured again only when
+ * the data version bumps (a push, see `bumpDataVersion`): a range or % rebase never moves the gutter, so zoom
+ * cannot feed back into the plot width. With `group`, the width is the group's widest (see `groupGutter`), so
+ * linked panes and stacked charts share one plot x position. `log` lays the ticks on 1-2-5 steps (see
+ * `logSplits`) and keeps them all (uPlot's log filter would drop the 2s and 5s).
  */
 export function valueAxis(fmt: (v: number) => string, side: 1 | 3 = 1, scale = 'y', group?: string, log = false): uPlot.Axis {
-  let data: unknown = null;
+  let seen = -1;
   let own = AXIS_MIN_W;
   return {
     scale,
@@ -189,8 +195,9 @@ export function valueAxis(fmt: (v: number) => string, side: 1 | 3 = 1, scale = '
         }
       : {}),
     size: (u) => {
-      if (u.data !== data) {
-        data = u.data;
+      const v = dataVersions.get(u) ?? 0;
+      if (v !== seen) {
+        seen = v;
         const ext = extent(u, scale);
         const widest = ext ? Math.max(measure(fmt(ext[0])), measure(fmt(ext[1]))) : 0;
         own = Math.max(AXIS_MIN_W, Math.ceil(widest) + 12);
@@ -200,9 +207,13 @@ export function valueAxis(fmt: (v: number) => string, side: 1 | 3 = 1, scale = '
   };
 }
 
-/** Options shared by every kit plot: transparent, no grid, no native cursor lines (tags.ts draws them), no legend, no drag-zoom (interact.ts owns gestures). */
-export function baseOptions(): Pick<uPlot.Options, 'legend' | 'cursor' | 'select'> {
+/**
+ * Options shared by every kit plot: transparent, no grid, no native cursor lines (tags.ts draws them), no legend, no drag-zoom (interact.ts owns gestures).
+ * Explicit padding (uPlot's auto padding adds 25px left only under a bottom axis, and 17px top/bottom by axis presence, which misaligned stacked panes).
+ */
+export function baseOptions(): Pick<uPlot.Options, 'legend' | 'cursor' | 'select' | 'padding'> {
   return {
+    padding: [8, 0, 0, 0],
     legend: { show: false },
     select: { show: false },
     cursor: { x: false, y: false, drag: { x: false, y: false, setScale: false } },
