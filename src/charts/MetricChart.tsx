@@ -43,6 +43,7 @@ import {
   timeAxis,
   usePlot,
   valueAxis,
+  writeX,
 } from './uplot';
 import { SERIES_HIGHLIGHT, useSeriesHover } from './SeriesHover';
 import {
@@ -154,27 +155,6 @@ export function exportCsv(series: MetricSeriesSpec[]): string {
   return [head, ...rows.map((r) => [new Date(r.time!).toISOString(), ...cols.map((c) => r[c]!)].map(csvCell).join(','))].join('\n');
 }
 
-/** The data range of the visible window of one uPlot scale, or null when that scale has no visible value. */
-function windowExtent(u: uPlot, key: string): [number, number] | null {
-  const { min, max } = u.scales.x;
-  const xs = u.data[0] as ArrayLike<number>;
-  let lo = Infinity;
-  let hi = -Infinity;
-  for (let i = 1; i < u.series.length; i++) {
-    const s = u.series[i]!;
-    if (!s.show || s.scale !== key) continue;
-    const ys = u.data[i] as ArrayLike<number | null>;
-    for (let j = 0; j < xs.length; j++) {
-      const v = ys[j];
-      const t = xs[j]!;
-      if (v == null || (min != null && t < min) || (max != null && t > max)) continue;
-      if (v < lo) lo = v;
-      if (v > hi) hi = v;
-    }
-  }
-  return lo <= hi ? [lo, hi] : null;
-}
-
 /** The window a chart is pinned to: `[from, to]` in ms. */
 type Win = { from: number; to: number } | null;
 
@@ -259,13 +239,10 @@ function Pane(props: PaneProps) {
   const host = useRef<HTMLDivElement>(null);
   const L = useRef(props);
   L.current = props;
-  const ctl = useRef<{ rearm(x?: Range): void } | null>(null);
   // The user's view of x, kept per tab range (`key`). A peer's mirrored zoom counts too.
   const view = useRef<{ key: string; v: XView }>({ key: '', v: NO_VIEW });
-  // Set while we write x or data ourselves: any other x write is the user's (or a peer's mirror).
+  // Set while we write x ourselves: any other x write is the user's (or a peer's mirror).
   const writing = useRef(false);
-  // The next ready is a new plot: it takes the window even if the user had zoomed the old one.
-  const fresh = useRef(true);
   const { theme } = useTheme();
   // Unchanged points keep their array, so a push that carries nothing new reaches neither setData nor apply.
   const dataRef = useRef(props.group.data);
@@ -274,76 +251,48 @@ function Pane(props: PaneProps) {
   // The window end moves with the clock: it is keyed to the minute, and only applied while untouched.
   const at = `${props.resetKey}|${props.win ? `${props.win.from}:${Math.floor(props.win.to / 60_000)}` : ''}`;
 
-  /** Re-fits every y scale to the visible window: the hidden overlays here, the right axis by `rearm`. */
-  const fit = (u: uPlot) => {
-    const p = L.current;
-    for (const key of new Set(p.group.cols.map((c) => c.scale))) {
-      if (key === 'y') continue;
-      const ext = windowExtent(u, key);
-      if (!ext) continue;
-      const specs = p.group.specs.filter((s) => plotScale(s) === key);
-      const r = fitRange(ext[0], ext[1], scaleRule(specs, p.group.pane, key));
-      p.spans.set(`${p.index}|${key}`, r.max - r.min);
-      u.setScale(key, r);
-    }
-    ctl.current?.rearm();
+  /**
+   * The value rule of one scale over the visible window: the range fn of uPlot, run on every x write.
+   * Records the span the tick and legend decimals read.
+   */
+  const fitKey = (lo: number, hi: number, key: string): Range => {
+    const q = L.current;
+    const specs = q.group.specs.filter((s) => plotScale(s) === key);
+    const r = fitRange(lo, hi, scaleRule(specs, q.group.pane, key));
+    q.spans.set(`${q.index}|${key}`, r.max - r.min);
+    return r;
   };
 
-  /**
-   * Writes x and refits y to it in the same batch. Only the write is ours: the setScale hook takes any other x
-   * change as the user's. uPlot fires that hook from its commit, which a plain setScale defers to a microtask,
-   * so the write is batched to fire it here.
-   */
+  /** Writes x (ours, not the user's view) through the plot's own path. */
   const setX = (u: uPlot, r: Range) => {
     writing.current = true;
     try {
-      u.batch(() => {
-        u.setScale('x', r);
-        ctl.current?.rearm(r);
-      });
+      writeX(u, r.min, r.max);
     } finally {
       writing.current = false;
     }
   };
 
-  /** The data the scale mode draws over the visible window (linear draws the data as is). Once the plot is ready. */
-  const present = (u: uPlot) => {
-    const p = L.current;
-    if (p.scale === 0 || writing.current || u.status !== 1) return;
-    writing.current = true;
-    try {
-      u.setData(presentData(p.group.data, p.scale, u.scales.x.min!, u.scales.x.max!) as PlotData, false);
-    } finally {
-      writing.current = false;
-    }
-  };
-
-  /** Puts x on the user's view or the tab window, then shows the scale mode's data and fits y. A push never moves a zoomed x. */
+  /** Puts x on the user's view or the tab window. A push re-runs the same write, so y re-fits and % rebases. */
   const apply = (u: uPlot) => {
     const p = L.current;
-    const first = fresh.current;
-    fresh.current = false;
     if (p.resetKey !== view.current.key) {
       view.current = { key: p.resetKey, v: NO_VIEW };
       resetGutter(p.gutter);
     }
-    const { v } = view.current;
-    if (first || !v.touched) {
-      const r = viewX(v, p.win, u.data[0] as ArrayLike<number>);
-      if (r) setX(u, r);
-    }
-    present(u);
-    fit(u);
+    const r = viewX(view.current.v, p.win, u.data[0] as ArrayLike<number>);
+    if (r) setX(u, r);
   };
 
   const build = (): PlotOptions => {
     const p = L.current;
-    fresh.current = true;
     const { pane, specs, cols } = p.group;
     const fmtKind = p.scale === 2 ? 'pct' : (pane.format ?? 'usd');
+    // Read at each call: a unit switch relabels the axis and the tags without a rebuild.
     const fmt = (v: number) => {
-      const t = trimZeros(fmtIn(fmtKind, p.spans.get(`${p.index}|y`), p.unit)(v));
-      return p.narrow ? t.replace(/ bps$/, 'bp') : t;
+      const q = L.current;
+      const t = trimZeros(fmtIn(fmtKind, q.spans.get(`${q.index}|y`), q.unit)(v));
+      return q.narrow ? t.replace(/ bps$/, 'bp') : t;
     };
     const owners = overlayTagOwners(specs);
     const last: { idx: number; color: string }[] = [];
@@ -379,22 +328,20 @@ function Pane(props: PaneProps) {
       }
       return { ...common, stroke, width: 2, dash };
     });
-    const distr = pane.log || p.scale === 1 ? 3 : 1;
-    const scales: Record<string, uPlot.Scale> = { x: { time: true }, y: { distr } };
-    for (const c of cols) scales[c.scale] ??= { distr };
     const it = interact({
       onUserRange: (u, min, max) => {
         if (L.current.syncId) mirrorRange(L.current.syncId, u, min, max);
         L.current.onRange(min, max);
       },
-      yRange: (_u, lo, hi) => {
+      // A % view is relative to the first visible value, so it rebases on every x write, before y ranges.
+      onX: (u, min, max) => {
         const q = L.current;
-        const r = fitRange(lo, hi, scaleRule(q.group.specs.filter((s) => plotScale(s) === 'y'), q.group.pane, 'y'));
-        q.spans.set(`${q.index}|y`, r.max - r.min);
-        return r;
+        if (q.scale !== 0) u.setData(presentData(q.group.data, q.scale, min, max) as PlotData, false);
       },
     });
-    ctl.current = it;
+    const distr = pane.log || p.scale === 1 ? 3 : 1;
+    const scales: Record<string, uPlot.Scale> = { x: { time: true } };
+    for (const key of new Set(['y', ...cols.map((c) => c.scale)])) scales[key] = { distr, range: it.range(fitKey) };
     const hasRight = cols.some((c) => c.scale === 'y');
     return {
       ...baseOptions(),
@@ -410,8 +357,6 @@ function Pane(props: PaneProps) {
             if (key !== 'x') return;
             // Any x write we did not make is the user's gesture or a peer's mirror: it becomes the view to keep.
             view.current.v = noteXWrite(view.current.v, u.status === 1, writing.current, { min: u.scales.x.min!, max: u.scales.x.max! });
-            present(u);
-            fit(u);
           },
         ],
         setCursor: [
@@ -435,6 +380,11 @@ function Pane(props: PaneProps) {
   useLayoutEffect(() => {
     plot.current?.u?.redraw(false);
   }, [props.emphasis]);
+
+  // A unit switch keeps the values' window and only repaints: the axis and tags read the unit at draw.
+  useLayoutEffect(() => {
+    plot.current?.redraw();
+  }, [props.unit]);
 
   useLayoutEffect(() => joinGutter(props.gutter, () => plot.current?.redraw()), [props.gutter]);
 
