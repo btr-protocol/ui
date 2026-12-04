@@ -58,6 +58,9 @@ export interface MetricSeriesSpec {
   overlay?: boolean;
   /** Painted first, behind every other series of its pane (a count behind a volume area). */
   back?: boolean;
+  /** `false`: never picked by the pointer (a decorative zone or band drawn behind the data), so a hover inside it
+   *  reaches the series beneath and never emphasises a series with no table row. Default true. */
+  pick?: boolean;
   /** Last-value tag on the axis. Default on; off for bars whose tags would clutter. */
   tag?: boolean;
   /** Extra hover text for a bucket (ms): the figures behind the plotted value. */
@@ -592,14 +595,16 @@ export const LINE_PICK_PX = 8;
 /**
  * The series under the pointer at bucket `idx`, `y` px from the plot top, in O(columns): the topmost drawn wins.
  * A line within LINE_PICK_PX first (the nearest; a tie goes to the one painted later), then the band or bar that
- * contains `y`: a stacked mark spans from the stack beneath it to its top (both read from the drawn table), an
- * unstacked one from zero (the scale floor on a log axis). A hidden column is never picked. `bands: false` (a % view,
- * whose rebased values are not stack sums) picks lines only.
+ * contains `y`: stacked marks first (topmost first), each spanning from the stack beneath it to its top (both read
+ * from the drawn table), then the other unstacked ones from zero (the scale floor on a log axis), so a wide unstacked
+ * zone behind a stack never shadows the band under the pointer. An unstacked `overlay` (painted over the stack) goes
+ * before the stack. A hidden column or a `pick: false` series is never picked.
+ * `bands: false` (a % view, whose rebased values are not stack sums) picks lines only.
  */
 export function pickSeries(u: PickPlot, idx: number | null | undefined, cols: readonly PaneColumn[], y: number | null | undefined, bands = true): MetricSeriesSpec | null {
   if (idx == null || idx < 0 || y == null || y < 0) return null;
   const at = (k: number) => {
-    if (u.series[k + 1]?.show === false) return null;
+    if (u.series[k + 1]?.show === false || cols[k]!.spec.pick === false) return null;
     const v = u.data[k + 1]?.[idx];
     return v == null || !Number.isFinite(v) ? null : v;
   };
@@ -619,21 +624,25 @@ export function pickSeries(u: PickPlot, idx: number | null | undefined, cols: re
   if (best || !bands) return best;
   const xs = u.data[0];
   const tMs = xs?.[idx] == null ? null : xs[idx]! * 1000;
-  for (let k = cols.length - 1; k >= 0; k--) {
-    const c = cols[k]!;
-    if (c.spec.type === 'line') continue;
-    const v = at(k);
-    if (v == null) continue;
-    const own = c.spec.stack && tMs != null ? ownValueAt(c.spec, tMs) : null;
-    const base = own == null ? 0 : v - own;
-    const top = u.valToPos(v, c.scale);
-    let bottom = u.valToPos(base, c.scale);
-    if (!Number.isFinite(bottom)) {
-      const floor = u.scales[c.scale]?.min;
-      bottom = floor == null ? Number.NaN : u.valToPos(floor, c.scale);
+  // Pass 0: unstacked overlays (painted over the stack); 1: stacked bands; 2: the other unstacked marks.
+  const pass = (s: MetricSeriesSpec) => (s.stack ? 1 : s.overlay ? 0 : 2);
+  for (let p = 0; p < 3; p++) {
+    for (let k = cols.length - 1; k >= 0; k--) {
+      const c = cols[k]!;
+      if (c.spec.type === 'line' || pass(c.spec) !== p) continue;
+      const v = at(k);
+      if (v == null) continue;
+      const own = p === 1 && tMs != null ? ownValueAt(c.spec, tMs) : null;
+      const base = own == null ? 0 : v - own;
+      const top = u.valToPos(v, c.scale);
+      let bottom = u.valToPos(base, c.scale);
+      if (!Number.isFinite(bottom)) {
+        const floor = u.scales[c.scale]?.min;
+        bottom = floor == null ? Number.NaN : u.valToPos(floor, c.scale);
+      }
+      if (!Number.isFinite(top) || !Number.isFinite(bottom)) continue;
+      if (y >= Math.min(top, bottom) && y <= Math.max(top, bottom)) return c.spec;
     }
-    if (!Number.isFinite(top) || !Number.isFinite(bottom)) continue;
-    if (y >= Math.min(top, bottom) && y <= Math.max(top, bottom)) return c.spec;
   }
   return null;
 }

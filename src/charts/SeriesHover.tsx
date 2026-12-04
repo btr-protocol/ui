@@ -208,15 +208,22 @@ export interface SeriesToggleProps {
 }
 
 /**
- * The click handler of a hide/show `<button>`: click toggles `key`, Alt-click shows only it among `drawn`. The one
- * activation path: Enter/Space on a button arrive as its click (carrying Alt), so there is no key handler to fire
- * twice, and a focused button's Space never scrolls the page. The click never reaches the row beneath.
+ * The handlers of a hide/show `<button>`: click (or plain Enter/Space, which arrive as its click) toggles `key`;
+ * Alt-click shows only it among `drawn`. Alt+Enter/Alt+Space solo in the keydown, whose preventDefault suppresses the
+ * button's own click (Firefox fires none for a modified key, so the click path alone would miss it). Neither event
+ * reaches the row beneath.
  */
-export function toggleHandlers(link: SeriesLink, key: string, drawn?: Iterable<string>): Pick<JSX.HTMLAttributes<HTMLElement>, 'onClick'> {
+export function toggleHandlers(link: SeriesLink, key: string, drawn?: Iterable<string>): Pick<JSX.HTMLAttributes<HTMLElement>, 'onClick' | 'onKeyDown'> {
   return {
     onClick: (e) => {
       e.stopPropagation();
       link.toggle(key, e.altKey, drawn);
+    },
+    onKeyDown: (e) => {
+      if (!e.altKey || (e.key !== 'Enter' && e.key !== ' ' && e.code !== 'Space')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      link.toggle(key, true, drawn);
     },
   };
 }
