@@ -3,7 +3,7 @@
  *
  * Y is never written by hand. Every value scale's range fn (`range()`) runs whenever x is written, over the
  * visible data, so gestures write x only. A y pan pins one window (`pin`) that the range fn returns until
- * `rearm()`. Only gestures emit `onUserRange`; `writeX` (programmatic and mirrored writes) never does.
+ * `rearm()`. Only gestures emit `onUserRange`; `writeX` (programmatic, mirrored and double-click resets) never does.
  */
 import type uPlot from 'uplot';
 
@@ -23,6 +23,8 @@ export interface InteractOpts {
   onX?: (self: uPlot, min: number, max: number) => void;
   /** Window a double-click resets to. Default: the full x extent of the data. */
   fit?: (self: uPlot) => Range | null;
+  /** Called after a double-click reset wrote `r`. A reset is not the user's range: it never emits, so this hook owns any follow-up (a view cleared, peers reset quietly). */
+  onReset?: (self: uPlot, r: Range) => void;
   /** Narrowest x window a gesture may reach, seconds. Default 60. */
   minSpan?: number;
 }
@@ -178,7 +180,8 @@ export function interact(o: InteractOpts = {}): Interact {
     const r = o.fit ? o.fit(u) : fullExtent(u);
     if (!r) return;
     pinned = null;
-    gestureX(u, r);
+    writeX(u, r.min, r.max);
+    o.onReset?.(u, r);
   };
 
   const rerange = () => {
