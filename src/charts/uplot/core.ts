@@ -30,6 +30,9 @@ export interface Plot {
 }
 
 /** Mounts a uPlot into `host` as soon as the host has a box; the handle is usable before that. */
+/** Time ticks fall on UTC boundaries, matching the UTC labels (uPlot splits in local time by default). */
+const utc = (ts: number): Date => uPlot.tzDate(new Date(ts * 1e3), 'Etc/UTC');
+
 export function mountPlot(host: HTMLElement, opts: PlotOptions, data: PlotData): Plot {
   let u: uPlot | null = null;
   let latest = data;
@@ -53,7 +56,7 @@ export function mountPlot(host: HTMLElement, opts: PlotOptions, data: PlotData):
       frame = requestAnimationFrame(create);
       return;
     }
-    u = new uPlot({ ...opts, width: w, height: h }, latest, host);
+    u = new uPlot({ tzDate: utc, ...opts, width: w, height: h }, latest, host);
     ro.observe(host);
   };
   create();
