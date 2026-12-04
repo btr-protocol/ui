@@ -128,7 +128,7 @@ export function tags(o: TagsOpts): uPlot.Plugin {
   let octx: CanvasRenderingContext2D | null = null;
   const drawCrosshair = (u: uPlot) => {
     if (!crosshair) return;
-    const src = u.can;
+    const src = u.ctx.canvas;
     if (!overlay) {
       overlay = document.createElement('canvas');
       overlay.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none';
