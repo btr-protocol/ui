@@ -9,19 +9,21 @@
  */
 import type uPlot from 'uplot';
 import type { RefObject } from 'preact';
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { cn } from '../lib/cn';
 import { useModalRoute } from '../lib/modalRoute';
 import { openPopout } from '../lib/popout';
 import { useTheme } from '../lib/theme';
 import { usePhone } from '../lib/useMedia';
 import { PageState } from '../ui/Feedback';
-import { ExportButton } from '../ui/ExportButton';
 import { Tooltip } from '../ui/FloatingPanel';
 import { HeaderBar } from '../ui/Panel';
 import { DataSpinner } from '../ui/Spinner';
 import { ExpandCell } from '../ui/toolbar';
 import { ChartShell } from './ChartShell';
+import { ExportPick, ScalePick } from './ChartTools';
+import { crossGrid } from './crossGrid';
+import { NO_VIEW, type ScaleMode, type XView, noteXWrite, presentData, viewX } from './paneX';
 import {
   DASH,
   type Plot,
@@ -32,6 +34,7 @@ import {
   barsPath,
   cursorSync,
   fadeFill,
+  formatTick,
   interact,
   joinGutter,
   mirrorRange,
@@ -47,6 +50,7 @@ import {
   type MetricSeriesSpec,
   type MetricValueFormat,
   type PaneColumn,
+  alpha,
   barColorOf,
   fitRange,
   formatter,
@@ -101,6 +105,10 @@ export function highlightSyncTime(id: string, tMs: number | null): void {
     synthetic = false;
   }
 }
+
+/** Crawlers and headless renderers get the empty state only: no chart is built for them. */
+const BOT = /bot|crawl|spider|slurp|facebookexternalhit|embedly|quora|outbrain|pinterest|vkshare|w3c_validator|whatsapp|headless|playwright|puppeteer|semrush|ahrefs|mj12/i;
+const isBot = () => typeof navigator !== 'undefined' && BOT.test(navigator.userAgent || '');
 
 /** Gives each chart without a syncId its own gutter group. */
 let chartSeq = 0;
@@ -214,6 +222,15 @@ function sameData(a: PlotData, b: PlotData): boolean {
   });
 }
 
+/** Tail of the pane's time axis: the kit axis, with the left-edge label dropped where the edge is too narrow to hold it. */
+const EDGE_LABEL_PX = 18;
+function paneTimeAxis(show: boolean): uPlot.Axis {
+  return {
+    ...timeAxis(show),
+    values: (u: uPlot, splits: number[]) => splits.map((s) => (s == null || u.valToPos(s, 'x') < EDGE_LABEL_PX ? '' : formatTick(s))),
+  };
+}
+
 interface PaneProps {
   index: number;
   group: { specs: MetricSeriesSpec[]; pane: MetricPaneSpec; cols: PaneColumn[]; data: PlotData };
@@ -222,12 +239,17 @@ interface PaneProps {
   /** The tab range the user's zoom belongs to: a new range drops the zoom, a push keeps it. */
   resetKey: string;
   unit?: MetricUnit;
+  scale: ScaleMode;
+  /** The series the pointer or a table row is on: the others fade. */
+  emphasis: string | null;
   syncId?: string;
   /** Gutter group: the widest value axis of the group sets every member's width. */
   gutter: string;
   narrow: boolean;
   /** Every pane's autoscale span, keyed `pane|scale`, read by the tick and legend decimals. */
   spans: Map<string, number>;
+  /** The mounted panes by index: the export reads their canvases. */
+  plots: (RefObject<Plot | null> | undefined)[];
   onCursor: (ms: number | null, user: boolean) => void;
   onRange: (min: number, max: number) => void;
 }
@@ -238,11 +260,9 @@ function Pane(props: PaneProps) {
   const L = useRef(props);
   L.current = props;
   const ctl = useRef<{ rearm(): void } | null>(null);
-  // The user's x once they have zoomed (`touched`), keyed on the tab range it was made in. A peer's mirrored
-  // zoom counts too: it arrives through setScale, not through our own write.
-  const applied = useRef({ key: '', touched: false });
-  const userX = useRef<Range | null>(null);
-  // Set while we write x ourselves: any other x write is the user's (or a peer's mirror).
+  // The user's view of x, kept per tab range (`key`). A peer's mirrored zoom counts too.
+  const view = useRef<{ key: string; v: XView }>({ key: '', v: NO_VIEW });
+  // Set while we write x or data ourselves: any other x write is the user's (or a peer's mirror).
   const writing = useRef(false);
   // The next ready is a new plot: it takes the window even if the user had zoomed the old one.
   const fresh = useRef(true);
@@ -269,38 +289,46 @@ function Pane(props: PaneProps) {
     ctl.current?.rearm();
   };
 
-  /** Writes x. Only the write is ours: the setScale hook takes any other x change as the user's. */
+  /**
+   * Writes x. Only the write is ours: the setScale hook takes any other x change as the user's. uPlot fires that
+   * hook from its commit, which a plain setScale defers to a microtask, so the write is batched to fire it here.
+   */
   const setX = (u: uPlot, r: Range) => {
     writing.current = true;
     try {
-      u.setScale('x', r);
+      u.batch(() => u.setScale('x', r));
     } finally {
       writing.current = false;
     }
   };
 
-  /** The window x shows when the user has not zoomed: the tab window, else the data extent. */
-  const windowX = (u: uPlot): Range | null => {
+  /** The data the scale mode draws over the visible window (linear draws the data as is). Once the plot is ready. */
+  const present = (u: uPlot) => {
     const p = L.current;
-    if (p.win) return { min: p.win.from / 1000, max: p.win.to / 1000 };
-    const xs = u.data[0] as ArrayLike<number>;
-    return xs.length > 1 ? { min: xs[0]!, max: xs[xs.length - 1]! } : null;
+    if (p.scale === 0 || writing.current || u.status !== 1) return;
+    writing.current = true;
+    try {
+      u.setData(presentData(p.group.data, p.scale, u.scales.x.min!, u.scales.x.max!) as PlotData, false);
+    } finally {
+      writing.current = false;
+    }
   };
 
-  /** Puts x on the window (or the user's zoom), then fits y. A push never moves a zoomed x. */
+  /** Puts x on the user's view or the tab window, then shows the scale mode's data and fits y. A push never moves a zoomed x. */
   const apply = (u: uPlot) => {
     const p = L.current;
     const first = fresh.current;
     fresh.current = false;
-    if (p.resetKey !== applied.current.key) {
-      applied.current = { key: p.resetKey, touched: false };
-      userX.current = null;
+    if (p.resetKey !== view.current.key) {
+      view.current = { key: p.resetKey, v: NO_VIEW };
       resetGutter(p.gutter);
     }
-    if (first || !applied.current.touched) {
-      const r = (applied.current.touched && userX.current) || windowX(u);
+    const { v } = view.current;
+    if (first || !v.touched) {
+      const r = viewX(v, p.win, u.data[0] as ArrayLike<number>);
       if (r) setX(u, r);
     }
+    present(u);
     fit(u);
   };
 
@@ -308,13 +336,15 @@ function Pane(props: PaneProps) {
     const p = L.current;
     fresh.current = true;
     const { pane, specs, cols } = p.group;
-    const fmtKind = pane.format ?? 'usd';
+    const fmtKind = p.scale === 2 ? 'pct' : (pane.format ?? 'usd');
     const fmt = (v: number) => {
       const t = trimZeros(fmtIn(fmtKind, p.spans.get(`${p.index}|y`), p.unit)(v));
       return p.narrow ? t.replace(/ bps$/, 'bp') : t;
     };
     const owners = overlayTagOwners(specs);
     const last: { idx: number; color: string }[] = [];
+    // Read at each draw: a new emphasis only repaints.
+    const dimmed = (id: string) => L.current.emphasis != null && L.current.emphasis !== id;
     const series: uPlot.Series[] = cols.map((c, i) => {
       const s = c.spec;
       const tagged = !(s.overlay && s.type === 'histogram') && s.tag !== false;
@@ -322,15 +352,32 @@ function Pane(props: PaneProps) {
       if (!c.neg && tagged && (owner == null || owner === s.id) && !p.narrow && !s.stack && !s.extent && c.scale === 'y')
         last.push({ idx: i + 1, color: s.color });
       const common = { label: s.label, scale: c.scale, show: true, spanGaps: false, points: { show: false } };
-      if (s.type === 'histogram')
-        return { ...common, paths: barsPath([0.6, 100]), stroke: c.neg ? s.negColor : barColorOf(s), fill: c.neg ? s.negColor : barColorOf(s) };
+      if (s.type === 'histogram') {
+        const bar = () => {
+          const rest = c.neg && s.negColor ? s.negColor : barColorOf(s);
+          if (!dimmed(s.id)) return rest;
+          return c.neg && s.negColor ? alpha(s.negColor, 0.5) : alpha(s.color, (s.opacity ?? (s.stack ? 1 : 0.45)) * 0.5);
+        };
+        return { ...common, paths: barsPath([0.6, 100]), stroke: bar, fill: bar };
+      }
       const dash = s.dashed ? DASH : undefined;
-      if (s.type === 'area')
-        return { ...common, stroke: strokeOf(s), width: 2, dash, fill: fadeFill(s.color, s.stack ? 1 : 0.28, s.stack ? 1 : 0.02) };
-      return { ...common, stroke: strokeOf(s), width: 2, dash };
+      const stroke = () => (dimmed(s.id) ? alpha(s.color, (s.opacity ?? 1) * 0.5) : strokeOf(s));
+      if (s.type === 'area') {
+        const top = s.stack ? 1 : 0.28;
+        const bottom = s.stack ? 1 : 0.02;
+        return {
+          ...common,
+          stroke,
+          width: 2,
+          dash,
+          fill: (u: uPlot) => (dimmed(s.id) ? fadeFill(s.color, top / 2, bottom / 2) : fadeFill(s.color, top, bottom))(u),
+        };
+      }
+      return { ...common, stroke, width: 2, dash };
     });
-    const scales: Record<string, uPlot.Scale> = { x: { time: true }, y: { distr: pane.log ? 3 : 1 } };
-    for (const c of cols) scales[c.scale] ??= { distr: 1 };
+    const distr = pane.log || p.scale === 1 ? 3 : 1;
+    const scales: Record<string, uPlot.Scale> = { x: { time: true }, y: { distr } };
+    for (const c of cols) scales[c.scale] ??= { distr };
     const it = interact({
       onUserRange: (u, min, max) => {
         if (L.current.syncId) mirrorRange(L.current.syncId, u, min, max);
@@ -349,19 +396,17 @@ function Pane(props: PaneProps) {
       ...baseOptions(),
       cursor: { ...baseOptions().cursor, ...(props.syncId ? { sync: cursorSync(props.syncId) } : {}) },
       scales,
-      axes: [timeAxis(L.current.showTime), { ...valueAxis(fmt, 1, 'y', p.gutter), show: hasRight }],
+      axes: [paneTimeAxis(L.current.showTime), { ...valueAxis(fmt, 1, 'y', p.gutter), show: hasRight }],
       series: [{}, ...series],
-      plugins: [it.plugin, tags({ fmt, last, scale: 'y', timeChip: L.current.showTime })],
+      plugins: [it.plugin, crossGrid(), tags({ fmt, last, scale: 'y', timeChip: L.current.showTime })],
       hooks: {
         ready: [(u: uPlot) => apply(u)],
         setScale: [
           (u: uPlot, key: string) => {
             if (key !== 'x') return;
             // Any x write we did not make is the user's gesture or a peer's mirror: it becomes the view to keep.
-            if (!writing.current) {
-              applied.current.touched = true;
-              userX.current = { min: u.scales.x.min!, max: u.scales.x.max! };
-            }
+            view.current.v = noteXWrite(view.current.v, u.status === 1, writing.current, { min: u.scales.x.min!, max: u.scales.x.max! });
+            present(u);
             fit(u);
           },
         ],
@@ -375,7 +420,7 @@ function Pane(props: PaneProps) {
     };
   };
 
-  const shape = `${theme}|${props.narrow}|${props.showTime}|${props.syncId ?? ''}|${JSON.stringify(props.group.pane)}|${seriesShape(props.group.specs)}`;
+  const shape = `${theme}|${props.narrow}|${props.showTime}|${props.syncId ?? ''}|${props.scale}|${JSON.stringify(props.group.pane)}|${seriesShape(props.group.specs)}`;
   const plot = usePlot(host, build, data, shape);
 
   useLayoutEffect(() => {
@@ -383,7 +428,18 @@ function Pane(props: PaneProps) {
     if (u) apply(u);
   }, [data, at]);
 
+  useLayoutEffect(() => {
+    plot.current?.u?.redraw(false);
+  }, [props.emphasis]);
+
   useLayoutEffect(() => joinGutter(props.gutter, () => plot.current?.redraw()), [props.gutter]);
+
+  useLayoutEffect(() => {
+    props.plots[props.index] = plot;
+    return () => {
+      props.plots[props.index] = undefined;
+    };
+  }, [props.index]);
 
   useLayoutEffect(() => {
     const key = props.syncId;
@@ -435,6 +491,10 @@ export interface MetricChartProps {
   onViewportChange?: (fromMs: number, toMs: number) => void;
   /** Shows usd-format values in the accounting unit. Memoise it: a new object re-reads every point. */
   unit?: MetricUnit;
+  /** The window is still loading behind the shown data: the header reads "Loading window". */
+  held?: boolean;
+  /** A line under the legend: a series the chart draws on its own lattice, named as such. */
+  note?: string;
   className?: string;
 }
 
@@ -456,6 +516,8 @@ export function MetricChart({
   onHoverTime,
   onViewportChange,
   unit,
+  held = false,
+  note,
   className,
 }: MetricChartProps) {
   const narrow = usePhone();
@@ -463,6 +525,8 @@ export function MetricChart({
   const { active, bindings } = useSeriesHover();
   const fsKey = id ?? (title ? chartKey(title) : '\0');
   const [full, setFull] = useModalRoute(fsKey);
+  const [scale, setScale] = useState<ScaleMode>(0);
+  const paneRefs = useRef<(RefObject<Plot | null> | undefined)[]>([]).current;
   const inPopout = typeof window !== 'undefined' && window.name.startsWith('btr-metric-');
   const closeFull = () => (inPopout ? window.close() : setFull(false));
 
@@ -559,6 +623,7 @@ export function MetricChart({
   };
 
   const hasMatch = active != null && series.some((s) => active.seriesId === s.id);
+  const emphasis = hasMatch && active ? active.seriesId : null;
 
   if (error) {
     return (
@@ -567,6 +632,7 @@ export function MetricChart({
       </div>
     );
   }
+  if (isBot() && !hasData) return <ChartShell empty emptyMessage={emptyMessage} height={height} className={className} />;
 
   return (
     <div
@@ -577,17 +643,19 @@ export function MetricChart({
         title={titleNode ?? title}
         meta={
           <>
-            {loading && hasData && (
+            {(loading || held) && hasData && (
               <DataSpinner
-                label="Refreshing chart"
+                label={held ? 'Loading window' : 'Refreshing chart'}
                 className="px-2 h-auto w-auto [&>.spinner]:h-3.5 [&>.spinner]:w-3.5"
               />
             )}
             {actions}
-            <ExportButton
-              label="CSV"
+            {(!narrow || full) && <ScalePick value={scale} onChange={setScale} />}
+            <ExportPick
               filename={(title ?? 'chart').toLowerCase().replace(/[^a-z0-9]+/g, '-')}
-              build={() => exportCsv(series)}
+              csv={() => exportCsv(series)}
+              json={() => JSON.stringify(exportRows(series), null, 2)}
+              canvases={() => paneRefs.flatMap((p) => (p?.current?.u ? [p.current.u.ctx.canvas] : []))}
             />
           </>
         }
@@ -648,6 +716,7 @@ export function MetricChart({
             </span>
           )}
       </div>
+      {note && <div className="shrink-0 px-3 pb-1 text-2xs leading-tight text-fg-2">{note}</div>}
       <ChartShell
         title={title}
         loading={loading && !hasData}
@@ -669,10 +738,13 @@ export function MetricChart({
                 win={win}
                 resetKey={range ? String(range.from) : ''}
                 unit={unit}
+                scale={scale}
+                emphasis={emphasis}
                 syncId={syncId}
                 gutter={gutter}
                 narrow={narrow}
                 spans={spans}
+                plots={paneRefs}
                 onCursor={onCursor}
                 onRange={onRange}
               />
