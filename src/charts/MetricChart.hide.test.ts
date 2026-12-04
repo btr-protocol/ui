@@ -132,6 +132,33 @@ describe('pickSeries', () => {
     expect(pickSeries(u, 0, t.cols, 100 + 10)?.id).toBe('net');
   });
 
+  test('regression: an unstacked zone painted behind a negative stacked band never shadows the band', () => {
+    // a: stacked 0 to -40 (y 100-140); zone: unstacked 0 to -60 (y 100-160), last column (checked first before).
+    const zone = spec('zone', [-60], { stack: false, type: 'histogram' });
+    const t = paneTable([spec('a', [-40], { type: 'histogram' }), zone], {});
+    const u = plot(t.cols, t.data.slice(1) as (number | null)[][]);
+    expect(pickSeries(u, 0, t.cols, 100 + 20)?.id).toBe('a');
+    expect(pickSeries(u, 0, t.cols, 100 + 50)?.id).toBe('zone');
+    // `pick: false`: the zone is never picked, inside the band or below it.
+    const t2 = paneTable([spec('a', [-40], { type: 'histogram' }), { ...zone, pick: false }], {});
+    const u2 = plot(t2.cols, t2.data.slice(1) as (number | null)[][]);
+    expect(pickSeries(u2, 0, t2.cols, 100 + 20)?.id).toBe('a');
+    expect(pickSeries(u2, 0, t2.cols, 100 + 50)).toBeNull();
+  });
+
+  test('an unstacked overlay bar painted over the stack still wins inside a band', () => {
+    const t = paneTable([spec('a', [40]), spec('net', [10], { stack: false, type: 'histogram', overlay: true })], {});
+    const u = plot(t.cols, t.data.slice(1) as (number | null)[][]);
+    expect(pickSeries(u, 0, t.cols, 100 - 5)?.id).toBe('net');
+    expect(pickSeries(u, 0, t.cols, 100 - 30)?.id).toBe('a');
+  });
+
+  test('a pick: false line is never picked', () => {
+    const t = paneTable([spec('a', [40]), spec('ln', [30], { type: 'line', stack: false, pick: false })], {});
+    const u = plot(t.cols, t.data.slice(1) as (number | null)[][]);
+    expect(pickSeries(u, 0, t.cols, 100 - 30)?.id).toBe('a');
+  });
+
   test('a hidden column is never picked; a % view picks lines only', () => {
     const { t, u } = stackPane();
     const hid = plot(t.cols, t.data.slice(1) as (number | null)[][], t.cols.map((c) => c.spec.id !== 'b'));

@@ -128,22 +128,32 @@ describe('linked table rows (DOM)', () => {
     expect(tr('a').hasAttribute('data-emph')).toBe(true);
     expect(tr('b').hasAttribute('data-dim')).toBe(true);
 
-    // The toggle: aria-pressed = shown; a click hides and never reaches the row; Alt+Enter solos.
+    // The toggle: aria-pressed = shown; a click hides and never reaches the row; Alt solos.
     const btn = (k: string) => tr(k).querySelector<HTMLButtonElement>('button[aria-pressed]')!;
     expect(btn('a').getAttribute('aria-pressed')).toBe('true');
     act(() => btn('a').click());
     expect(btn('a').getAttribute('aria-pressed')).toBe('false');
     expect(btn('a').getAttribute('aria-label')).toBe('a: show on chart');
     expect(tr('a').hasAttribute('data-hidden')).toBe(true);
-    // Alt-click on the hidden a: only a shown. Alt+Space (keydown, keyup, then the button's click): one toggle, all shown.
+    // Alt-click on the hidden a: only a shown; again: all shown.
     const altClick = () => btn('a').dispatchEvent(new MouseEvent('click', { altKey: true, bubbles: true, cancelable: true }));
     act(() => void altClick());
     expect([...link!.hidden.value]).toEqual(['b']);
-    act(() => {
-      btn('a').dispatchEvent(new KeyboardEvent('keydown', { key: ' ', altKey: true, bubbles: true, cancelable: true }));
-      btn('a').dispatchEvent(new KeyboardEvent('keyup', { key: ' ', altKey: true, bubbles: true, cancelable: true }));
-      altClick();
-    });
+    act(() => void altClick());
+    expect(link!.hidden.value.size).toBe(0);
+    // Alt+Enter / Alt+Space solo in the keydown, prevented (so the browser fires no click after); a plain key is left
+    // to the button's own click.
+    const key = (k: string, altKey: boolean) => {
+      const e = new KeyboardEvent('keydown', { key: k, altKey, bubbles: true, cancelable: true });
+      act(() => void btn('a').dispatchEvent(e));
+      return e.defaultPrevented;
+    };
+    expect(key('Enter', true)).toBe(true);
+    expect([...link!.hidden.value]).toEqual(['b']);
+    expect(key(' ', true)).toBe(true);
+    expect(link!.hidden.value.size).toBe(0);
+    expect(key('Enter', false)).toBe(false);
+    expect(key('a', true)).toBe(false);
     expect(link!.hidden.value.size).toBe(0);
     // Focus emphasises like a hover.
     act(() => link!.set(null, 'plot'));

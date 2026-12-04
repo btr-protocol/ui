@@ -985,11 +985,14 @@ function MetricChartView({
     },
     [frameKey],
   );
-  // A chart leaving its group (unmount, syncId change) while its hover is the group's lets the crosshair time go.
+  // A chart leaving its group (unmount, syncId change) with a hover out lets it go: the tab's callback gets null and the
+  // group's crosshair time clears if it is still this chart's.
   useEffect(
     () => () => {
-      if (!syncId || emitted.current == null) return;
-      hoverTimeSignal(syncId).value = null;
+      if (emitted.current == null) return;
+      // Only this chart's own emit is withdrawn: a peer that has emitted since keeps the group's time.
+      if (syncId && hoverTimeSignal(syncId).peek() === emitted.current) hoverTimeSignal(syncId).value = null;
+      onHoverRef.current?.(null);
       emitted.current = undefined;
     },
     [syncId],

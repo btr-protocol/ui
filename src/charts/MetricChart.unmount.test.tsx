@@ -63,3 +63,21 @@ test('a chart unmounting while it owns the hover clears its group hover time', a
   unmount();
   expect(hoverTimeSignal(sync).value).toBeNull();
 });
+
+test('unmounting clears the group time only while it is still this chart\'s, and tells the tab null', async () => {
+  const sync = 'unmount-peer';
+  const seen: (number | null)[] = [];
+  const { unmount } = mount(<MetricChart id="unmount-peer" title="Unmount peer" syncId={sync} series={series} height={200} onHoverTime={(ms) => seen.push(ms)} />);
+  await settle();
+  const u = uplotLib()!.sync(sync).plots[0]!;
+  u.over.dispatchEvent(new PointerEvent('pointerenter'));
+  u.setCursor({ left: 10, top: 10 });
+  await settle();
+  expect(hoverTimeSignal(sync).value).toBe(T);
+  expect(seen.at(-1)).toBe(T);
+  // A peer of the group emits its own time since: this chart's unmount leaves it.
+  hoverTimeSignal(sync).value = 2 * T;
+  unmount();
+  expect(hoverTimeSignal(sync).value).toBe(2 * T);
+  expect(seen.at(-1)).toBeNull();
+});
