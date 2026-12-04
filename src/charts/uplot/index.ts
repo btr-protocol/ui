@@ -5,3 +5,4 @@ export * from './interact';
 export * from './sync';
 export * from './tags';
 export * from './paths';
+export * from './lib';

@@ -2,7 +2,8 @@
  * Canvas overlay plugin: crosshair lines and axis chips, last-value tags with a dashed rule, and generic
  * price lines. Drawn on `hooks.draw` in device pixels; positions come from uPlot's own scales.
  */
-import uPlot from 'uplot';
+import type uPlot from 'uplot';
+import { uplotLib } from './lib';
 import { timeLabel } from '../../lib/chart';
 import { colors, DASH, font } from './theme';
 
@@ -138,7 +139,7 @@ export function tags(o: TagsOpts): uPlot.Plugin {
 
   const drawTags = (u: uPlot) => {
     const { ctx } = u;
-    const pr = uPlot.pxRatio;
+    const pr = uplotLib()?.pxRatio ?? 1;
     const { left, top, width, height } = u.bbox;
     const right = left + width;
     const bottom = top + height;
@@ -194,7 +195,7 @@ export function tags(o: TagsOpts): uPlot.Plugin {
     const ctx = octx;
     ctx.clearRect(0, 0, overlay.width, overlay.height);
     if (u.cursor.left == null || u.cursor.left < 0 || u.cursor.top == null || u.cursor.top < 0) return;
-    const pr = uPlot.pxRatio;
+    const pr = uplotLib()?.pxRatio ?? 1;
     const { left, top, width, height } = u.bbox;
     const right = left + width;
     const bottom = top + height;

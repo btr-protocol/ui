@@ -2,11 +2,12 @@
  * The uPlot host: the only module that constructs a uPlot. A plot mounts once its element has a real box,
  * follows the element's size, redraws on a theme switch and is safe to destroy at any point.
  */
-import uPlot from 'uplot';
+import type uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 import type { RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { type Range, keepX, writeX } from './interact';
+import { loadUPlot, uplotLib } from './lib';
 import { onThemeChange } from './theme';
 
 export type PlotData = uPlot.AlignedData;
@@ -31,7 +32,7 @@ export interface Plot {
 
 /** Mounts a uPlot into `host` as soon as the host has a box; the handle is usable before that. */
 /** Time ticks fall on UTC boundaries, matching the UTC labels (uPlot splits in local time by default). */
-const utc = (ts: number): Date => uPlot.tzDate(new Date(ts * 1e3), 'Etc/UTC');
+const utc = (ts: number): Date => uplotLib()!.tzDate(new Date(ts * 1e3), 'Etc/UTC');
 
 export function mountPlot(host: HTMLElement, opts: PlotOptions, data: PlotData): Plot {
   let u: uPlot | null = null;
@@ -50,13 +51,18 @@ export function mountPlot(host: HTMLElement, opts: PlotOptions, data: PlotData):
   const create = () => {
     frame = 0;
     if (dead) return;
+    const U = uplotLib();
+    if (!U) {
+      loadUPlot().then(create, () => {});
+      return;
+    }
     const w = host.clientWidth;
     const h = host.clientHeight;
     if (w < MIN_PX || h < MIN_PX) {
       frame = requestAnimationFrame(create);
       return;
     }
-    u = new uPlot({ tzDate: utc, ...opts, width: w, height: h }, latest, host);
+    u = new U({ tzDate: utc, ...opts, width: w, height: h }, latest, host);
     ro.observe(host);
   };
   create();

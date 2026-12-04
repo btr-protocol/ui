@@ -1,12 +1,14 @@
-/** Series paths and fills of the kit: bars, step lines, the TVLC top-to-bottom area fade and stacked bands. */
-import uPlot from 'uplot';
+/** Series paths and fills of the kit: bars and the TVLC top-to-bottom area fade. */
+import type uPlot from 'uplot';
+import { uplotLib } from './lib';
 import { withAlpha } from '../marks';
 
 /** Bars: `size` is [width fraction of the slot, max px] (uPlot's bars builder). The default leaves a 10% gap per side. */
-export const barsPath = (size: [number, number] = [0.8, 100]): uPlot.Series.PathBuilder => uPlot.paths.bars!({ size, align: 0 });
-
-/** Step line: each value holds until the next sample. */
-export const stepPath = (): uPlot.Series.PathBuilder => uPlot.paths.stepped!({ align: 1 });
+export const barsPath = (size: [number, number] = [0.8, 100]): uPlot.Series.PathBuilder => {
+  // Built at first draw: options are built before the library loads.
+  let bars: uPlot.Series.PathBuilder | undefined;
+  return (u, sidx, i0, i1) => (bars ??= uplotLib()!.paths.bars!({ size, align: 0 }))(u, sidx, i0, i1);
+};
 
 /**
  * Area fill that fades from `top` alpha at the plot top to `bottom` alpha at the bottom (TVLC area
@@ -20,10 +22,3 @@ export const fadeFill =
     g.addColorStop(1, withAlpha(hex, bottom));
     return g;
   };
-
-/**
- * Bands for stacked areas: the caller stacks the data (running totals) and passes, per series, the
- * index of the series it sits on (`base`) and its fill.
- */
-export const stackBands = (levels: { top: number; base: number; fill: uPlot.Band.Fill }[]): uPlot.Band[] =>
-  levels.map(({ top, base, fill }) => ({ series: [top, base] as [number, number], fill }));

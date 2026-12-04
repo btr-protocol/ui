@@ -1,6 +1,10 @@
 import { expect, test } from 'bun:test';
 import uPlot from 'uplot';
+import { loadUPlot } from './lib';
 import { mirrorRange } from './sync';
+
+// Sync runs only below a mount, after the library loaded.
+await loadUPlot();
 
 type Fake = { writes: string[]; scales: Record<string, { min: number | null; max: number | null }>; setScale: (k: string, r: { min: number; max: number }) => void };
 
