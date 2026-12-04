@@ -222,6 +222,7 @@
   --border-width: 0.08rem;
   --border-color: var(--bg-4); /* decorative dividers only */
   --chart-text: var(--fg-2); /* Chart axis labels */
+  --chart-grid: color-mix(in srgb, var(--black) 92.5%, var(--white)); /* Chart grid hairlines, half a step above --bg-1. One flat mix: canvas colours are parsed by hand. */
   /* Boundary of a CONTROL (input, select, switch, checkbox, segmented): 3.3-3.7:1 on bg-0..2 (1.4.11). */
   --line-ui: rgb(251 248 244 / 40%);
   --border-color-primary: color-mix(in srgb, var(--primary) 50%, var(--border-color)); /* Primary border for hover states */
@@ -253,6 +254,7 @@
        borders, near-black text, muted text >=4.5:1 on every surface. Rationale + token table: README. */
   --paper: #f1f0eb; /* canvas: warm stone, ~94% L; pure/near white glares behind dense data */
   --raised: #f9f8f5; /* panels, header, modals: one step above the canvas, never #fff */
+  --chart-grid: #f1f0ec; /* chart grid hairlines, half a step under --raised */
   --ink: #1f1f1c; /* near-black, never #000: 14.5:1 on canvas */
   --fg-0: var(--ink);
   --fg-1: #3b3b36; /* 9.9:1 on canvas */
