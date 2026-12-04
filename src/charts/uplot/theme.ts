@@ -66,6 +66,8 @@ export function timeAxis(show = true): uPlot.Axis {
     stroke: () => colors().chartText,
     grid: { show: false },
     ticks: { show: true, stroke: () => colors().chartBorder, width: 1, size: 4 },
+    // The axis edge line (TVLC's scale borders): the y axis rule beside the plot, the time axis rule under it.
+    border: { show: true, stroke: () => colors().chartBorder, width: 1 },
     values: (_u, splits) => splits.map((s) => (s == null ? '' : formatTick(s))),
   };
 }
@@ -190,6 +192,8 @@ export function valueAxis(fmt: (v: number) => string, side: 1 | 3 = 1, scale = '
     stroke: () => colors().chartText,
     grid: { show: false },
     ticks: { show: true, stroke: () => colors().chartBorder, width: 1, size: 4 },
+    // The axis edge line (TVLC's scale borders): the y axis rule beside the plot, the time axis rule under it.
+    border: { show: true, stroke: () => colors().chartBorder, width: 1 },
     values: (_u, splits) => splits.map((v) => (v == null ? '' : fmt(v))),
     ...(log
       ? {
