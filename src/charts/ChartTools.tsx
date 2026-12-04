@@ -4,6 +4,7 @@ import { downloadText } from '../lib/download';
 import { Button } from '../ui/Button';
 import { Tooltip } from '../ui/FloatingPanel';
 import { Icon } from '../ui/Icon';
+import { ClickMenu } from '../ui/ClickMenu';
 import { Dropdown } from '../ui/Select';
 import type { ScaleMode } from './paneX';
 import { colors } from './uplot';
@@ -36,10 +37,10 @@ export function ScalePick({ value, onChange }: { value: ScaleMode; onChange: (m:
 
 export type ExportFormat = 'csv' | 'json' | 'png';
 
-const EXPORT_ITEMS: DropdownItem<ExportFormat>[] = [
-  { value: 'csv', label: 'CSV', icon: 'file-text' },
-  { value: 'json', label: 'JSON', icon: 'code' },
-  { value: 'png', label: 'PNG', icon: 'image' },
+const EXPORT_ITEMS: { format: ExportFormat; label: string; icon: string }[] = [
+  { format: 'csv', label: 'CSV', icon: 'file-text' },
+  { format: 'json', label: 'JSON', icon: 'code' },
+  { format: 'png', label: 'PNG', icon: 'image' },
 ];
 
 /** One PNG of the plots stacked top to bottom, each its whole canvas (plot and axes, no DOM chrome). */
@@ -72,19 +73,26 @@ export interface ExportPickProps {
   canvases: () => HTMLCanvasElement[];
 }
 
+/** An action menu: each row downloads now, and no row is a selected value. */
 export function ExportPick({ filename, csv, json, canvases }: ExportPickProps) {
+  const run = (format: ExportFormat) => {
+    if (format === 'csv') downloadText(`${filename}.csv`, csv(), 'text/csv');
+    else if (format === 'json') downloadText(`${filename}.json`, json(), 'application/json');
+    else savePng(`${filename}.png`, canvases());
+  };
   return (
-    <Dropdown
-      items={EXPORT_ITEMS}
-      value="csv"
-      onChange={(format) => {
-        if (format === 'csv') downloadText(`${filename}.csv`, csv(), 'text/csv');
-        else if (format === 'json') downloadText(`${filename}.json`, json(), 'application/json');
-        else savePng(`${filename}.png`, canvases());
-      }}
-      size="sm"
+    <ClickMenu
       side="bottom"
-      ariaLabel="Export"
+      items={EXPORT_ITEMS.map((it) => ({
+        id: it.format,
+        label: (
+          <>
+            <Icon name={it.icon} className="h-3.5 w-3.5" />
+            {it.label}
+          </>
+        ),
+        onSelect: () => run(it.format),
+      }))}
       trigger={
         <Tooltip content="Export" side="bottom">
           <Button type="button" size="sm" variant="ghost" title="Export" aria-label="Export" leftIcon={<Icon name="download" className="h-3.5 w-3.5" />} />
