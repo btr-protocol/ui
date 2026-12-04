@@ -389,7 +389,7 @@ function Pane(props: PaneProps) {
           if (!dimmed(s.id)) return rest;
           return c.neg && s.negColor ? alpha(s.negColor, 0.5) : alpha(s.color, (s.opacity ?? (s.stack ? 1 : 0.45)) * 0.5);
         };
-        return { ...common, paths: barsPath([0.6, 100]), stroke: bar, fill: bar };
+        return { ...common, paths: barsPath(), stroke: bar, fill: bar };
       }
       const dash = s.dashed ? DASH : undefined;
       const stroke = () => (dimmed(s.id) ? alpha(s.color, (s.opacity ?? 1) * 0.5) : strokeOf(s));
