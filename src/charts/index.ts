@@ -8,7 +8,7 @@ export { Doughnut, type DoughnutProps } from './Doughnut';
 export { Sankey, sankeyNodeKey, type SankeyProps } from './Sankey';
 export { MARK_FILL, MARK_DIM, MARK_STROKE, MARK_SELECTED_RING, MARK_TITLE, MARK_LABEL, withAlpha } from './marks';
 export { sankeyLayout, placeLabels, orderSides, crossings, type SankeySide, type SankeyLink, type SankeyGeometry, type SankeyNodeBox, type SankeyRibbon, type SankeyLabel } from './sankeyMath';
-export { seriesCss, heatDomain, heatTone, arcs, type HeatDomain, type Slice, type Arc } from './heatmapMath';
+export { seriesCss, heatDomain, heatTone, heatFill, arcs, type HeatDomain, type Slice, type Arc } from './heatmapMath';
 export { ChartStack, type ChartStackProps, type StackPane } from './ChartStack';
 export { Histogram, type HistogramProps, type HistogramMarker } from './Histogram';
 export { Radar, type RadarProps, type RadarAxis, type RadarSeries } from './Radar';
