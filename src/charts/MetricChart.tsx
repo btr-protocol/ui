@@ -32,6 +32,7 @@ import {
   type Range,
   baseOptions,
   barsPath,
+  bumpDataVersion,
   cursorSync,
   fadeFill,
   formatTick,
@@ -220,6 +221,8 @@ interface PaneProps {
   group: { specs: MetricSeriesSpec[]; pane: MetricPaneSpec; cols: PaneColumn[]; data: PlotData };
   showTime: boolean;
   win: Win;
+  /** The tab's preset window (`range`): a double-click returns to it, never to the zoomed grid. */
+  preset: Win;
   /** The tab range the user's zoom belongs to: a new range drops the zoom, a push keeps it. */
   resetKey: string;
   unit?: MetricUnit;
@@ -236,6 +239,7 @@ interface PaneProps {
   plots: (RefObject<Plot | null> | undefined)[];
   onCursor: (ms: number | null, user: boolean) => void;
   onRange: (min: number, max: number) => void;
+  onReset?: () => void;
 }
 
 /** One pane: a uPlot of its series. Rebuilt on a shape change, pushed on a data change, never rescaled by one. */
@@ -288,6 +292,9 @@ function Pane(props: PaneProps) {
     if (r) setX(u, r);
   };
 
+  /** The tab's preset window of x (the data extent without one): what a double-click returns to. */
+  const presetX = (u: uPlot) => viewX(NO_VIEW, L.current.preset, u.data[0] as ArrayLike<number>);
+
   const build = (): PlotOptions => {
     const p = L.current;
     const { pane, specs, cols } = p.group;
@@ -337,13 +344,16 @@ function Pane(props: PaneProps) {
         if (L.current.syncId) mirrorRange(L.current.syncId, u, min, max);
         L.current.onRange(min, max);
       },
-      // A double-click resets to the tab window (never the history-padded extent) and clears the user's view. The
-      // peers reset quietly: no emit, their own view cleared and window written.
-      fit: (u) => viewX(NO_VIEW, L.current.win, u.data[0] as ArrayLike<number>),
+      // A double-click returns to the tab's preset window (never the zoomed grid) and drops the user's view; the tab
+      // drops its zoom view too. The peers reset quietly: no emit, their own view cleared and the preset written.
+      fit: presetX,
       onReset: (u) => {
         view.current.v = NO_VIEW;
+        L.current.onReset?.();
         if (L.current.syncId) for (const p of peersOf(L.current.syncId, u)) resets.get(p)?.();
       },
+      // A % view is a relative scale: no y pin (drag or axis rescale) there.
+      panY: p.scale === 2 ? 'off' : false,
       // A % view is relative to the first visible value, so it rebases on every x write, before y ranges.
       onX: (u, min, max) => {
         const q = L.current;
@@ -354,11 +364,14 @@ function Pane(props: PaneProps) {
     const scales: Record<string, uPlot.Scale> = { x: { time: true } };
     for (const key of new Set(['y', ...cols.map((c) => c.scale)])) scales[key] = { distr, range: it.range(fitKey) };
     const hasRight = cols.some((c) => c.scale === 'y');
+    const yAxis = valueAxis(fmt, 1, 'y', p.gutter, distr === 3);
+    // A pane with no right-hand series keeps its gutter (blank, no ticks or border), so every pane of the group plots at one x.
+    const gutterOnly: uPlot.Axis = { ...yAxis, values: (_u, splits) => splits.map(() => ''), ticks: { ...yAxis.ticks, show: false }, border: { show: false } };
     return {
       ...baseOptions(),
       cursor: { ...baseOptions().cursor, ...(props.syncId ? { sync: cursorSync(props.syncId) } : {}) },
       scales,
-      axes: [paneTimeAxis(L.current.showTime), { ...valueAxis(fmt, 1, 'y', p.gutter, distr === 3), show: hasRight }],
+      axes: [paneTimeAxis(L.current.showTime), hasRight ? yAxis : gutterOnly],
       series: [{}, ...series],
       plugins: [it.plugin, crossGrid(), tags({ fmt, last, scale: 'y', timeChip: L.current.showTime })],
       hooks: {
@@ -366,8 +379,11 @@ function Pane(props: PaneProps) {
           (u: uPlot) => {
             resets.set(u, () => {
               view.current.v = NO_VIEW;
-              apply(u);
+              const r = presetX(u);
+              if (r) setX(u, r);
             });
+            // A % view draws rebased values: its gutter is measured on them, from the first write on.
+            if (L.current.scale !== 0) bumpDataVersion(u);
             apply(u);
           },
         ],
@@ -462,6 +478,8 @@ export interface MetricChartProps {
   onHoverTime?: (t: number | null) => void;
   /** Visible-range changes the USER caused, floored and ceiled to the minute. */
   onViewportChange?: (fromMs: number, toMs: number) => void;
+  /** A double-click reset: the chart returns to `range` and drops its zoom. The tab drops its zoom view (refetches the preset grain). */
+  onReset?: () => void;
   /** Shows usd-format values in the accounting unit. Memoise it: a new object re-reads every point. */
   unit?: MetricUnit;
   /** The window is still loading behind the shown data: the header reads "Loading window". */
@@ -492,6 +510,7 @@ export function MetricChart({
   syncId,
   onHoverTime,
   onViewportChange,
+  onReset,
   unit,
   held = false,
   note,
@@ -728,6 +747,7 @@ export function MetricChart({
                 group={g}
                 showTime={showAxis && i === groups.length - 1}
                 win={win}
+                preset={range ?? null}
                 resetKey={range ? String(range.from) : ''}
                 unit={unit}
                 scale={scale}
@@ -739,6 +759,7 @@ export function MetricChart({
                 plots={paneRefs}
                 onCursor={onCursor}
                 onRange={onRange}
+                onReset={onReset}
               />
             ))}
           </div>
