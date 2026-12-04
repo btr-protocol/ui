@@ -31,9 +31,13 @@ export interface TagsOpts {
   last?: { idx: number; color: string }[];
   /** Price lines, read at each draw: change them and call `Plot.redraw()` or `u.redraw(false, false)`. */
   lines?: () => readonly PriceLine[];
-  /** Dashed crosshair lines, on every plot. Default true. */
+  /** Dashed vertical crosshair line. Default true. */
   crosshair?: boolean;
-  /** The crosshair's axis chips: time at the bottom, value on the right. Default true. */
+  /** Dashed horizontal crosshair rule. Default true. A synced plot the pointer is not on never draws it. */
+  hLine?: boolean;
+  /** Value chip on the value axis at the crosshair. Default: `timeChip`. Never on a synced peer. */
+  valueChip?: boolean;
+  /** Time chip on the time axis at the crosshair. Default true. */
   timeChip?: boolean;
   /** Value scale key. Default 'y'. */
   scale?: string;
@@ -63,7 +67,9 @@ function lastValue(ys: ArrayLike<number | null>): number | null {
 export function tags(o: TagsOpts): uPlot.Plugin {
   const scale = o.scale ?? 'y';
   const crosshair = o.crosshair ?? true;
+  const hLine = o.hLine ?? true;
   const timeChip = o.timeChip ?? true;
+  const valueChip = o.valueChip ?? timeChip;
 
   const chip = (ctx: CanvasRenderingContext2D, text: string, x: number, y: number, fill: string, ink: string, pr: number, align: 'left' | 'center') => {
     const pad = 3 * pr;
@@ -130,7 +136,7 @@ export function tags(o: TagsOpts): uPlot.Plugin {
   let overlay: HTMLCanvasElement | null = null;
   let octx: CanvasRenderingContext2D | null = null;
   const drawCrosshair = (u: uPlot) => {
-    if (!crosshair) return;
+    if (!crosshair && !hLine && !valueChip && !timeChip) return;
     const src = u.ctx.canvas;
     if (!overlay) {
       overlay = document.createElement('canvas');
@@ -159,12 +165,15 @@ export function tags(o: TagsOpts): uPlot.Plugin {
     const i = nearestIndex(xs, u.posToVal(u.cursor.left, 'x'));
     if (i >= 0) {
       const x = u.valToPos(xs[i]!, 'x', true);
-      seg(ctx, x, top, x, bottom, c.fg2, 1, 'dashed', pr);
+      if (crosshair) seg(ctx, x, top, x, bottom, c.fg2, 1, 'dashed', pr);
       if (timeChip) chip(ctx, timeLabel(xs[i]!), x, bottom + 12 * pr, c.bg2, c.chartText, pr, 'center');
     }
+    // A synced peer's cursor.top is a proportional position from another plot (uPlot.esm.js:5762-5765), not a value
+    // here: only the plot the pointer is on (cursor.event set) draws the rule and the value chip.
+    const own = u.cursor.sync?.key == null || u.cursor.event != null;
     const y = top + u.cursor.top * pr;
-    rule(ctx, left, right, y, c.fg2, 1, 'dashed', pr);
-    if (timeChip) chip(ctx, o.fmt(u.posToVal(u.cursor.top, scale)), right + 2 * pr, y, c.bg2, c.chartText, pr, 'left');
+    if (own && hLine) rule(ctx, left, right, y, c.fg2, 1, 'dashed', pr);
+    if (own && valueChip) chip(ctx, o.fmt(u.posToVal(u.cursor.top, scale)), right + 2 * pr, y, c.bg2, c.chartText, pr, 'left');
     ctx.restore();
   };
 
