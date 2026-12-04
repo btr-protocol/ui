@@ -6,6 +6,7 @@ import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 import type { RefObject } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
+import { type Range, keepX, writeX } from './interact';
 import { onThemeChange } from './theme';
 
 export type PlotData = uPlot.AlignedData;
@@ -18,11 +19,11 @@ export interface Plot {
   /** The live uPlot, or null until the host has a box and after destroy. */
   readonly u: uPlot | null;
   /**
-   * Swap the data. `resetScales` false (default) keeps the current windows, so a live push never
-   * rescales. Pass true for a new window or dataset. Safe before the plot mounts.
+   * Swap the data and keep the x window (`fit` sets a new one). The swap and the x write share one batch,
+   * so the visible range and every value range re-run on the new data. Safe before the plot mounts.
    */
-  setData(data: PlotData, resetScales?: boolean): void;
-  /** Repaint and re-converge the axes (theme colours, gutter widths) without re-scaling: the y window stays. */
+  setData(data: PlotData, fit?: Range): void;
+  /** Repaint and re-converge the axes (theme colours, gutter widths) without re-scaling: the windows stay. */
   redraw(): void;
   /** Tear down; idempotent, and safe before mount. */
   destroy(): void;
@@ -39,7 +40,7 @@ export function mountPlot(host: HTMLElement, opts: PlotOptions, data: PlotData):
     const h = host.clientHeight;
     if (u && w >= MIN_PX && h >= MIN_PX) u.setSize({ width: w, height: h });
   });
-  // `redraw(false, true)`: the default `redraw()` re-writes x, which autoscales every y scale and drops the fitted range.
+  // Repaint only: no x write, so no range fn runs and every window stays.
   const repaint = () => u?.redraw(false, true);
   const unTheme = onThemeChange(repaint);
 
@@ -61,12 +62,15 @@ export function mountPlot(host: HTMLElement, opts: PlotOptions, data: PlotData):
     get u() {
       return u;
     },
-    setData(d, resetScales = false) {
+    setData(d, fit) {
       latest = d;
-      if (!u) return;
-      u.setData(d, resetScales);
-      // uPlot paints a data swap only on a scale reset; without one, repaint and keep the windows.
-      if (!resetScales) repaint();
+      const plot = u;
+      if (!plot) return;
+      plot.batch(() => {
+        plot.setData(d, false);
+        const x = keepX(plot.scales.x, d[0] as ArrayLike<number>, fit);
+        if (x) writeX(plot, x.min, x.max);
+      });
     },
     redraw: repaint,
     destroy() {
@@ -87,7 +91,7 @@ export function mountPlot(host: HTMLElement, opts: PlotOptions, data: PlotData):
 
 /**
  * Preact binding for `mountPlot`. The plot is rebuilt only when `shape` changes (series set, panes,
- * scale kind); `build` is read at that moment. A data change is pushed with `setData`, no rescale.
+ * scale kind); `build` is read at that moment. A data change is pushed with `setData`, which keeps the x window.
  */
 export function usePlot(hostRef: RefObject<HTMLElement>, build: () => PlotOptions, data: PlotData, shape: unknown): RefObject<Plot | null> {
   const plot = useRef<Plot | null>(null);
