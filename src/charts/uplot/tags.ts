@@ -31,8 +31,10 @@ export interface TagsOpts {
   last?: { idx: number; color: string }[];
   /** Price lines, read at each draw: change them and call `Plot.redraw()` or `u.redraw(false, false)`. */
   lines?: () => readonly PriceLine[];
-  /** Crosshair time chip (bottom), value chip (right) and dashed crosshair. Default true. */
+  /** Dashed crosshair lines, on every plot. Default true. */
   crosshair?: boolean;
+  /** The crosshair's axis chips: time at the bottom, value on the right. Default true. */
+  timeChip?: boolean;
   /** Value scale key. Default 'y'. */
   scale?: string;
 }
@@ -61,6 +63,7 @@ function lastValue(ys: ArrayLike<number | null>): number | null {
 export function tags(o: TagsOpts): uPlot.Plugin {
   const scale = o.scale ?? 'y';
   const crosshair = o.crosshair ?? true;
+  const timeChip = o.timeChip ?? true;
 
   const chip = (ctx: CanvasRenderingContext2D, text: string, x: number, y: number, fill: string, ink: string, pr: number, align: 'left' | 'center') => {
     const pad = 3 * pr;
@@ -157,11 +160,11 @@ export function tags(o: TagsOpts): uPlot.Plugin {
     if (i >= 0) {
       const x = u.valToPos(xs[i]!, 'x', true);
       seg(ctx, x, top, x, bottom, c.fg2, 1, 'dashed', pr);
-      chip(ctx, timeLabel(xs[i]!), x, bottom + 12 * pr, c.bg2, c.chartText, pr, 'center');
+      if (timeChip) chip(ctx, timeLabel(xs[i]!), x, bottom + 12 * pr, c.bg2, c.chartText, pr, 'center');
     }
     const y = top + u.cursor.top * pr;
     rule(ctx, left, right, y, c.fg2, 1, 'dashed', pr);
-    chip(ctx, o.fmt(u.posToVal(u.cursor.top, scale)), right + 2 * pr, y, c.bg2, c.chartText, pr, 'left');
+    if (timeChip) chip(ctx, o.fmt(u.posToVal(u.cursor.top, scale)), right + 2 * pr, y, c.bg2, c.chartText, pr, 'left');
     ctx.restore();
   };
 

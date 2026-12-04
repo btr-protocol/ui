@@ -55,7 +55,7 @@ export function ChartShell({
       }}
     >
       {children}
-      {title && (
+      {title && !loading && !empty && (
         <div
           // Hidden on phones: the title is already the legend heading there, and the watermark ran under it.
           className="absolute inset-0 z-base flex max-sm:hidden items-center justify-center pointer-events-none"
