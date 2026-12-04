@@ -1,4 +1,4 @@
-/** Resolved (canvas-parseable) theme colours for lightweight-charts, which takes no CSS variables.
+/** Resolved (canvas-parseable) theme colours for uPlot, which takes no CSS variables.
  *  Read fresh from the live tokens on every call, so a theme switch is picked up at once. */
 export interface ThemeColors {
   fg2: string;

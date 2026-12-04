@@ -1,4 +1,4 @@
-/** Pure helpers of Heatmap / Doughnut: no DOM, no lightweight-charts. */
+/** Pure helpers of Heatmap / Doughnut: no DOM, no chart library. */
 
 /** Series colour as a CSS value (theme-reactive, no canvas parse). The first sixteen are the `--series-n` tokens; each further lap mixes the
  *  same token toward the text colour / canvas, alternately, so a view with many slices never repeats a colour among neighbours. */

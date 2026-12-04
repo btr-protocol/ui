@@ -141,9 +141,9 @@ const snap0 = (v: number) => (Math.abs(v) < 1e-9 ? 0 : v);
 export const trimZeros = (s: string): string =>
   s.replace(/(\.\d*?)0+(?=\D*$)/, '$1').replace(/\.(?=\D*$)/, '');
 
-/** Decimals that tell two axis ticks apart when the scale spans `span`. lightweight-charts picks
+/** Decimals that tell two axis ticks apart when the scale spans `span`. uPlot picks
  *  its own tick step from the pixel height (one label every ~30px, so never more than ~50 ticks on
- *  a pane), and its custom-formatter callback gets the value alone: the step is not available. The
+ *  a pane), and its formatter callback gets the value alone: the step is not available. The
  *  decimals are read from a 1/50th of the span instead, one digit finer than any tick the library
  *  draws, so no two ticks print the same label ("1.01 1.01 1.01 1 1 1 0.99" on a base-1 index that
  *  moves 2%). `trimZeros` drops the surplus digits on the ticks that do not need them. */
@@ -255,6 +255,13 @@ export function alpha(color: string, a: number): string {
   return `rgba(${r}, ${g}, ${b}, ${a})`;
 }
 
+/** Blend two `#rrggbb` colours, `t` = share of `b`: a colour fades toward the background without going translucent. */
+export function mix(a: string, b: string, t: number): string {
+  if (a[0] !== '#' || b[0] !== '#' || a.length < 7 || b.length < 7) return a;
+  const ch = (s: string, i: number) => parseInt(s.slice(i, i + 2), 16);
+  const to = (n: number) => Math.round(n).toString(16).padStart(2, '0');
+  return `#${[1, 3, 5].map((i) => to(ch(a, i) * (1 - t) + ch(b, i) * t)).join('')}`;
+}
 
 /** Stroke colour of a series at rest: its own colour at its own alpha. */
 export const strokeOf = (spec: MetricSeriesSpec): string => alpha(spec.color, spec.opacity ?? 1);

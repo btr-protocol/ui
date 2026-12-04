@@ -1,7 +1,7 @@
 /**
  * What "stacked" means here, pinned down.
  *
- * lightweight-charts has no stacked-area series, so the stack lives in the DATA: a stacked series
+ * uPlot has no stacked-area series, so the stack lives in the DATA: a stacked series
  * is PLOTTED at the running total of the ones declared before it. Two things follow, and both are
  * asserted rather than assumed; the second is the one that silently corrupts every number on
  * screen if it regresses:
