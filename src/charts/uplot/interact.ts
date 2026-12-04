@@ -193,8 +193,14 @@ export function interact(o: InteractOpts = {}): Interact {
     queue(u, { min: at - span * k, max: at + span * (1 - k) }, true);
   };
 
+  /**
+   * The plot's box in client px: uPlot's own `rect`, measured on pointer enter and dropped on any scroll or resize, so
+   * no pointer or wheel step forces a layout read.
+   */
+  const box = (u: uPlot): DOMRect => u.rect;
+
   const local = (u: uPlot, e: { clientX: number; clientY: number }) => {
-    const r = u.over.getBoundingClientRect();
+    const r = box(u);
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
 
@@ -207,11 +213,11 @@ export function interact(o: InteractOpts = {}): Interact {
     if (!base) return;
     // A horizontal wheel or trackpad swipe pans x; a vertical one zooms around the cursor.
     if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
-      const dv = (e.deltaX / u.over.getBoundingClientRect().width) * (base.max - base.min);
+      const dv = (e.deltaX / box(u).width) * (base.max - base.min);
       queue(u, { min: base.min + dv, max: base.max + dv }, true);
       return;
     }
-    const at = base.min + (local(u, e).x / u.over.getBoundingClientRect().width) * (base.max - base.min);
+    const at = base.min + (local(u, e).x / box(u).width) * (base.max - base.min);
     zoomAt(u, at, Math.exp(e.deltaY * 0.0015), base);
   };
 
@@ -233,7 +239,7 @@ export function interact(o: InteractOpts = {}): Interact {
   const onYAxis = (u: uPlot, e: { clientX: number; clientY: number }): boolean => {
     const ax = u.axes.find((a) => a.scale === yKey);
     if (!ax) return false;
-    const r = u.over.getBoundingClientRect();
+    const r = box(u);
     if (e.clientY < r.top || e.clientY > r.bottom) return false;
     return ax.side === 3 ? e.clientX < r.left : e.clientX > r.right;
   };
@@ -243,7 +249,7 @@ export function interact(o: InteractOpts = {}): Interact {
     if (!u || locked || o.panY === 'off' || e.button !== 0 || !onYAxis(u, e)) return;
     const yr = u.scales[yKey];
     if (yr?.min == null || yr.max == null) return;
-    const r = u.over.getBoundingClientRect();
+    const r = box(u);
     axisDrag = { from: r.bottom - e.clientY, h: r.height, lo: yr.min, hi: yr.max, log: yr.distr === 3 && yr.min > 0 };
     u.root.setPointerCapture?.(e.pointerId);
   };
@@ -257,7 +263,7 @@ export function interact(o: InteractOpts = {}): Interact {
       if (u.root.style.cursor !== c) u.root.style.cursor = c;
       return;
     }
-    pinned = axisScale(axisDrag, u.over.getBoundingClientRect().bottom - e.clientY);
+    pinned = axisScale(axisDrag, box(u).bottom - e.clientY);
     pinDirty = true;
     queue(u, null, false);
   };
@@ -305,7 +311,7 @@ export function interact(o: InteractOpts = {}): Interact {
     const { min, max } = u.scales.x;
     const yr = u.scales[yKey];
     if (pointers.size === 1 && min != null && max != null) {
-      const { width, height } = u.over.getBoundingClientRect();
+      const { width, height } = box(u);
       const yMin = yr?.min ?? 0;
       const yMax = yr?.max ?? 0;
       drag = { x: e.clientX, y: e.clientY, min, max, yMin, yMax, w: width, h: height, log: yr?.distr === 3 && yMin > 0, pinY: false, touch: e.pointerType === 'touch' };

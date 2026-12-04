@@ -146,8 +146,9 @@ describe('frame-coalesced gestures', () => {
         setPointerCapture: () => {},
         getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100 }),
       };
-      const f = fake() as Fake & { over: unknown; root: unknown };
+      const f = fake() as Fake & { over: unknown; root: unknown; rect: unknown };
       f.over = el;
+      f.rect = el.getBoundingClientRect();
       f.root = { ...el, addEventListener: () => {} };
       const ends: number[] = [];
       const it = interact({ minSpan: 1, onGestureEnd: () => ends.push(1) });
@@ -220,8 +221,10 @@ describe('value-axis gestures, bound at ready (after the lazy uPlot load)', () =
     const overL: L = new Map();
     const rootL: L = new Map();
     // The plot spans x 0-100, y 0-101; the value axis sits right of it. No `.u-axis` div exists (a 0-size gutter at init).
-    const f = fake() as Fake & { over: unknown; root: ReturnType<typeof node>; axes: unknown[] };
+    const f = fake() as Fake & { over: ReturnType<typeof node>; root: ReturnType<typeof node>; axes: unknown[]; rect: unknown };
     f.over = node(overL, { left: 0, top: 0, right: 100, bottom: 101 });
+    // uPlot's own cached over box (measured on enter, dropped on scroll/resize): the gestures read it, never the DOM.
+    f.rect = f.over.getBoundingClientRect();
     f.root = node(rootL, { left: 0, top: 0, right: 140, bottom: 130 });
     f.axes = [{ scale: 'x', side: 2 }, { scale: 'y', side: 1 }];
     const it = interact({ panY: true, minSpan: 1 });
