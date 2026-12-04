@@ -300,6 +300,8 @@ function Pane(props: PaneProps) {
 
 export interface MetricChartProps {
   title?: string;
+  /** Replaces the title text in the header only (e.g. a glossary link). `title` still names the chart. */
+  titleNode?: preact.ComponentChildren;
   /** Stable identity for the URL and the full-size view. The title can carry a period; the id must not. */
   id?: string;
   series: MetricSeriesSpec[];
@@ -328,6 +330,7 @@ export interface MetricChartProps {
 
 export function MetricChart({
   title,
+  titleNode,
   id,
   series,
   panes = [{}],
@@ -457,7 +460,7 @@ export function MetricChart({
       {...(full ? { role: 'dialog', 'aria-modal': 'true', 'aria-label': title } : {})}
     >
       <HeaderBar
-        title={title}
+        title={titleNode ?? title}
         meta={
           <>
             {loading && hasData && (
