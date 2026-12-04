@@ -19,6 +19,7 @@
     "./lib/*": "./src/lib/*.ts",
     "./charts/metricChartMath": "./src/charts/metricChartMath.ts",
     "./charts/colors": "./src/charts/colors.ts",
+    "./charts/crossSteps": "./src/charts/crossSteps.ts",
     "./charts/uplot": "./src/charts/uplot/index.ts",
     "./styles": "./src/styles/index.css",
     "./styles/tokens.css": "./src/styles/tokens.css",
