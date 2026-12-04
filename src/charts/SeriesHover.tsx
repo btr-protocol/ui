@@ -210,8 +210,8 @@ export interface SeriesToggleProps {
 /**
  * The handlers of a hide/show `<button>`: click (or plain Enter/Space, which arrive as its click) toggles `key`;
  * Alt-click shows only it among `drawn`. Alt+Enter/Alt+Space solo in the keydown, whose preventDefault suppresses the
- * button's own click (Firefox fires none for a modified key, so the click path alone would miss it). Neither event
- * reaches the row beneath.
+ * button's own click (Firefox fires none for a modified key, so the click path alone would miss it); a held key's
+ * repeats are prevented too but toggle nothing. Neither event reaches the row beneath.
  */
 export function toggleHandlers(link: SeriesLink, key: string, drawn?: Iterable<string>): Pick<JSX.HTMLAttributes<HTMLElement>, 'onClick' | 'onKeyDown'> {
   return {
@@ -223,6 +223,7 @@ export function toggleHandlers(link: SeriesLink, key: string, drawn?: Iterable<s
       if (!e.altKey || (e.key !== 'Enter' && e.key !== ' ' && e.code !== 'Space')) return;
       e.preventDefault();
       e.stopPropagation();
+      if (e.repeat) return; // a held key must not flip solo/all at the repeat rate
       link.toggle(key, true, drawn);
     },
   };
