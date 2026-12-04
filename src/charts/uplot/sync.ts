@@ -21,22 +21,35 @@ export function peersOf(key: string, src: uPlot): uPlot[] {
 
 /** The pending tasks of each group and its one frame. */
 const frames = new Map<string, { id: number; tasks: Set<() => void> }>();
+/** Tasks that threw once: reported a single time, not every frame. */
+const reported = new WeakSet<() => void>();
 
 /**
  * Runs `task` in the next frame of group `key`: one requestAnimationFrame per group, whatever the number of plots
  * or events in it. A task queued twice in a frame runs once; a task queued while the frame flushes runs in the
- * same flush.
+ * same flush. A throwing task (a consumer callback) is reported once and never stops the others nor the group's
+ * later frames.
  */
 export function groupFrame(key: string, task: () => void): void {
   let f = frames.get(key);
   if (!f) {
     const entry = { id: 0, tasks: new Set<() => void>() };
     entry.id = requestAnimationFrame(() => {
-      for (const t of entry.tasks) {
-        entry.tasks.delete(t);
-        t();
+      try {
+        for (const t of entry.tasks) {
+          entry.tasks.delete(t);
+          try {
+            t();
+          } catch (err) {
+            if (!reported.has(t)) {
+              reported.add(t);
+              console.error('groupFrame task failed', err);
+            }
+          }
+        }
+      } finally {
+        if (frames.get(key) === entry) frames.delete(key);
       }
-      if (frames.get(key) === entry) frames.delete(key);
     });
     frames.set(key, (f = entry));
   }

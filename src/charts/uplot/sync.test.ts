@@ -116,3 +116,29 @@ test('one frame per group: a task queued twice runs once, one queued during the 
   expect(ran).toEqual(['a', 'b', 'a', 'o']);
   expect(frames.length).toBe(0);
 });
+
+test('a throwing task is reported once and never stalls the group', () => {
+  const ran: string[] = [];
+  const errs: unknown[] = [];
+  const realError = console.error;
+  console.error = (...a: unknown[]) => void errs.push(a);
+  try {
+    const bad = () => {
+      ran.push('bad');
+      throw new Error('boom');
+    };
+    const good = () => ran.push('good');
+    groupFrame('g-throw', bad);
+    groupFrame('g-throw', good);
+    flush();
+    expect(ran).toEqual(['bad', 'good']);
+    groupFrame('g-throw', bad);
+    groupFrame('g-throw', good);
+    expect(frames.length).toBe(1);
+    flush();
+    expect(ran).toEqual(['bad', 'good', 'bad', 'good']);
+    expect(errs.length).toBe(1);
+  } finally {
+    console.error = realError;
+  }
+});

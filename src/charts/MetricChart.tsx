@@ -69,6 +69,7 @@ import {
   fitRange,
   formatter,
   hiddenBy,
+  hideKey,
   latestActiveTime,
   legendReadout,
   legendValueNodes,
@@ -749,7 +750,11 @@ export function sameChartProps(a: Readonly<MetricChartProps>, b: Readonly<Metric
   });
 }
 
-/** Each chart's hidden series for the session, by chart id: a remount (dimension, mode or tab switch) keeps them; a reload resets. */
+/**
+ * Each chart's hidden series for the session, by chart identity (`id`, else the title's key: the same name its full-size
+ * route uses): a remount (dimension, mode or tab switch) keeps them; a reload resets. Two charts on one page must not
+ * share that identity (they would also open each other's full-size view); a popout is its own window, so its memory is too.
+ */
 const hiddenMemory = new Map<string, ReadonlySet<string>>();
 
 const NO_EMPH: ReadonlySet<string> = new Set();
@@ -830,7 +835,15 @@ function MetricChartView({
   }, [link, memoryKey]);
   const hiddenKeys = link.hidden.value;
   const hidden = useMemo(() => hiddenBy(hiddenKeys), [hiddenKeys]);
-  const hiddenCount = useMemo(() => [...hiddenKeys].filter((k) => stable.some((s) => s.id === k || s.rowKey === k)).length, [hiddenKeys, stable]);
+  // The hide keys drawn here (the table's row keys): the legend, the table's toggles and a solo share them.
+  const drawnKeys = useMemo(() => new Set(stable.map(hideKey)), [stable]);
+  useLayoutEffect(() => {
+    link.drawn = drawnKeys;
+    return () => {
+      if (link.drawn === drawnKeys) link.drawn = new Set();
+    };
+  }, [link, drawnKeys]);
+  const hiddenCount = useMemo(() => [...hiddenKeys].filter((k) => drawnKeys.has(k)).length, [hiddenKeys, drawnKeys]);
 
   const groups = useMemo(
     () =>
@@ -972,16 +985,21 @@ function MetricChartView({
     },
     [frameKey],
   );
+  // A chart leaving its group (unmount, syncId change) while its hover is the group's lets the crosshair time go.
+  useEffect(
+    () => () => {
+      if (!syncId || emitted.current == null) return;
+      hoverTimeSignal(syncId).value = null;
+      emitted.current = undefined;
+    },
+    [syncId],
+  );
 
   const onRange = (min: number, max: number) => {
     const emit = onViewportRef.current;
     if (!emit) return;
     emit(Math.floor(min / 60) * 60_000, Math.ceil(max / 60) * 60_000);
   };
-
-  // A legend entry hides its own series; one hidden by its row (a table toggle) shows again through that row key.
-  const legendKey = (s: MetricSeriesSpec) => (s.rowKey && hiddenKeys.has(s.rowKey) && !hiddenKeys.has(s.id) ? s.rowKey : s.id);
-  const drawnIds = useMemo(() => stable.map((s) => s.id), [stable]);
 
   if (error) {
     return (
@@ -1056,7 +1074,7 @@ function MetricChartView({
                 title={s.tip}
                 aria-pressed={!off}
                 {...hoverProps}
-                {...toggleHandlers(link, legendKey(s), drawnIds)}
+                {...toggleHandlers(link, hideKey(s), drawnKeys)}
                 style={{
                   color: s.color,
                   ...(s.dashed && !off ? { textDecoration: 'underline dashed', textUnderlineOffset: '2px' } : null),

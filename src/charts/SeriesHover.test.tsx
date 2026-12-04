@@ -57,6 +57,19 @@ describe('series link store', () => {
     expect(l.hidden.value.size).toBe(0);
   });
 
+  test('a solo without drawn uses the chart\'s drawn keys; with none known it only shows the key', () => {
+    const l = createSeriesLink();
+    l.toggle('a');
+    l.toggle('z');
+    l.toggle('a', true);
+    expect([...l.hidden.value]).toEqual(['z']);
+    l.drawn = new Set(['a', 'b', 'c']);
+    l.toggle('a', true);
+    expect([...l.hidden.value].sort()).toEqual(['b', 'c']);
+    l.toggle('a', true);
+    expect(l.hidden.value.size).toBe(0);
+  });
+
   test('rowProps carry data-key; focus: false leaves the tab stop to the toggle', () => {
     const l = createSeriesLink();
     expect(l.rowProps('a')).toMatchObject({ 'data-key': 'a', tabIndex: 0 });
@@ -122,10 +135,15 @@ describe('linked table rows (DOM)', () => {
     expect(btn('a').getAttribute('aria-pressed')).toBe('false');
     expect(btn('a').getAttribute('aria-label')).toBe('a: show on chart');
     expect(tr('a').hasAttribute('data-hidden')).toBe(true);
-    // Alt+Enter on the hidden a: only a shown. Alt+Space on it again: everything shown.
-    act(() => void btn('a').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', altKey: true, bubbles: true, cancelable: true })));
+    // Alt-click on the hidden a: only a shown. Alt+Space (keydown, keyup, then the button's click): one toggle, all shown.
+    const altClick = () => btn('a').dispatchEvent(new MouseEvent('click', { altKey: true, bubbles: true, cancelable: true }));
+    act(() => void altClick());
     expect([...link!.hidden.value]).toEqual(['b']);
-    act(() => void btn('a').dispatchEvent(new KeyboardEvent('keydown', { key: ' ', altKey: true, bubbles: true, cancelable: true })));
+    act(() => {
+      btn('a').dispatchEvent(new KeyboardEvent('keydown', { key: ' ', altKey: true, bubbles: true, cancelable: true }));
+      btn('a').dispatchEvent(new KeyboardEvent('keyup', { key: ' ', altKey: true, bubbles: true, cancelable: true }));
+      altClick();
+    });
     expect(link!.hidden.value.size).toBe(0);
     // Focus emphasises like a hover.
     act(() => link!.set(null, 'plot'));

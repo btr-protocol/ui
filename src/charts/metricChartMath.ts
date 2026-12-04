@@ -445,9 +445,11 @@ const columnOf = (pts: MetricPoint[], log: boolean, keep: (v: number) => boolean
 export type HiddenTest = (spec: MetricSeriesSpec) => boolean;
 const NONE_HIDDEN: HiddenTest = () => false;
 
-/** The hidden test of a set of keys (row keys or series ids). */
-export const hiddenBy = (keys: ReadonlySet<string>): HiddenTest =>
-  keys.size === 0 ? NONE_HIDDEN : (s) => keys.has(s.id) || (s.rowKey != null && keys.has(s.rowKey));
+/** The key a series is hidden and shown by, everywhere (legend, table toggle, memory): its row key, else its id. */
+export const hideKey = (s: MetricSeriesSpec): string => s.rowKey ?? s.id;
+
+/** The hidden test of a set of hide keys: a series is hidden iff its `hideKey` is in the set. */
+export const hiddenBy = (keys: ReadonlySet<string>): HiddenTest => (keys.size === 0 ? NONE_HIDDEN : (s) => keys.has(hideKey(s)));
 
 /**
  * One pane as uPlot data: columns in paint order (x first), a `negColor` bar series split into its positive
