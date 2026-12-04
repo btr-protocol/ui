@@ -5,7 +5,7 @@
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 import type { RefObject } from 'preact';
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { type Range, keepX, writeX } from './interact';
 import { bumpDataVersion, onThemeChange } from './theme';
 
@@ -115,4 +115,11 @@ export function usePlot(hostRef: RefObject<HTMLElement>, build: () => PlotOption
   }, [data]);
 
   return plot;
+}
+
+/** Bumps on every theme switch (the html class changes): the kit needs no ThemeProvider, so it works under any app's. */
+export function useThemeKey(): number {
+  const [n, setN] = useState(0);
+  useEffect(() => onThemeChange(() => setN((k) => k + 1)), []);
+  return n;
 }

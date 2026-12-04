@@ -13,7 +13,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { cn } from '../lib/cn';
 import { useModalRoute } from '../lib/modalRoute';
 import { openPopout } from '../lib/popout';
-import { useTheme } from '../lib/theme';
 import { usePhone } from '../lib/useMedia';
 import { PageState } from '../ui/Feedback';
 import { Tooltip } from '../ui/FloatingPanel';
@@ -45,6 +44,7 @@ import {
   tags,
   timeAxis,
   usePlot,
+  useThemeKey,
   valueAxis,
   writeX,
 } from './uplot';
@@ -254,7 +254,7 @@ function Pane(props: PaneProps) {
   const writing = useRef(false);
   /** The live gesture plugin: a window or unit change rearms its y pin. */
   const gesture = useRef<Interact | null>(null);
-  const { theme } = useTheme();
+  const theme = useThemeKey();
   // Unchanged points keep their array, so a push that carries nothing new reaches neither setData nor apply.
   const dataRef = useRef(props.group.data);
   if (!sameData(dataRef.current, props.group.data)) dataRef.current = props.group.data;
