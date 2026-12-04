@@ -7,7 +7,7 @@ import 'uplot/dist/uPlot.min.css';
 import type { RefObject } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { type Range, keepX, writeX } from './interact';
-import { onThemeChange } from './theme';
+import { bumpDataVersion, onThemeChange } from './theme';
 
 export type PlotData = uPlot.AlignedData;
 export type PlotOptions = Omit<uPlot.Options, 'width' | 'height'>;
@@ -66,6 +66,7 @@ export function mountPlot(host: HTMLElement, opts: PlotOptions, data: PlotData):
       latest = d;
       const plot = u;
       if (!plot) return;
+      bumpDataVersion(plot);
       plot.batch(() => {
         plot.setData(d, false);
         const x = keepX(plot.scales.x, d[0] as ArrayLike<number>, fit);
