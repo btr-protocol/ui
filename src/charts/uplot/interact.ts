@@ -102,14 +102,27 @@ export function interact(o: InteractOpts = {}): Interact {
     u.setScale(yKey, r);
   };
 
-  /** Writes an x window as a gesture: the emit happens once, after the write. */
-  const setX = (u: uPlot, min: number, max: number) => {
+  /**
+   * One gesture commit: x to `x`, y to `y` (default: its current window). Pinning y in the same batch
+   * stops uPlot's own autoscale, which would otherwise re-range y on every x write.
+   */
+  const write = (u: uPlot, x: Range, y?: Range) => {
+    const cur = u.scales[yKey];
+    const yr = y ?? (cur.min != null && cur.max != null ? { min: cur.min, max: cur.max } : null);
     busy = true;
     try {
-      u.setScale('x', { min, max });
+      u.batch(() => {
+        u.setScale('x', x);
+        if (yr) u.setScale(yKey, yr);
+      });
     } finally {
       busy = false;
     }
+  };
+
+  /** Writes an x window as a gesture: the emit happens once, after the write. */
+  const setX = (u: uPlot, min: number, max: number) => {
+    write(u, { min, max });
     gate?.user(min, max);
   };
 
@@ -168,17 +181,13 @@ export function interact(o: InteractOpts = {}): Interact {
     if (!drag) return;
     const span = drag.max - drag.min;
     const dv = ((e.clientX - drag.x) / drag.w) * span;
-    busy = true;
-    try {
-      u.setScale('x', { min: drag.min - dv, max: drag.max - dv });
-      if (o.panY) {
-        const yspan = drag.yMax - drag.yMin;
-        const dy = ((e.clientY - drag.y) / drag.h) * yspan;
-        u.setScale(yKey, { min: drag.yMin + dy, max: drag.yMax + dy });
-      }
-    } finally {
-      busy = false;
+    let y: Range | undefined;
+    if (o.panY) {
+      const yspan = drag.yMax - drag.yMin;
+      const dy = ((e.clientY - drag.y) / drag.h) * yspan;
+      y = { min: drag.yMin + dy, max: drag.yMax + dy };
     }
+    write(u, { min: drag.min - dv, max: drag.max - dv }, y);
     gate?.user(u.scales.x.min!, u.scales.x.max!);
   };
 
