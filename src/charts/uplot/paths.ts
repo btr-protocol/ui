@@ -3,8 +3,8 @@ import type uPlot from 'uplot';
 import { uplotLib } from './lib';
 import { withAlpha } from '../marks';
 
-/** Bars: `size` is [width fraction of the slot, max px] (uPlot's bars builder). The default leaves a 10% gap per side. */
-export const barsPath = (size: [number, number] = [0.8, 100]): uPlot.Series.PathBuilder => {
+/** Bars: `size` is [width fraction of the slot, max px] (uPlot's bars builder). The default leaves a 13% gap per slot. */
+export const barsPath = (size: [number, number] = [0.87, 100]): uPlot.Series.PathBuilder => {
   // Built at first draw: options are built before the library loads.
   let bars: uPlot.Series.PathBuilder | undefined;
   return (u, sidx, i0, i1) => (bars ??= uplotLib()!.paths.bars!({ size, align: 0 }))(u, sidx, i0, i1);
