@@ -58,6 +58,20 @@ export function nearestIndex(xs: ArrayLike<number>, v: number): number {
   return lo > 0 && v - xs[lo - 1]! <= xs[lo]! - v ? lo - 1 : lo;
 }
 
+/** Rendered width of chip and caption text per font: the same few strings are measured on every crosshair move. */
+const widths = new Map<string, number>();
+const WIDTH_CAP = 512;
+function textWidth(ctx: CanvasRenderingContext2D, text: string): number {
+  const key = `${ctx.font}|${text}`;
+  let w = widths.get(key);
+  if (w === undefined) {
+    w = ctx.measureText(text).width;
+    if (widths.size >= WIDTH_CAP) widths.clear();
+    widths.set(key, w);
+  }
+  return w;
+}
+
 /** The last non-null value of a series, or null. */
 function lastValue(ys: ArrayLike<number | null>): number | null {
   for (let i = ys.length - 1; i >= 0; i--) if (ys[i] != null) return ys[i]!;
@@ -76,7 +90,7 @@ export function tags(o: TagsOpts): uPlot.Plugin {
 
   const chip = (ctx: CanvasRenderingContext2D, text: string, x: number, y: number, fill: string, ink: string, pr: number, align: 'left' | 'center') => {
     const pad = 3 * pr;
-    const w = ctx.measureText(text).width + pad * 2;
+    const w = textWidth(ctx, text) + pad * 2;
     const h = 14 * pr;
     const x0 = align === 'center' ? x - w / 2 : x;
     ctx.fillStyle = fill;
@@ -114,7 +128,7 @@ export function tags(o: TagsOpts): uPlot.Plugin {
       if (!Number.isFinite(y) || y < top || y > bottom) continue;
       rule(ctx, left, right, y, l.color, l.width ?? 1, l.style ?? 'solid', pr);
       if (l.caption) {
-        const w = ctx.measureText(l.caption).width;
+        const w = textWidth(ctx, l.caption);
         const x = l.captionSide === 'right' ? right - w - 4 * pr : left + 4 * pr;
         ctx.fillStyle = l.color;
         ctx.fillText(l.caption, x, y - 8 * pr);
