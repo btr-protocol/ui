@@ -1,0 +1,124 @@
+/** uPlot look of the kit: the TVLC charts' axes, fonts, UTC ticks and crosshair colours, read from the live CSS tokens. */
+import type uPlot from 'uplot';
+import { NUMERIC_FONT_FAMILY, tickMarkFormatter, timeLabel } from '../../lib/chart';
+import { chartColors, type ThemeColors } from '../colors';
+
+/** Price-axis width floor: fits "$450.00K" at 10px. */
+export const AXIS_MIN_W = 44;
+/** Time-axis height: one 10px label row. */
+export const TIME_AXIS_H = 28;
+/** 10px numeric mono, the chart caption size. `px` scales it (device px when drawing on the canvas). */
+export const font = (px = 10): string => `${px}px ${NUMERIC_FONT_FAMILY}`;
+/** Crosshair / rule dash pattern, CSS px. */
+export const DASH = [4, 4];
+
+let cache: ThemeColors | null = null;
+/** Live theme colours, read once per theme (the cache drops on every theme switch). */
+export const colors = (): ThemeColors => (cache ??= chartColors());
+
+const subs = new Set<() => void>();
+let observer: MutationObserver | null = null;
+/** Calls `fn` after every theme switch, once the colour cache is dropped. Returns the unsubscribe. */
+export function onThemeChange(fn: () => void): () => void {
+  if (!observer && typeof MutationObserver !== 'undefined') {
+    observer = new MutationObserver(() => {
+      cache = null;
+      for (const f of subs) f();
+    });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  }
+  subs.add(fn);
+  return () => {
+    subs.delete(fn);
+  };
+}
+
+/** TVLC-style tick granularity of a UTC instant (seconds): 0 year, 1 month, 2 day, 3 clock. */
+export function tickType(sec: number): 0 | 1 | 2 | 3 {
+  const d = new Date(sec * 1000);
+  if (d.getUTCHours() !== 0 || d.getUTCMinutes() !== 0) return 3;
+  if (d.getUTCDate() !== 1) return 2;
+  return d.getUTCMonth() === 0 ? 0 : 1;
+}
+
+/** Time-axis label of a UTC tick (seconds): "2026", "Dec", "Dec 4" or "12:17". */
+export const formatTick = (sec: number): string => tickMarkFormatter(sec, tickType(sec));
+
+/** Crosshair time label (seconds): "Dec 4, 12:17". */
+export const crosshairTime = (sec: number): string => timeLabel(sec);
+
+let ctx: CanvasRenderingContext2D | null | undefined;
+/** Rendered width of `text` in the axis font; a ~6px-per-glyph estimate where no canvas exists. */
+export function measure(text: string): number {
+  if (ctx === undefined) ctx = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
+  if (!ctx) return text.length * 6;
+  ctx.font = font();
+  return ctx.measureText(text).width;
+}
+
+/** Time axis (bottom). Hidden on every pane but the bottom one. */
+export function timeAxis(show = true): uPlot.Axis {
+  return {
+    side: 2,
+    show,
+    size: TIME_AXIS_H,
+    font: font(),
+    stroke: () => colors().chartText,
+    grid: { show: false },
+    ticks: { show: true, stroke: () => colors().chartBorder, width: 1, size: 4 },
+    values: (_u, splits) => splits.map((s) => (s == null ? '' : formatTick(s))),
+  };
+}
+
+/** The window of y values that scale `scale` draws, over every visible series, or null when none has a value. */
+function extent(u: uPlot, scale: string): [number, number] | null {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let i = 1; i < u.series.length; i++) {
+    const s = u.series[i]!;
+    if (!s.show || s.scale !== scale) continue;
+    for (const v of u.data[i] as ArrayLike<number | null>) {
+      if (v == null) continue;
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    }
+  }
+  return lo <= hi ? [lo, hi] : null;
+}
+
+/**
+ * Value axis. Its width comes from the formatted labels of the FULL data extent and is measured
+ * again only when the data changes (a new `u.data` array): a range change never moves the gutter,
+ * so zoom cannot feed back into the plot width.
+ */
+export function valueAxis(fmt: (v: number) => string, side: 1 | 3 = 1, scale = 'y'): uPlot.Axis {
+  let data: unknown = null;
+  let px = AXIS_MIN_W;
+  return {
+    scale,
+    side,
+    font: font(),
+    stroke: () => colors().chartText,
+    grid: { show: false },
+    ticks: { show: true, stroke: () => colors().chartBorder, width: 1, size: 4 },
+    values: (_u, splits) => splits.map((v) => (v == null ? '' : fmt(v))),
+    size: (u) => {
+      if (u.data !== data) {
+        data = u.data;
+        const ext = extent(u, scale);
+        const widest = ext ? Math.max(measure(fmt(ext[0])), measure(fmt(ext[1]))) : 0;
+        px = Math.max(AXIS_MIN_W, Math.ceil(widest) + 12);
+      }
+      return px;
+    },
+  };
+}
+
+/** Options shared by every kit plot: transparent, no grid, no native cursor lines (tags.ts draws them), no legend, no drag-zoom (interact.ts owns gestures). */
+export function baseOptions(): Pick<uPlot.Options, 'legend' | 'cursor' | 'select'> {
+  return {
+    legend: { show: false },
+    select: { show: false },
+    cursor: { x: false, y: false, drag: { x: false, y: false, setScale: false } },
+  };
+}
