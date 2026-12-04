@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { NO_VIEW, noteXWrite, presentData, viewX } from './paneX';
+import { NO_VIEW, noteXWrite, pctBases, presentData, viewX } from './paneX';
 
 const xs = [100, 160, 220, 280];
 const r = { min: 5, max: 7 };
@@ -58,5 +58,19 @@ describe('presentData', () => {
 
   test('linear passes values through', () => {
     expect(presentData(data, 0, 0, 1e9)[1]).toEqual([10, 0, null, 40]);
+  });
+});
+
+describe('pctBases', () => {
+  test('the base is the first visible value of each series', () => {
+    expect(pctBases([xs, [10, 20, null, 40]], 150, 300)).toEqual([20]);
+  });
+
+  test('a window with no visible value has no base', () => {
+    expect(pctBases([xs, [10, 20, null, 40]], 500, 600)).toEqual([null]);
+  });
+
+  test('a gap at the window start is skipped to the next visible value', () => {
+    expect(pctBases([xs, [null, 20, 30, 40]], 100, 220)).toEqual([20]);
   });
 });

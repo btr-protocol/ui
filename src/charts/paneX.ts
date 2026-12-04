@@ -35,27 +35,40 @@ export function viewX(v: XView, win: { from: number; to: number } | null, xs: Ar
  * gaps; % change turns each value into a fraction against its series' first visible value (the `pct`
  * formatter reads fractions). A series with no visible value, or a zero base, draws nothing.
  */
-export function presentData(data: readonly ArrayLike<number | null | undefined>[], scale: ScaleMode, min: number, max: number): (number | null)[][] {
+/**
+ * The % base of each series over the visible window [min, max]: its first non-null value there (null: none).
+ * Only the window's first visible point is read, so a pan that keeps the same base reuses the same rebased data.
+ */
+export function pctBases(data: readonly ArrayLike<number | null | undefined>[], min: number, max: number): (number | null)[] {
   const xs = data[0]!;
-  const out: (number | null)[][] = [Array.from(xs)];
-  for (let i = 1; i < data.length; i++) {
-    const ys = data[i]!;
-    let base: number | null = null;
-    if (scale === 2) {
-      for (let j = 0; j < xs.length && base == null; j++) {
-        const v = ys[j];
-        if (v != null && xs[j]! >= min && xs[j]! <= max) base = v;
-      }
-    }
-    out.push(
-      Array.from({ length: ys.length }, (_, j) => {
-        const v = ys[j];
-        if (v == null) return null;
-        if (scale === 1) return v > 0 ? v : null;
-        if (scale === 2) return base ? v / base - 1 : null;
-        return v;
-      }),
-    );
+  let from = 0;
+  let hi = xs.length;
+  while (from < hi) {
+    const mid = (from + hi) >> 1;
+    if (xs[mid]! < min) from = mid + 1;
+    else hi = mid;
   }
-  return out;
+  return data.slice(1).map((ys) => {
+    for (let j = from; j < xs.length && xs[j]! <= max; j++) {
+      const v = ys[j];
+      if (v != null) return v;
+    }
+    return null;
+  });
+}
+
+/** One series as drawn in `scale`: log drops values at or below zero, % change rebases on `base`, linear keeps the value. */
+export function presentColumn(ys: ArrayLike<number | null | undefined>, scale: ScaleMode, base: number | null): (number | null)[] {
+  return Array.from({ length: ys.length }, (_, j) => {
+    const v = ys[j];
+    if (v == null) return null;
+    if (scale === 1) return v > 0 ? v : null;
+    if (scale === 2) return base ? v / base - 1 : null;
+    return v;
+  });
+}
+
+export function presentData(data: readonly ArrayLike<number | null | undefined>[], scale: ScaleMode, min: number, max: number): (number | null)[][] {
+  const bases = scale === 2 ? pctBases(data, min, max) : data.slice(1).map(() => null);
+  return [Array.from(data[0]!), ...data.slice(1).map((ys, i) => presentColumn(ys, scale, bases[i]!))];
 }

@@ -22,7 +22,7 @@ import { ExpandCell } from '../ui/toolbar';
 import { ChartShell } from './ChartShell';
 import { ExportPick, ScalePick } from './ChartTools';
 import { crossGrid } from './crossGrid';
-import { NO_VIEW, type ScaleMode, type XView, noteXWrite, presentData, viewX } from './paneX';
+import { NO_VIEW, type ScaleMode, type XView, noteXWrite, pctBases, presentColumn, viewX } from './paneX';
 import {
   DASH,
   type Interact,
@@ -93,6 +93,32 @@ const members = new Map<string, Set<RefObject<Plot | null>>>();
 
 /** Each live plot's quiet reset: its view is cleared and the tab window written, with no emit. A peer's mirror runs this. */
 const resets = new WeakMap<uPlot, () => void>();
+
+/** Each live plot's last rebased % or log data: a window move keeps every column whose base did not change. */
+const rebased = new WeakMap<uPlot, { src: PlotData; scale: ScaleMode; bases: (number | null)[]; cols: (number | null)[][] }>();
+
+/**
+ * Writes a % or log view's data for the window [min, max]. A column is rebased only when its base (the first visible
+ * value) moved; the others keep their arrays. Nothing is written when every column is the one drawn already.
+ */
+function writeRebased(u: uPlot, src: PlotData, scale: ScaleMode, min: number, max: number): void {
+  const bases = scale === 2 ? pctBases(src, min, max) : src.slice(1).map((): number | null => null);
+  const prev = rebased.get(u);
+  const same = prev != null && prev.src === src && prev.scale === scale;
+  let changed = !same;
+  const cols: (number | null)[][] = [src[0]!];
+  for (let i = 1; i < src.length; i++) {
+    const base = bases[i - 1]!;
+    if (same && prev.bases[i - 1] === base) cols.push(prev.cols[i]!);
+    else {
+      changed = true;
+      cols.push(presentColumn(src[i]!, scale, base));
+    }
+  }
+  if (!changed) return;
+  rebased.set(u, { src, scale, bases, cols });
+  u.setData(cols as PlotData, false);
+}
 
 /** Set while a table row drives the crosshair: the plots move, but the hover is not the user's. */
 let synthetic = false;
@@ -241,6 +267,10 @@ interface PaneProps {
   onCursor: (ms: number | null, user: boolean) => void;
   onRange: (min: number, max: number) => void;
   onReset?: () => void;
+  /** Every pane's gesture check (`active`): a hover is held while any of them runs. */
+  busy: Set<() => boolean>;
+  /** A gesture of this pane has settled: the held hover is emitted. */
+  onGestureEnd: () => void;
 }
 
 /** One pane: a uPlot of its series. Rebuilt on a shape change, pushed on a data change, never rescaled by one. */
@@ -250,6 +280,8 @@ function Pane(props: PaneProps) {
   L.current = props;
   // The user's view of x, kept per tab range (`key`). A peer's mirrored zoom counts too.
   const view = useRef<{ key: string; v: XView }>({ key: '', v: NO_VIEW });
+  // The specs of each scale, filtered once per `specs` array (a new array is a new data version).
+  const byKey = useRef<{ specs: MetricSeriesSpec[]; keys: Map<string, MetricSeriesSpec[]> } | null>(null);
   // Set while we write x ourselves: any other x write is the user's (or a peer's mirror).
   const writing = useRef(false);
   /** The live gesture plugin: a window or unit change rearms its y pin. */
@@ -268,7 +300,10 @@ function Pane(props: PaneProps) {
    */
   const fitKey = (lo: number, hi: number, key: string): Range => {
     const q = L.current;
-    const specs = q.group.specs.filter((s) => plotScale(s) === key);
+    let c = byKey.current;
+    if (!c || c.specs !== q.group.specs) byKey.current = c = { specs: q.group.specs, keys: new Map() };
+    let specs = c.keys.get(key);
+    if (!specs) c.keys.set(key, (specs = q.group.specs.filter((s) => plotScale(s) === key)));
     const r = fitRange(lo, hi, scaleRule(specs, q.group.pane, key, q.scale === 1 || q.group.pane.log === true));
     q.spans.set(`${q.index}|${key}`, r.max - r.min);
     return r;
@@ -284,8 +319,11 @@ function Pane(props: PaneProps) {
     }
   };
 
-  /** Puts x on the user's view or the tab window. A push re-runs the same write, so y re-fits and % rebases. */
-  const apply = (u: uPlot) => {
+  /**
+   * Puts x on the user's view or the tab window. A push re-runs the same write, so y re-fits and % rebases.
+   * `skipSame`: after a data push the swap already wrote x, so an identical window is not written again.
+   */
+  const apply = (u: uPlot, skipSame = false) => {
     const p = L.current;
     if (p.resetKey !== view.current.key) {
       view.current = { key: p.resetKey, v: NO_VIEW };
@@ -293,7 +331,9 @@ function Pane(props: PaneProps) {
       gesture.current?.rearm();
     }
     const r = viewX(view.current.v, p.win, u.data[0] as ArrayLike<number>);
-    if (r) setX(u, r);
+    if (!r) return;
+    if (skipSame && u.scales.x.min === r.min && u.scales.x.max === r.max) return;
+    setX(u, r);
   };
 
   /** The tab's preset window of x (the data extent without one): what a double-click returns to. */
@@ -358,10 +398,11 @@ function Pane(props: PaneProps) {
       },
       // A % view is a relative scale: no y pin (drag or axis rescale) there.
       panY: p.scale === 2 ? 'off' : false,
+      onGestureEnd: () => L.current.onGestureEnd(),
       // A % view is relative to the first visible value, so it rebases on every x write, before y ranges.
       onX: (u, min, max) => {
         const q = L.current;
-        if (q.scale !== 0) u.setData(presentData(q.group.data, q.scale, min, max) as PlotData, false);
+        if (q.scale !== 0) writeRebased(u, q.group.data, q.scale, min, max);
       },
     }));
     const distr = pane.log || p.scale === 1 ? 3 : 1;
@@ -408,13 +449,25 @@ function Pane(props: PaneProps) {
     };
   };
 
-  const shape = `${theme}|${props.narrow}|${props.showTime}|${props.syncId ?? ''}|${props.scale}|${JSON.stringify(props.group.pane)}|${seriesShape(props.group.specs)}`;
+  const shape = useMemo(
+    () => `${theme}|${props.narrow}|${props.showTime}|${props.syncId ?? ''}|${props.scale}|${JSON.stringify(props.group.pane)}|${seriesShape(props.group.specs)}`,
+    [theme, props.narrow, props.showTime, props.syncId, props.scale, props.group.pane, props.group.specs],
+  );
   const plot = usePlot(host, build, data, shape);
 
+  // Runs after usePlot's data push, which already wrote x: an identical window is not written twice.
   useLayoutEffect(() => {
     const u = plot.current?.u;
-    if (u) apply(u);
+    if (u) apply(u, true);
   }, [data, at]);
+
+  useLayoutEffect(() => {
+    const check = () => gesture.current?.active() ?? false;
+    props.busy.add(check);
+    return () => {
+      props.busy.delete(check);
+    };
+  }, [props.busy]);
 
   useLayoutEffect(() => {
     plot.current?.u?.redraw(false);
@@ -586,6 +639,10 @@ export function MetricChart({
   }, [colorKey, onColors]);
   const raf = useRef<number | null>(null);
   const pending = useRef<number | null>(null);
+  // Every pane's gesture check, and the hover a gesture holds back until it settles.
+  const busy = useRef(new Set<() => boolean>()).current;
+  const hoverHeld = useRef(false);
+  const legendRaf = useRef<number | null>(null);
 
   const paint = (ms: number | null) => {
     const el = legendRef.current;
@@ -611,23 +668,50 @@ export function MetricChart({
   // The strip mounts with the full-size view or without a linked table: its figures are painted then too.
   const showLegend = full || !hideLegend;
   useEffect(() => paint(hover.current), [shown, paneKey, showLegend]);
+  // One legend paint per frame for the whole group, whatever the number of panes or moves in it.
+  const paintRef = useRef(paint);
+  paintRef.current = paint;
+  const paintSoon = () => {
+    legendRaf.current ??= requestAnimationFrame(() => {
+      legendRaf.current = null;
+      paintRef.current(hover.current);
+    });
+  };
   useEffect(
     () => () => {
       if (raf.current != null) cancelAnimationFrame(raf.current);
+      if (legendRaf.current != null) cancelAnimationFrame(legendRaf.current);
     },
     [],
   );
 
-  // A table row's synthetic crosshair repaints the legend but is not a hover: it never reaches the tables.
-  const onCursor = (ms: number | null, user: boolean) => {
-    hover.current = ms;
-    paint(ms);
-    if (!user || !onHoverRef.current) return;
+  const emitHover = (ms: number | null) => {
     pending.current = ms;
     raf.current ??= requestAnimationFrame(() => {
       raf.current = null;
       onHoverRef.current?.(pending.current);
     });
+  };
+  const hoverBusy = () => {
+    for (const check of busy) if (check()) return true;
+    return false;
+  };
+  // A table row's synthetic crosshair repaints the legend but is not a hover: it never reaches the tables.
+  // While a gesture runs, the hover is held and emitted once when the gesture settles, so the tabs do not re-render per move.
+  const onCursor = (ms: number | null, user: boolean) => {
+    hover.current = ms;
+    paintSoon();
+    if (!user || !onHoverRef.current) return;
+    if (hoverBusy()) {
+      hoverHeld.current = true;
+      return;
+    }
+    emitHover(ms);
+  };
+  const onGestureEnd = () => {
+    if (!hoverHeld.current || hoverBusy()) return;
+    hoverHeld.current = false;
+    emitHover(hover.current);
   };
 
   const onRange = (min: number, max: number) => {
@@ -765,6 +849,8 @@ export function MetricChart({
                 onCursor={onCursor}
                 onRange={onRange}
                 onReset={onReset}
+                busy={busy}
+                onGestureEnd={onGestureEnd}
               />
             ))}
           </div>

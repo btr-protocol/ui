@@ -31,6 +31,8 @@ export interface InteractOpts {
   onReset?: (self: uPlot, r: Range) => void;
   /** Narrowest x window a gesture may reach, seconds. Default 60. */
   minSpan?: number;
+  /** Runs when the last gesture or frame write has settled (no drag, pinch, axis drag or pending frame). */
+  onGestureEnd?: (self: uPlot) => void;
 }
 
 export interface Interact {
@@ -47,6 +49,8 @@ export interface Interact {
   rearm(): void;
   /** Disable pan and zoom (drawing mode) or restore them. */
   lock(on: boolean): void;
+  /** True while a drag, pinch or axis drag runs, or a gesture write waits for its frame. */
+  active(): boolean;
 }
 
 /** The x-write path of each live plot: `interact` registers it at init, so `writeX` runs the plot's own rebase. */
@@ -60,6 +64,13 @@ export function writeX(u: uPlot, min: number, max: number): void {
   const w = xWriters.get(u);
   if (w) w(min, max);
   else u.setScale('x', { min, max });
+}
+
+/** `writeX` unless the plot already shows [min, max]: an identical window re-runs no range fn and repaths nothing. */
+export function writeXIfChanged(u: uPlot, min: number, max: number): void {
+  const s = u.scales.x;
+  if (s.min === min && s.max === max) return;
+  writeX(u, min, max);
 }
 
 /**
@@ -99,18 +110,53 @@ export function interact(o: InteractOpts = {}): Interact {
   let drag: { x: number; y: number; min: number; max: number; yMin: number; yMax: number; w: number; h: number; log: boolean; pinY: boolean; touch: boolean } | null = null;
   const pointers = new Map<number, { x: number; y: number }>();
   let axisDrag: { y: number; lo: number; hi: number; log: boolean } | null = null;
+  /** The x write waiting for the next frame: its window, and whether its commit is the user's (emits). */
+  let pend: { x: Range; emit: boolean } | null = null;
+  /** The y pin moved since the last frame write, so that write runs even over an identical window. */
+  let pinDirty = false;
+  /** The one pending frame of this plot: every pointer or wheel step in a frame collapses into its flush. */
+  let frame = 0;
 
-  /** One x write as a gesture: the write, then the emit. A y pan sets `pinned` before this call. */
-  const gestureX = (u: uPlot, x: Range) => {
-    writeX(u, x.min, x.max);
-    gate?.user(x.min, x.max);
+  const busy = () => drag != null || pinch != null || axisDrag != null || frame !== 0;
+
+  const xNow = (u: uPlot): Range | null => {
+    const { min, max } = u.scales.x;
+    return min != null && max != null ? { min, max } : null;
+  };
+
+  const cancelFrame = () => {
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+    pend = null;
+    pinDirty = false;
+  };
+
+  /** The frame's one write: the target window (only if it moved or a pin did), then the user's emit, then the end check. */
+  const flush = (u: uPlot) => {
+    frame = 0;
+    const p = pend;
+    pend = null;
+    if (!p) return;
+    const s = u.scales.x;
+    if (pinDirty || s.min !== p.x.min || s.max !== p.x.max) writeX(u, p.x.min, p.x.max);
+    pinDirty = false;
+    if (p.emit) gate?.user(p.x.min, p.x.max);
+    if (!busy()) o.onGestureEnd?.(u);
+  };
+
+  /** Stores a gesture's x target and schedules the frame flush. `x` null: the window now (or pending). */
+  const queue = (u: uPlot, x: Range | null, emit: boolean) => {
+    const base = x ?? pend?.x ?? xNow(u);
+    if (!base) return;
+    pend = { x: base, emit: emit || (pend?.emit ?? false) };
+    frame ||= requestAnimationFrame(() => flush(u));
   };
 
   const zoomAt = (u: uPlot, at: number, factor: number, base: Range) => {
     const span = (base.max - base.min) * factor;
     if (span < minSpan) return;
     const k = (at - base.min) / (base.max - base.min);
-    gestureX(u, { min: at - span * k, max: at + span * (1 - k) });
+    queue(u, { min: at - span * k, max: at + span * (1 - k) }, true);
   };
 
   const local = (u: uPlot, e: { clientX: number; clientY: number }) => {
@@ -122,16 +168,17 @@ export function interact(o: InteractOpts = {}): Interact {
     const u = self;
     if (!u || locked) return;
     e.preventDefault();
-    const { min, max } = u.scales.x;
-    if (min == null || max == null) return;
+    // Steps queued this frame stack on the pending window, not the drawn one.
+    const base = pend?.x ?? xNow(u);
+    if (!base) return;
     // A horizontal wheel or trackpad swipe pans x; a vertical one zooms around the cursor.
     if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
-      const dv = (e.deltaX / u.over.getBoundingClientRect().width) * (max - min);
-      gestureX(u, { min: min + dv, max: max + dv });
+      const dv = (e.deltaX / u.over.getBoundingClientRect().width) * (base.max - base.min);
+      queue(u, { min: base.min + dv, max: base.max + dv }, true);
       return;
     }
-    const at = u.posToVal(local(u, e).x, 'x');
-    zoomAt(u, at, Math.exp(e.deltaY * 0.0015), { min, max });
+    const at = base.min + (local(u, e).x / u.over.getBoundingClientRect().width) * (base.max - base.min);
+    zoomAt(u, at, Math.exp(e.deltaY * 0.0015), base);
   };
 
   /** The value window a y drag shows: `frac` of the press-time window, shifted linearly, or shifted in log space (never reaching 0). */
@@ -180,11 +227,13 @@ export function interact(o: InteractOpts = {}): Interact {
       const half = ((d.hi - d.lo) / 2) * f;
       pinned = { min: c - half, max: c + half };
     }
-    rerange();
+    pinDirty = true;
+    queue(u, null, false);
   };
 
   const onAxisUp = () => {
     axisDrag = null;
+    if (self && !busy()) o.onGestureEnd?.(self);
   };
 
   const onRootDouble = (e: MouseEvent) => {
@@ -234,14 +283,16 @@ export function interact(o: InteractOpts = {}): Interact {
     if (o.panY === true && !drag.touch && (drag.pinY || Math.abs(dy) > 4)) {
       drag.pinY = true;
       pinned = shifted(drag, dy / drag.h);
+      pinDirty = true;
     }
-    gestureX(u, { min: drag.min - dv, max: drag.max - dv });
+    queue(u, { min: drag.min - dv, max: drag.max - dv }, true);
   };
 
   const onUp = (e: PointerEvent) => {
     pointers.delete(e.pointerId);
     if (pointers.size < 2) pinch = null;
     if (pointers.size === 0) drag = null;
+    if (self && !busy()) o.onGestureEnd?.(self);
   };
 
   const fullExtent = (u: uPlot): Range | null => {
@@ -256,6 +307,7 @@ export function interact(o: InteractOpts = {}): Interact {
     const r = o.fit ? o.fit(u) : fullExtent(u);
     if (!r) return;
     pinned = null;
+    pend = null;
     writeX(u, r.min, r.max);
     o.onReset?.(u, r);
   };
@@ -309,6 +361,7 @@ export function interact(o: InteractOpts = {}): Interact {
           u.root.removeEventListener('pointercancel', onAxisUp);
           u.root.removeEventListener('dblclick', onRootDouble);
           xWriters.delete(u);
+          cancelFrame();
           pointers.clear();
           axisDrag = null;
           self = null;
@@ -342,7 +395,9 @@ export function interact(o: InteractOpts = {}): Interact {
         drag = null;
         pinch = null;
         axisDrag = null;
+        cancelFrame();
       }
     },
+    active: busy,
   };
 }
