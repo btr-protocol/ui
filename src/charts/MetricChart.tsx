@@ -32,7 +32,9 @@ import {
   cursorSync,
   fadeFill,
   interact,
+  joinGutter,
   mirrorRange,
+  resetGutter,
   tags,
   timeAxis,
   usePlot,
@@ -89,6 +91,9 @@ export function highlightSyncTime(id: string, tMs: number | null): void {
     else u.setCursor({ left: u.valToPos(sec, 'x'), top: u.over.clientHeight / 2 });
   }
 }
+
+/** Gives each chart without a syncId its own gutter group. */
+let chartSeq = 0;
 
 /** Legend entries shown before "+N more". */
 export const LEGEND_MAX = 8;
@@ -161,6 +166,8 @@ interface PaneProps {
   showTime: boolean;
   win: Win;
   syncId?: string;
+  /** Gutter group: the widest value axis of the group sets every member's width. */
+  gutter: string;
   narrow: boolean;
   /** Every pane's autoscale span, keyed `pane|scale`, read by the tick and legend decimals. */
   spans: Map<string, number>;
@@ -200,6 +207,7 @@ function Pane(props: PaneProps) {
     const key = p.win ? `${p.win.from}:${p.win.to}` : '';
     if (key !== applied.current.win) {
       applied.current = { win: key, touched: false };
+      resetGutter(p.gutter);
       if (p.win) u.setScale('x', { min: p.win.from / 1000, max: p.win.to / 1000 });
     }
     const xs = u.data[0] as ArrayLike<number>;
@@ -253,7 +261,7 @@ function Pane(props: PaneProps) {
       ...baseOptions(),
       cursor: { ...baseOptions().cursor, ...(props.syncId ? { sync: cursorSync(props.syncId) } : {}) },
       scales,
-      axes: [timeAxis(L.current.showTime), { ...valueAxis(fmt, 1, 'y'), show: hasRight }],
+      axes: [timeAxis(L.current.showTime), { ...valueAxis(fmt, 1, 'y', p.gutter), show: hasRight }],
       series: [{}, ...series],
       plugins: [it.plugin, tags({ fmt, last, scale: 'y', crosshair: L.current.showTime })],
       hooks: {
@@ -276,6 +284,8 @@ function Pane(props: PaneProps) {
     const u = plot.current?.u;
     if (u) apply(u);
   }, [props.group.data, winKey]);
+
+  useLayoutEffect(() => joinGutter(props.gutter, () => plot.current?.redraw()), [props.gutter]);
 
   useLayoutEffect(() => {
     const key = props.syncId;
@@ -348,6 +358,7 @@ export function MetricChart({
   className,
 }: MetricChartProps) {
   const narrow = usePhone();
+  const gutter = useMemo(() => syncId ?? `chart-${++chartSeq}`, [syncId]);
   const { active, bindings } = useSeriesHover();
   const fsKey = id ?? (title ? chartKey(title) : '\0');
   const [full, setFull] = useModalRoute(fsKey);
@@ -554,6 +565,7 @@ export function MetricChart({
                 showTime={showAxis && i === groups.length - 1}
                 win={win}
                 syncId={syncId}
+                gutter={gutter}
                 narrow={narrow}
                 spans={spans}
                 onCursor={onCursor}
