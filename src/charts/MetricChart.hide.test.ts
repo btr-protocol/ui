@@ -159,6 +159,21 @@ describe('pickSeries', () => {
     expect(pickSeries(u, 0, t.cols, 100 - 30)?.id).toBe('a');
   });
 
+  test('a pick: false stacked band falls through to the band beneath or an unstacked mark', () => {
+    // a: 0-20, b (pick: false): 20-50, c: 50-60; zone: unstacked 0-45.
+    const t = paneTable([spec('a', [20]), spec('b', [30], { pick: false }), spec('c', [10]), spec('zone', [45], { stack: false, type: 'histogram' })], {});
+    const u = plot(t.cols, t.data.slice(1) as (number | null)[][]);
+    expect(pickSeries(u, 0, t.cols, 100 - 35)?.id).toBe('zone');
+    expect(pickSeries(u, 0, t.cols, 100 - 48)).toBeNull();
+    expect(pickSeries(u, 0, t.cols, 100 - 10)?.id).toBe('a');
+    expect(pickSeries(u, 0, t.cols, 100 - 55)?.id).toBe('c');
+    // With no unstacked mark, the band beneath still owns only its own span: inside b nothing is picked.
+    const t2 = paneTable([spec('a', [20]), spec('b', [30], { pick: false }), spec('c', [10])], {});
+    const u2 = plot(t2.cols, t2.data.slice(1) as (number | null)[][]);
+    expect(pickSeries(u2, 0, t2.cols, 100 - 35)).toBeNull();
+    expect(pickSeries(u2, 0, t2.cols, 100 - 10)?.id).toBe('a');
+  });
+
   test('a hidden column is never picked; a % view picks lines only', () => {
     const { t, u } = stackPane();
     const hid = plot(t.cols, t.data.slice(1) as (number | null)[][], t.cols.map((c) => c.spec.id !== 'b'));

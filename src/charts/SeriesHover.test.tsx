@@ -143,14 +143,22 @@ describe('linked table rows (DOM)', () => {
     expect(link!.hidden.value.size).toBe(0);
     // Alt+Enter / Alt+Space solo in the keydown, prevented (so the browser fires no click after); a plain key is left
     // to the button's own click.
-    const key = (k: string, altKey: boolean) => {
-      const e = new KeyboardEvent('keydown', { key: k, altKey, bubbles: true, cancelable: true });
+    const key = (k: string, altKey: boolean, repeat = false) => {
+      const e = new KeyboardEvent('keydown', { key: k, altKey, repeat, bubbles: true, cancelable: true });
       act(() => void btn('a').dispatchEvent(e));
       return e.defaultPrevented;
     };
     expect(key('Enter', true)).toBe(true);
     expect([...link!.hidden.value]).toEqual(['b']);
     expect(key(' ', true)).toBe(true);
+    expect(link!.hidden.value.size).toBe(0);
+    // A held Alt+Enter: the repeats are prevented (no click) but never flip solo/all.
+    expect(key('Enter', true)).toBe(true);
+    expect([...link!.hidden.value]).toEqual(['b']);
+    expect(key('Enter', true, true)).toBe(true);
+    expect(key(' ', true, true)).toBe(true);
+    expect([...link!.hidden.value]).toEqual(['b']);
+    expect(key('Enter', true)).toBe(true);
     expect(link!.hidden.value.size).toBe(0);
     expect(key('Enter', false)).toBe(false);
     expect(key('a', true)).toBe(false);

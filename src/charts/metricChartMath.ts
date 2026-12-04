@@ -595,10 +595,12 @@ export const LINE_PICK_PX = 8;
 /**
  * The series under the pointer at bucket `idx`, `y` px from the plot top, in O(columns): the topmost drawn wins.
  * A line within LINE_PICK_PX first (the nearest; a tie goes to the one painted later), then the band or bar that
- * contains `y`: stacked marks first (topmost first), each spanning from the stack beneath it to its top (both read
- * from the drawn table), then the other unstacked ones from zero (the scale floor on a log axis), so a wide unstacked
- * zone behind a stack never shadows the band under the pointer. An unstacked `overlay` (painted over the stack) goes
- * before the stack. A hidden column or a `pick: false` series is never picked.
+ * contains `y`, in three passes: unstacked `overlay` bars (painted over the stack); then stacked marks (topmost
+ * first), each spanning from the stack beneath it to its top (both read from the drawn table); then the other
+ * unstacked marks, from zero (the scale floor on a log axis). This is NOT paint order: `paintOrder` paints non-`back`
+ * unstacked series after the stack, but the pick deliberately checks the stack first, so a translucent unstacked zone
+ * (e.g. a toll zone from 0 to a bound) never steals the band it overlaps. A hidden column or a `pick: false` series is
+ * never picked: the pointer falls through to whatever else contains `y`.
  * `bands: false` (a % view, whose rebased values are not stack sums) picks lines only.
  */
 export function pickSeries(u: PickPlot, idx: number | null | undefined, cols: readonly PaneColumn[], y: number | null | undefined, bands = true): MetricSeriesSpec | null {
