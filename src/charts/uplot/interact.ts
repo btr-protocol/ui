@@ -1,9 +1,10 @@
 /**
- * Gesture plugin: wheel zoom, drag and pinch pan, double-click reset, optional y pan.
+ * Gesture plugin: wheel zoom and horizontal pan, drag and pinch pan, double-click reset, y pan, and y-axis rescale.
  *
  * Y is never written by hand. Every value scale's range fn (`range()`) runs whenever x is written, over the
- * visible data, so gestures write x only. A y pan pins one window (`pin`) that the range fn returns until
- * `rearm()`. Only gestures emit `onUserRange`; `writeX` (programmatic, mirrored and double-click resets) never does.
+ * visible data, so gestures write x only. A y pin (a drag past 4px, or a y-axis rescale) holds one window that the
+ * range fn returns until `rearm()`. Only gestures emit `onUserRange`; `writeX` (programmatic, mirrored and
+ * double-click resets) never does.
  */
 import type uPlot from 'uplot';
 
@@ -13,8 +14,11 @@ export interface Range {
 }
 
 export interface InteractOpts {
-  /** Pan y as well (price chart): a drag pins the value window. Default false. */
-  panY?: boolean;
+  /**
+   * Drag pans y as well (price chart): a drag pins the value window once it has moved 4px. `'off'` disables every y pin,
+   * the drag and the y-axis rescale (a % view, whose y range is relative). Default false: an x-only drag.
+   */
+  panY?: boolean | 'off';
   /** Key of the value scale a y pan pins. Default 'y'. */
   yScale?: string;
   /** Called with the new x window after each gesture step, never for programmatic or mirrored writes. */
@@ -92,8 +96,9 @@ export function interact(o: InteractOpts = {}): Interact {
   let pinned: Range | null = null;
   let gate: ReturnType<typeof createRangeGate> | null = null;
   let pinch: { dist: number; mid: number; min: number; max: number } | null = null;
-  let drag: { x: number; y: number; min: number; max: number; yMin: number; yMax: number; w: number; h: number } | null = null;
+  let drag: { x: number; y: number; min: number; max: number; yMin: number; yMax: number; w: number; h: number; log: boolean; pinY: boolean } | null = null;
   const pointers = new Map<number, { x: number; y: number }>();
+  let axisDrag: { y: number; lo: number; hi: number; log: boolean } | null = null;
 
   /** One x write as a gesture: the write, then the emit. A y pan sets `pinned` before this call. */
   const gestureX = (u: uPlot, x: Range) => {
@@ -119,8 +124,74 @@ export function interact(o: InteractOpts = {}): Interact {
     e.preventDefault();
     const { min, max } = u.scales.x;
     if (min == null || max == null) return;
+    // A horizontal wheel or trackpad swipe pans x; a vertical one zooms around the cursor.
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+      const dv = (e.deltaX / u.over.getBoundingClientRect().width) * (max - min);
+      gestureX(u, { min: min + dv, max: max + dv });
+      return;
+    }
     const at = u.posToVal(local(u, e).x, 'x');
     zoomAt(u, at, Math.exp(e.deltaY * 0.0015), { min, max });
+  };
+
+  /** The value window a y drag shows: `frac` of the press-time window, shifted linearly, or shifted in log space (never reaching 0). */
+  const shifted = (d: { yMin: number; yMax: number; log: boolean }, frac: number): Range => {
+    if (!d.log) {
+      const dy = frac * (d.yMax - d.yMin);
+      return { min: d.yMin + dy, max: d.yMax + dy };
+    }
+    const k = Math.exp(frac * (Math.log(d.yMax) - Math.log(d.yMin)));
+    return { min: d.yMin * k, max: d.yMax * k };
+  };
+
+  /** The `.u-axis` element of the value axis under the pointer, or null (the time axis sits below the plot, so a side test tells them apart). */
+  const yAxisAt = (u: uPlot, e: { target: EventTarget | null; clientX: number }): Element | null => {
+    const el = (e.target as Element | null)?.closest?.('.u-axis') ?? null;
+    const ax = u.axes.find((a) => a.scale === yKey);
+    if (!el || !ax) return null;
+    const r = u.over.getBoundingClientRect();
+    return (ax.side === 3 ? e.clientX < r.left : e.clientX > r.right) ? el : null;
+  };
+
+  const onAxisDown = (e: PointerEvent) => {
+    const u = self;
+    if (!u || locked || o.panY === 'off') return;
+    const el = yAxisAt(u, e);
+    const yr = u.scales[yKey];
+    if (!el || yr?.min == null || yr.max == null) return;
+    axisDrag = { y: e.clientY, lo: yr.min, hi: yr.max, log: yr.distr === 3 && yr.min > 0 };
+    el.setPointerCapture?.(e.pointerId);
+  };
+
+  /** Stretches the press-time value window around its centre: dragging up widens it, down narrows it (x2 per 100px). */
+  const onAxisMove = (e: PointerEvent) => {
+    const u = self;
+    if (!u || !axisDrag) return;
+    const d = axisDrag;
+    const f = Math.min(20, Math.max(0.05, Math.exp(-(e.clientY - d.y) / 100)));
+    if (d.log) {
+      const a = Math.log(d.lo);
+      const b = Math.log(d.hi);
+      const c = (a + b) / 2;
+      const half = ((b - a) / 2) * f;
+      pinned = { min: Math.exp(c - half), max: Math.exp(c + half) };
+    } else {
+      const c = (d.lo + d.hi) / 2;
+      const half = ((d.hi - d.lo) / 2) * f;
+      pinned = { min: c - half, max: c + half };
+    }
+    rerange();
+  };
+
+  const onAxisUp = () => {
+    axisDrag = null;
+  };
+
+  const onRootDouble = (e: MouseEvent) => {
+    const u = self;
+    if (!u || locked || !yAxisAt(u, e)) return;
+    pinned = null;
+    rerange();
   };
 
   const onDown = (e: PointerEvent) => {
@@ -132,7 +203,9 @@ export function interact(o: InteractOpts = {}): Interact {
     const yr = u.scales[yKey];
     if (pointers.size === 1 && min != null && max != null) {
       const { width, height } = u.over.getBoundingClientRect();
-      drag = { x: e.clientX, y: e.clientY, min, max, yMin: yr?.min ?? 0, yMax: yr?.max ?? 0, w: width, h: height };
+      const yMin = yr?.min ?? 0;
+      const yMax = yr?.max ?? 0;
+      drag = { x: e.clientX, y: e.clientY, min, max, yMin, yMax, w: width, h: height, log: yr?.distr === 3 && yMin > 0, pinY: false };
     } else if (pointers.size === 2 && min != null && max != null) {
       const [a, b] = [...pointers.values()] as [{ x: number; y: number }, { x: number; y: number }];
       const p = local(u, { clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 });
@@ -155,9 +228,11 @@ export function interact(o: InteractOpts = {}): Interact {
     }
     if (!drag) return;
     const dv = ((e.clientX - drag.x) / drag.w) * (drag.max - drag.min);
-    if (o.panY) {
-      const dy = ((e.clientY - drag.y) / drag.h) * (drag.yMax - drag.yMin);
-      pinned = { min: drag.yMin + dy, max: drag.yMax + dy };
+    const dy = e.clientY - drag.y;
+    // The y pin starts once the drag has moved 4px vertically, so a horizontal pan never moves y.
+    if (o.panY === true && (drag.pinY || Math.abs(dy) > 4)) {
+      drag.pinY = true;
+      pinned = shifted(drag, dy / drag.h);
     }
     gestureX(u, { min: drag.min - dv, max: drag.max - dv });
   };
@@ -205,14 +280,20 @@ export function interact(o: InteractOpts = {}): Interact {
         ready(u) {
           self = u;
           gate = createRangeGate((min, max) => o.onUserRange?.(u, min, max));
-          // Vertical touch stays with the page unless the chart pans y itself.
-          u.over.style.touchAction = o.panY ? 'none' : 'pan-y';
+          // Vertical touch always scrolls the page; a horizontal touch drag pans x (TVLC vertTouchDrag=false, B53).
+          u.over.style.touchAction = 'pan-y';
           u.over.addEventListener('wheel', onWheel, { passive: false });
           u.over.addEventListener('pointerdown', onDown);
           u.over.addEventListener('pointermove', onMove);
           u.over.addEventListener('pointerup', onUp);
           u.over.addEventListener('pointercancel', onUp);
           u.over.addEventListener('dblclick', onDouble);
+          // The axes sit in root, beside over: their drags and double-clicks are read here.
+          u.root.addEventListener('pointerdown', onAxisDown);
+          u.root.addEventListener('pointermove', onAxisMove);
+          u.root.addEventListener('pointerup', onAxisUp);
+          u.root.addEventListener('pointercancel', onAxisUp);
+          u.root.addEventListener('dblclick', onRootDouble);
         },
         destroy(u) {
           u.over.removeEventListener('wheel', onWheel);
@@ -221,8 +302,14 @@ export function interact(o: InteractOpts = {}): Interact {
           u.over.removeEventListener('pointerup', onUp);
           u.over.removeEventListener('pointercancel', onUp);
           u.over.removeEventListener('dblclick', onDouble);
+          u.root.removeEventListener('pointerdown', onAxisDown);
+          u.root.removeEventListener('pointermove', onAxisMove);
+          u.root.removeEventListener('pointerup', onAxisUp);
+          u.root.removeEventListener('pointercancel', onAxisUp);
+          u.root.removeEventListener('dblclick', onRootDouble);
           xWriters.delete(u);
           pointers.clear();
+          axisDrag = null;
           self = null;
           gate = null;
         },
