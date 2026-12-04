@@ -27,6 +27,7 @@ import {
   type Plot,
   type PlotData,
   type PlotOptions,
+  type Range,
   baseOptions,
   barsPath,
   cursorSync,
@@ -44,6 +45,7 @@ import { SERIES_HIGHLIGHT, useSeriesHover } from './SeriesHover';
 import {
   type MetricPaneSpec,
   type MetricSeriesSpec,
+  type MetricValueFormat,
   type PaneColumn,
   barColorOf,
   fitRange,
@@ -81,14 +83,22 @@ export {
 /** Mounted plots of each sync group, so a table row can put every crosshair on one bucket. */
 const members = new Map<string, Set<RefObject<Plot | null>>>();
 
+/** Set while a table row drives the crosshair: the plots move, but the hover is not the user's. */
+let synthetic = false;
+
 /** Points every plot of the group `id` at the bucket holding `tMs` (null: off the plots). */
 export function highlightSyncTime(id: string, tMs: number | null): void {
   const sec = tMs == null ? null : Math.floor(tMs / 1000);
-  for (const ref of members.get(id) ?? []) {
-    const u = ref.current?.u;
-    if (!u) continue;
-    if (sec == null) u.setCursor({ left: -10, top: -10 });
-    else u.setCursor({ left: u.valToPos(sec, 'x'), top: u.over.clientHeight / 2 });
+  synthetic = true;
+  try {
+    for (const ref of members.get(id) ?? []) {
+      const u = ref.current?.u;
+      if (!u) continue;
+      if (sec == null) u.setCursor({ left: -10, top: -10 });
+      else u.setCursor({ left: u.valToPos(sec, 'x'), top: u.over.clientHeight / 2 });
+    }
+  } finally {
+    synthetic = false;
   }
 }
 
@@ -160,18 +170,65 @@ function windowExtent(u: uPlot, key: string): [number, number] | null {
 /** The window a chart is pinned to: `[from, to]` in ms. */
 type Win = { from: number; to: number } | null;
 
+/** The accounting unit a usd-format value reads in: each point divided by `rateAt` at its time (null: no rate). */
+export interface MetricUnit {
+  suffix: string;
+  rateAt: (tMs?: number) => number | null;
+}
+
+/** The formatter of one format; a usd value reads in the accounting unit when one is set. */
+function fmtIn(kind: MetricValueFormat, span: number | undefined, unit?: MetricUnit): (v: number) => string {
+  const f = formatter(kind, span);
+  return unit && kind === 'usd' ? (v) => `${f(v).replace('$', '')} ${unit.suffix}` : f;
+}
+
+/** The series in the accounting unit (usd-format series only). */
+function inUnit(series: MetricSeriesSpec[], panes: MetricPaneSpec[], unit?: MetricUnit): MetricSeriesSpec[] {
+  if (!unit) return series;
+  const at = (v: number | null | undefined, t?: number) => {
+    const r = unit.rateAt(t);
+    return v == null || !r ? null : v / r;
+  };
+  return series.map((s) => {
+    const pane = panes[s.pane ?? 0] ?? {};
+    const kind = s.format ?? ((s.scale ?? 'right') === 'left' ? pane.leftFormat : pane.format) ?? pane.format ?? 'usd';
+    if (kind !== 'usd') return s;
+    return {
+      ...s,
+      points: s.points.map((p) => ({ ...p, v: at(p.v, p.t) })),
+      ...(s.resting === undefined ? {} : { resting: at(s.resting) }),
+    };
+  });
+}
+
+/** Same aligned table: every column equal, so a push of unchanged points reaches neither setData nor apply. */
+function sameData(a: PlotData, b: PlotData): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  return a.every((col, i) => {
+    const x = col as ArrayLike<number | null>;
+    const y = b[i] as ArrayLike<number | null>;
+    if (x.length !== y.length) return false;
+    for (let j = 0; j < x.length; j++) if (x[j] !== y[j]) return false;
+    return true;
+  });
+}
+
 interface PaneProps {
   index: number;
   group: { specs: MetricSeriesSpec[]; pane: MetricPaneSpec; cols: PaneColumn[]; data: PlotData };
   showTime: boolean;
   win: Win;
+  /** The tab range the user's zoom belongs to: a new range drops the zoom, a push keeps it. */
+  resetKey: string;
+  unit?: MetricUnit;
   syncId?: string;
   /** Gutter group: the widest value axis of the group sets every member's width. */
   gutter: string;
   narrow: boolean;
   /** Every pane's autoscale span, keyed `pane|scale`, read by the tick and legend decimals. */
   spans: Map<string, number>;
-  onCursor: (ms: number | null) => void;
+  onCursor: (ms: number | null, user: boolean) => void;
   onRange: (min: number, max: number) => void;
 }
 
@@ -181,10 +238,21 @@ function Pane(props: PaneProps) {
   const L = useRef(props);
   L.current = props;
   const ctl = useRef<{ rearm(): void } | null>(null);
-  // The window last applied, and whether the user has moved x since (a gesture keeps its view across pushes).
-  const applied = useRef({ win: '', touched: false });
+  // The user's x once they have zoomed (`touched`), keyed on the tab range it was made in. A peer's mirrored
+  // zoom counts too: it arrives through setScale, not through our own write.
+  const applied = useRef({ key: '', touched: false });
+  const userX = useRef<Range | null>(null);
+  // Set while we write x ourselves: any other x write is the user's (or a peer's mirror).
+  const writing = useRef(false);
+  // The next ready is a new plot: it takes the window even if the user had zoomed the old one.
+  const fresh = useRef(true);
   const { theme } = useTheme();
-  const winKey = props.win ? `${props.win.from}:${props.win.to}` : '';
+  // Unchanged points keep their array, so a push that carries nothing new reaches neither setData nor apply.
+  const dataRef = useRef(props.group.data);
+  if (!sameData(dataRef.current, props.group.data)) dataRef.current = props.group.data;
+  const data = dataRef.current;
+  // The window end moves with the clock: it is keyed to the minute, and only applied while untouched.
+  const at = `${props.resetKey}|${props.win ? `${props.win.from}:${Math.floor(props.win.to / 60_000)}` : ''}`;
 
   /** Re-fits every y scale to the visible window: the hidden overlays here, the right axis by `rearm`. */
   const fit = (u: uPlot) => {
@@ -201,27 +269,48 @@ function Pane(props: PaneProps) {
     ctl.current?.rearm();
   };
 
-  /** Puts x on the window (or on the data when there is none and the user has not moved it), then fits y. */
+  /** Writes x. Only the write is ours: the setScale hook takes any other x change as the user's. */
+  const setX = (u: uPlot, r: Range) => {
+    writing.current = true;
+    try {
+      u.setScale('x', r);
+    } finally {
+      writing.current = false;
+    }
+  };
+
+  /** The window x shows when the user has not zoomed: the tab window, else the data extent. */
+  const windowX = (u: uPlot): Range | null => {
+    const p = L.current;
+    if (p.win) return { min: p.win.from / 1000, max: p.win.to / 1000 };
+    const xs = u.data[0] as ArrayLike<number>;
+    return xs.length > 1 ? { min: xs[0]!, max: xs[xs.length - 1]! } : null;
+  };
+
+  /** Puts x on the window (or the user's zoom), then fits y. A push never moves a zoomed x. */
   const apply = (u: uPlot) => {
     const p = L.current;
-    const key = p.win ? `${p.win.from}:${p.win.to}` : '';
-    if (key !== applied.current.win) {
-      applied.current = { win: key, touched: false };
+    const first = fresh.current;
+    fresh.current = false;
+    if (p.resetKey !== applied.current.key) {
+      applied.current = { key: p.resetKey, touched: false };
+      userX.current = null;
       resetGutter(p.gutter);
-      if (p.win) u.setScale('x', { min: p.win.from / 1000, max: p.win.to / 1000 });
     }
-    const xs = u.data[0] as ArrayLike<number>;
-    if (!p.win && !applied.current.touched && xs.length > 1)
-      u.setScale('x', { min: xs[0]!, max: xs[xs.length - 1]! });
+    if (first || !applied.current.touched) {
+      const r = (applied.current.touched && userX.current) || windowX(u);
+      if (r) setX(u, r);
+    }
     fit(u);
   };
 
   const build = (): PlotOptions => {
     const p = L.current;
+    fresh.current = true;
     const { pane, specs, cols } = p.group;
     const fmtKind = pane.format ?? 'usd';
     const fmt = (v: number) => {
-      const t = trimZeros(formatter(fmtKind, p.spans.get(`${p.index}|y`))(v));
+      const t = trimZeros(fmtIn(fmtKind, p.spans.get(`${p.index}|y`), p.unit)(v));
       return p.narrow ? t.replace(/ bps$/, 'bp') : t;
     };
     const owners = overlayTagOwners(specs);
@@ -244,7 +333,6 @@ function Pane(props: PaneProps) {
     for (const c of cols) scales[c.scale] ??= { distr: 1 };
     const it = interact({
       onUserRange: (u, min, max) => {
-        applied.current.touched = true;
         if (L.current.syncId) mirrorRange(L.current.syncId, u, min, max);
         L.current.onRange(min, max);
       },
@@ -263,14 +351,24 @@ function Pane(props: PaneProps) {
       scales,
       axes: [timeAxis(L.current.showTime), { ...valueAxis(fmt, 1, 'y', p.gutter), show: hasRight }],
       series: [{}, ...series],
-      plugins: [it.plugin, tags({ fmt, last, scale: 'y', crosshair: L.current.showTime })],
+      plugins: [it.plugin, tags({ fmt, last, scale: 'y', timeChip: L.current.showTime })],
       hooks: {
         ready: [(u: uPlot) => apply(u)],
-        setScale: [(u: uPlot, key: string) => key === 'x' && fit(u)],
+        setScale: [
+          (u: uPlot, key: string) => {
+            if (key !== 'x') return;
+            // Any x write we did not make is the user's gesture or a peer's mirror: it becomes the view to keep.
+            if (!writing.current) {
+              applied.current.touched = true;
+              userX.current = { min: u.scales.x.min!, max: u.scales.x.max! };
+            }
+            fit(u);
+          },
+        ],
         setCursor: [
           (u: uPlot) => {
             const i = u.cursor.idx;
-            L.current.onCursor(i == null || i < 0 ? null : (u.data[0] as ArrayLike<number>)[i]! * 1000);
+            L.current.onCursor(i == null || i < 0 ? null : (u.data[0] as ArrayLike<number>)[i]! * 1000, !synthetic);
           },
         ],
       },
@@ -278,12 +376,12 @@ function Pane(props: PaneProps) {
   };
 
   const shape = `${theme}|${props.narrow}|${props.showTime}|${props.syncId ?? ''}|${JSON.stringify(props.group.pane)}|${seriesShape(props.group.specs)}`;
-  const plot = usePlot(host, build, props.group.data, shape);
+  const plot = usePlot(host, build, data, shape);
 
   useLayoutEffect(() => {
     const u = plot.current?.u;
     if (u) apply(u);
-  }, [props.group.data, winKey]);
+  }, [data, at]);
 
   useLayoutEffect(() => joinGutter(props.gutter, () => plot.current?.redraw()), [props.gutter]);
 
@@ -302,7 +400,7 @@ function Pane(props: PaneProps) {
   return (
     <div
       ref={host}
-      className="relative min-h-0 min-w-0"
+      className={cn('relative min-h-0 min-w-0', props.index > 0 && 'border-t border-[var(--border-color)]')}
       style={{ flex: `${props.group.pane.stretch ?? 1} 1 0` }}
     />
   );
@@ -335,6 +433,8 @@ export interface MetricChartProps {
   onHoverTime?: (t: number | null) => void;
   /** Visible-range changes the USER caused, floored and ceiled to the minute. */
   onViewportChange?: (fromMs: number, toMs: number) => void;
+  /** Shows usd-format values in the accounting unit. Memoise it: a new object re-reads every point. */
+  unit?: MetricUnit;
   className?: string;
 }
 
@@ -355,6 +455,7 @@ export function MetricChart({
   syncId,
   onHoverTime,
   onViewportChange,
+  unit,
   className,
 }: MetricChartProps) {
   const narrow = usePhone();
@@ -383,15 +484,16 @@ export function MetricChart({
   const win: Win = grid ?? range ?? null;
   const count = Math.max(1, panes.length, ...series.map((s) => (s.pane ?? 0) + 1));
   const paneKey = JSON.stringify(panes);
+  const shown = useMemo(() => inUnit(series, panes, unit), [series, paneKey, unit]);
   const groups = useMemo(
     () =>
       Array.from({ length: count }, (_, i) => {
-        const specs = series.filter((s) => (s.pane ?? 0) === i);
+        const specs = shown.filter((s) => (s.pane ?? 0) === i);
         const pane = panes[i] ?? {};
         const { cols, data } = paneTable(specs, pane);
         return { specs, pane, cols, data };
       }),
-    [series, paneKey, count],
+    [shown, paneKey, count],
   );
   const hasData = useMemo(
     () => series.some((s) => s.points.some((p) => p.v != null && Number.isFinite(p.v))),
@@ -412,16 +514,16 @@ export function MetricChart({
   const paint = (ms: number | null) => {
     const el = legendRef.current;
     if (!el) return;
-    const at = latestActiveTime(series);
+    const at = latestActiveTime(shown);
     const nodes = legendValueNodes(el);
-    for (const s of series) {
+    for (const s of shown) {
       const node = nodes.get(s.id);
       if (!node) continue;
       const raw = ms != null ? ownValueAt(s, ms) : restingValue(s, at);
       const pane = panes[s.pane ?? 0] ?? {};
       const fmtKind = s.format ?? (s.scale === 'left' ? pane.leftFormat : pane.format) ?? pane.format ?? 'usd';
       const span = spans.get(`${s.pane ?? 0}|${plotScale(s)}`);
-      node.textContent = legendReadout(raw, (v) => trimZeros(formatter(fmtKind, span)(v)));
+      node.textContent = legendReadout(raw, (v) => trimZeros(fmtIn(fmtKind, span, unit)(v)));
       const entry = node.parentElement;
       if (entry && s.detail) {
         const d = ms != null ? s.detail(ms) : null;
@@ -430,7 +532,7 @@ export function MetricChart({
       }
     }
   };
-  useEffect(() => paint(hover.current), [series, paneKey]);
+  useEffect(() => paint(hover.current), [shown, paneKey]);
   useEffect(
     () => () => {
       if (raf.current != null) cancelAnimationFrame(raf.current);
@@ -438,10 +540,11 @@ export function MetricChart({
     [],
   );
 
-  const onCursor = (ms: number | null) => {
+  // A table row's synthetic crosshair repaints the legend but is not a hover: it never reaches the tables.
+  const onCursor = (ms: number | null, user: boolean) => {
     hover.current = ms;
     paint(ms);
-    if (!onHoverRef.current) return;
+    if (!user || !onHoverRef.current) return;
     pending.current = ms;
     raf.current ??= requestAnimationFrame(() => {
       raf.current = null;
@@ -564,6 +667,8 @@ export function MetricChart({
                 group={g}
                 showTime={showAxis && i === groups.length - 1}
                 win={win}
+                resetKey={range ? String(range.from) : ''}
+                unit={unit}
                 syncId={syncId}
                 gutter={gutter}
                 narrow={narrow}
