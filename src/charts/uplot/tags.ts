@@ -35,7 +35,7 @@ export interface TagsOpts {
   crosshair?: boolean;
   /** Dashed horizontal crosshair rule. Default true. A synced plot the pointer is not on never draws it. */
   hLine?: boolean;
-  /** Value chip on the value axis at the crosshair. Default: `timeChip`. Never on a synced peer. */
+  /** Value chip on the value axis at the crosshair. Default true. Only the plot the pointer is on draws it (a synced peer never does). */
   valueChip?: boolean;
   /** Time chip on the time axis at the crosshair. Default true. */
   timeChip?: boolean;
@@ -69,7 +69,7 @@ export function tags(o: TagsOpts): uPlot.Plugin {
   const crosshair = o.crosshair ?? true;
   const hLine = o.hLine ?? true;
   const timeChip = o.timeChip ?? true;
-  const valueChip = o.valueChip ?? timeChip;
+  const valueChip = o.valueChip ?? true;
 
   const chip = (ctx: CanvasRenderingContext2D, text: string, x: number, y: number, fill: string, ink: string, pr: number, align: 'left' | 'center') => {
     const pad = 3 * pr;
