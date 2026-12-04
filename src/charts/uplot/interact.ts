@@ -96,7 +96,7 @@ export function interact(o: InteractOpts = {}): Interact {
   let pinned: Range | null = null;
   let gate: ReturnType<typeof createRangeGate> | null = null;
   let pinch: { dist: number; mid: number; min: number; max: number } | null = null;
-  let drag: { x: number; y: number; min: number; max: number; yMin: number; yMax: number; w: number; h: number; log: boolean; pinY: boolean } | null = null;
+  let drag: { x: number; y: number; min: number; max: number; yMin: number; yMax: number; w: number; h: number; log: boolean; pinY: boolean; touch: boolean } | null = null;
   const pointers = new Map<number, { x: number; y: number }>();
   let axisDrag: { y: number; lo: number; hi: number; log: boolean } | null = null;
 
@@ -155,7 +155,7 @@ export function interact(o: InteractOpts = {}): Interact {
 
   const onAxisDown = (e: PointerEvent) => {
     const u = self;
-    if (!u || locked || o.panY === 'off') return;
+    if (!u || locked || o.panY === 'off' || e.button !== 0 || e.pointerType === 'touch') return;
     const el = yAxisAt(u, e);
     const yr = u.scales[yKey];
     if (!el || yr?.min == null || yr.max == null) return;
@@ -166,7 +166,7 @@ export function interact(o: InteractOpts = {}): Interact {
   /** Stretches the press-time value window around its centre: dragging up widens it, down narrows it (x2 per 100px). */
   const onAxisMove = (e: PointerEvent) => {
     const u = self;
-    if (!u || !axisDrag) return;
+    if (!u || !axisDrag || locked) return;
     const d = axisDrag;
     const f = Math.min(20, Math.max(0.05, Math.exp(-(e.clientY - d.y) / 100)));
     if (d.log) {
@@ -205,7 +205,7 @@ export function interact(o: InteractOpts = {}): Interact {
       const { width, height } = u.over.getBoundingClientRect();
       const yMin = yr?.min ?? 0;
       const yMax = yr?.max ?? 0;
-      drag = { x: e.clientX, y: e.clientY, min, max, yMin, yMax, w: width, h: height, log: yr?.distr === 3 && yMin > 0, pinY: false };
+      drag = { x: e.clientX, y: e.clientY, min, max, yMin, yMax, w: width, h: height, log: yr?.distr === 3 && yMin > 0, pinY: false, touch: e.pointerType === 'touch' };
     } else if (pointers.size === 2 && min != null && max != null) {
       const [a, b] = [...pointers.values()] as [{ x: number; y: number }, { x: number; y: number }];
       const p = local(u, { clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 });
@@ -229,8 +229,9 @@ export function interact(o: InteractOpts = {}): Interact {
     if (!drag) return;
     const dv = ((e.clientX - drag.x) / drag.w) * (drag.max - drag.min);
     const dy = e.clientY - drag.y;
-    // The y pin starts once the drag has moved 4px vertically, so a horizontal pan never moves y.
-    if (o.panY === true && (drag.pinY || Math.abs(dy) > 4)) {
+    // The y pin starts once a mouse/pen drag has moved 4px vertically, so a horizontal pan never moves y. Touch never
+    // pins y (TVLC vertTouchDrag=false): vertical touch belongs to page scroll.
+    if (o.panY === true && !drag.touch && (drag.pinY || Math.abs(dy) > 4)) {
       drag.pinY = true;
       pinned = shifted(drag, dy / drag.h);
     }
@@ -340,6 +341,7 @@ export function interact(o: InteractOpts = {}): Interact {
         pointers.clear();
         drag = null;
         pinch = null;
+        axisDrag = null;
       }
     },
   };

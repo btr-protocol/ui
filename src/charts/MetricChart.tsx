@@ -26,6 +26,7 @@ import { crossGrid } from './crossGrid';
 import { NO_VIEW, type ScaleMode, type XView, noteXWrite, presentData, viewX } from './paneX';
 import {
   DASH,
+  type Interact,
   type Plot,
   type PlotData,
   type PlotOptions,
@@ -251,6 +252,8 @@ function Pane(props: PaneProps) {
   const view = useRef<{ key: string; v: XView }>({ key: '', v: NO_VIEW });
   // Set while we write x ourselves: any other x write is the user's (or a peer's mirror).
   const writing = useRef(false);
+  /** The live gesture plugin: a window or unit change rearms its y pin. */
+  const gesture = useRef<Interact | null>(null);
   const { theme } = useTheme();
   // Unchanged points keep their array, so a push that carries nothing new reaches neither setData nor apply.
   const dataRef = useRef(props.group.data);
@@ -287,6 +290,7 @@ function Pane(props: PaneProps) {
     if (p.resetKey !== view.current.key) {
       view.current = { key: p.resetKey, v: NO_VIEW };
       resetGutter(p.gutter);
+      gesture.current?.rearm();
     }
     const r = viewX(view.current.v, p.win, u.data[0] as ArrayLike<number>);
     if (r) setX(u, r);
@@ -339,7 +343,7 @@ function Pane(props: PaneProps) {
       }
       return { ...common, stroke, width: 2, dash };
     });
-    const it = interact({
+    const it = (gesture.current = interact({
       onUserRange: (u, min, max) => {
         if (L.current.syncId) mirrorRange(L.current.syncId, u, min, max);
         L.current.onRange(min, max);
@@ -359,7 +363,7 @@ function Pane(props: PaneProps) {
         const q = L.current;
         if (q.scale !== 0) u.setData(presentData(q.group.data, q.scale, min, max) as PlotData, false);
       },
-    });
+    }));
     const distr = pane.log || p.scale === 1 ? 3 : 1;
     const scales: Record<string, uPlot.Scale> = { x: { time: true } };
     for (const key of new Set(['y', ...cols.map((c) => c.scale)])) scales[key] = { distr, range: it.range(fitKey) };
@@ -416,9 +420,10 @@ function Pane(props: PaneProps) {
     plot.current?.u?.redraw(false);
   }, [props.emphasis]);
 
-  // A unit switch keeps the values' window and only repaints: the axis and tags read the unit at draw.
+  // A unit switch rescales every value: a y pin from the old unit would leave the plot, so it is dropped (rearm
+  // re-runs the range fns; the axis and tags read the unit at draw).
   useLayoutEffect(() => {
-    plot.current?.redraw();
+    gesture.current?.rearm();
   }, [props.unit]);
 
   useLayoutEffect(() => joinGutter(props.gutter, () => plot.current?.redraw()), [props.gutter]);

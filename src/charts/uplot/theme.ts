@@ -216,6 +216,8 @@ export function baseOptions(): Pick<uPlot.Options, 'legend' | 'cursor' | 'select
     padding: [8, 0, 0, 0],
     legend: { show: false },
     select: { show: false },
-    cursor: { x: false, y: false, drag: { x: false, y: false, setScale: false } },
+    // uPlot deep-merges cursor opts (assign, uPlot.esm.js:634-651), so only dblclick is overridden: its native
+    // handler autoscales x per pane and pubSyncs (uPlot.esm.js:5957-5965); interact.ts owns the reset.
+    cursor: { x: false, y: false, drag: { x: false, y: false, setScale: false }, bind: { dblclick: () => null } },
   };
 }

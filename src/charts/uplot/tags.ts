@@ -64,6 +64,9 @@ function lastValue(ys: ArrayLike<number | null>): number | null {
   return null;
 }
 
+/** Plots the pointer is over (the ones that own the crosshair's horizontal rule and value chip). */
+const hovered = new WeakSet<uPlot>();
+
 export function tags(o: TagsOpts): uPlot.Plugin {
   const scale = o.scale ?? 'y';
   const crosshair = o.crosshair ?? true;
@@ -169,8 +172,9 @@ export function tags(o: TagsOpts): uPlot.Plugin {
       if (timeChip) chip(ctx, timeLabel(xs[i]!), x, bottom + 12 * pr, c.bg2, c.chartText, pr, 'center');
     }
     // A synced peer's cursor.top is a proportional position from another plot (uPlot.esm.js:5762-5765), not a value
-    // here: only the plot the pointer is on (cursor.event set) draws the rule and the value chip.
-    const own = u.cursor.sync?.key == null || u.cursor.event != null;
+    // here: only the plot the pointer is over draws the rule and the value chip. cursor.event is not used: setCursor
+    // (a table-row highlight) never clears a stale one (uPlot.esm.js:3583).
+    const own = u.cursor.sync?.key == null || hovered.has(u);
     const y = top + u.cursor.top * pr;
     if (own && hLine) rule(ctx, left, right, y, c.fg2, 1, 'dashed', pr);
     if (own && valueChip) chip(ctx, o.fmt(u.posToVal(u.cursor.top, scale)), right + 2 * pr, y, c.bg2, c.chartText, pr, 'left');
@@ -179,6 +183,10 @@ export function tags(o: TagsOpts): uPlot.Plugin {
 
   return {
     hooks: {
+      init: (u: uPlot) => {
+        u.over.addEventListener('pointerenter', () => hovered.add(u));
+        u.over.addEventListener('pointerleave', () => hovered.delete(u));
+      },
       draw: (u: uPlot) => {
         drawTags(u);
         drawCrosshair(u);
