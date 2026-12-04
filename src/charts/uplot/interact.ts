@@ -99,6 +99,30 @@ export function createRangeGate(emit: (min: number, max: number) => void) {
   };
 }
 
+/** A value-axis press: the window then, the press as px above the plot bottom, and the plot height. */
+export interface AxisPress {
+  lo: number;
+  hi: number;
+  log: boolean;
+  from: number;
+  h: number;
+}
+
+/**
+ * The value window of a value-axis drag, TradingView's price-scale rule: the press-time window scaled around its
+ * centre by (from + 0.2(h-1)) / (at + 0.2(h-1)), never under 0.1, where `at` is the pointer in px above the plot
+ * bottom. Dragging up stretches the plot (the window narrows), down compresses it. A log scale scales in log space.
+ */
+export function axisScale(p: AxisPress, at: number): Range {
+  const pad = Math.max(1, (p.h - 1) * 0.2);
+  const k = Math.max(0.1, (p.from + pad) / (Math.max(0, at) + pad));
+  const f = p.log ? Math.log : (v: number) => v;
+  const g = p.log ? Math.exp : (v: number) => v;
+  const c = (f(p.lo) + f(p.hi)) / 2;
+  const half = ((f(p.hi) - f(p.lo)) / 2) * k;
+  return { min: g(c - half), max: g(c + half) };
+}
+
 export function interact(o: InteractOpts = {}): Interact {
   const yKey = o.yScale ?? 'y';
   const minSpan = o.minSpan ?? 60;
@@ -109,7 +133,7 @@ export function interact(o: InteractOpts = {}): Interact {
   let pinch: { dist: number; mid: number; min: number; max: number } | null = null;
   let drag: { x: number; y: number; min: number; max: number; yMin: number; yMax: number; w: number; h: number; log: boolean; pinY: boolean; touch: boolean } | null = null;
   const pointers = new Map<number, { x: number; y: number }>();
-  let axisDrag: { y: number; lo: number; hi: number; log: boolean } | null = null;
+  let axisDrag: AxisPress | null = null;
   /** The x write waiting for the next frame: its window, and whether its commit is the user's (emits). */
   let pend: { x: Range; emit: boolean } | null = null;
   /** The y pin moved since the last frame write, so that write runs even over an identical window. */
@@ -191,42 +215,39 @@ export function interact(o: InteractOpts = {}): Interact {
     return { min: d.yMin * k, max: d.yMax * k };
   };
 
-  /** The `.u-axis` element of the value axis under the pointer, or null (the time axis sits below the plot, so a side test tells them apart). */
-  const yAxisAt = (u: uPlot, e: { target: EventTarget | null; clientX: number }): Element | null => {
-    const el = (e.target as Element | null)?.closest?.('.u-axis') ?? null;
+  /**
+   * Whether the pointer is on the value axis: beside the plot on the axis side, within the plot's height. Geometry,
+   * not the `.u-axis` div: uPlot makes that div only for an axis whose size is non-zero at init, and a label-sized
+   * gutter is 0 then, so the div is missing on most panes.
+   */
+  const onYAxis = (u: uPlot, e: { clientX: number; clientY: number }): boolean => {
     const ax = u.axes.find((a) => a.scale === yKey);
-    if (!el || !ax) return null;
+    if (!ax) return false;
     const r = u.over.getBoundingClientRect();
-    return (ax.side === 3 ? e.clientX < r.left : e.clientX > r.right) ? el : null;
+    if (e.clientY < r.top || e.clientY > r.bottom) return false;
+    return ax.side === 3 ? e.clientX < r.left : e.clientX > r.right;
   };
 
   const onAxisDown = (e: PointerEvent) => {
     const u = self;
-    if (!u || locked || o.panY === 'off' || e.button !== 0 || e.pointerType === 'touch') return;
-    const el = yAxisAt(u, e);
+    if (!u || locked || o.panY === 'off' || e.button !== 0 || e.pointerType === 'touch' || !onYAxis(u, e)) return;
     const yr = u.scales[yKey];
-    if (!el || yr?.min == null || yr.max == null) return;
-    axisDrag = { y: e.clientY, lo: yr.min, hi: yr.max, log: yr.distr === 3 && yr.min > 0 };
-    el.setPointerCapture?.(e.pointerId);
+    if (yr?.min == null || yr.max == null) return;
+    const r = u.over.getBoundingClientRect();
+    axisDrag = { from: r.bottom - e.clientY, h: r.height, lo: yr.min, hi: yr.max, log: yr.distr === 3 && yr.min > 0 };
+    u.root.setPointerCapture?.(e.pointerId);
   };
 
-  /** Stretches the press-time value window around its centre: dragging up widens it, down narrows it (x2 per 100px). */
+  /** A value-axis drag rescales the press-time window (`axisScale`); a hover there shows the resize cursor. */
   const onAxisMove = (e: PointerEvent) => {
     const u = self;
-    if (!u || !axisDrag || locked) return;
-    const d = axisDrag;
-    const f = Math.min(20, Math.max(0.05, Math.exp(-(e.clientY - d.y) / 100)));
-    if (d.log) {
-      const a = Math.log(d.lo);
-      const b = Math.log(d.hi);
-      const c = (a + b) / 2;
-      const half = ((b - a) / 2) * f;
-      pinned = { min: Math.exp(c - half), max: Math.exp(c + half) };
-    } else {
-      const c = (d.lo + d.hi) / 2;
-      const half = ((d.hi - d.lo) / 2) * f;
-      pinned = { min: c - half, max: c + half };
+    if (!u || locked || o.panY === 'off') return;
+    if (!axisDrag) {
+      const c = onYAxis(u, e) ? 'ns-resize' : '';
+      if (u.root.style.cursor !== c) u.root.style.cursor = c;
+      return;
     }
+    pinned = axisScale(axisDrag, u.over.getBoundingClientRect().bottom - e.clientY);
     pinDirty = true;
     queue(u, null, false);
   };
@@ -238,7 +259,7 @@ export function interact(o: InteractOpts = {}): Interact {
 
   const onRootDouble = (e: MouseEvent) => {
     const u = self;
-    if (!u || locked || !yAxisAt(u, e)) return;
+    if (!u || locked || !onYAxis(u, e)) return;
     pinned = null;
     rerange();
   };

@@ -31,6 +31,18 @@ export function viewX(v: XView, win: { from: number; to: number } | null, xs: Ar
 }
 
 /**
+ * Whether `next` is `prev` moved by the clock: the same span slid forward by less than a span, or the same start with
+ * a later end (a start held at inception). Such a move keeps the user's zoom and y pin; any other is a new tab range.
+ */
+export function slid(prev: { from: number; to: number } | null, next: { from: number; to: number } | null): boolean {
+  if (!prev || !next) return prev === next;
+  const span = prev.to - prev.from;
+  if (next.from === prev.from) return next.to >= prev.to;
+  const d = next.from - prev.from;
+  return next.to - next.from === span && d > 0 && d < span;
+}
+
+/**
  * The data a pane draws in `scale` over the visible window [min, max]: log turns values at or below zero into
  * gaps; % change turns each value into a fraction against its series' first visible value (the `pct`
  * formatter reads fractions). A series with no visible value, or a zero base, draws nothing.

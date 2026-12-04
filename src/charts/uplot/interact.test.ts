@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type uPlot from 'uplot';
 import { type MetricPaneSpec, type MetricSeriesSpec, fitRange, scaleRule } from '../metricChartMath';
-import { createRangeGate, interact, keepX, writeX, writeXIfChanged } from './interact';
+import { axisScale, createRangeGate, interact, keepX, writeX, writeXIfChanged } from './interact';
 
 type Fake = {
   scales: Record<string, { min: number | null; max: number | null }>;
@@ -163,6 +163,105 @@ describe('frame-coalesced gestures', () => {
       expect(span).toBeCloseTo(10 * Math.exp(0.0015 * 300), 6);
       expect(it.active()).toBe(false);
       expect(ends).toEqual([1]);
+    } finally {
+      globalThis.requestAnimationFrame = realRaf;
+      globalThis.cancelAnimationFrame = realCaf;
+    }
+  });
+});
+
+describe('value-axis rescale (TradingView price-scale rule)', () => {
+  // A 201px plot: pad = 0.2 * 200 = 40px. Pressed 100px above the bottom.
+  const press = { lo: 3, hi: 5, log: false, from: 100, h: 201 };
+
+  test('no move keeps the window; up stretches (narrows around the centre), down compresses', () => {
+    expect(axisScale(press, 100)).toEqual({ min: 3, max: 5 });
+    // 140px up: k = 140 / 280 = 0.5.
+    expect(axisScale(press, 240)).toEqual({ min: 3.5, max: 4.5 });
+    // At the bottom: k = 140 / 40 = 3.5, and past it the pointer clamps to 0.
+    expect(axisScale(press, 0)).toEqual({ min: 0.5, max: 7.5 });
+    expect(axisScale(press, -500)).toEqual(axisScale(press, 0));
+  });
+
+  test('the factor never goes under 0.1, and a log scale scales in log space', () => {
+    const r = axisScale(press, 1e6);
+    expect(r.max - r.min).toBeCloseTo(0.2, 9);
+    const log = axisScale({ lo: 1, hi: 100, log: true, from: 100, h: 201 }, 240);
+    expect(log.min).toBeCloseTo(10 ** 0.5, 9);
+    expect(log.max).toBeCloseTo(10 ** 1.5, 9);
+  });
+});
+
+describe('value-axis gestures, bound at ready (after the lazy uPlot load)', () => {
+  type L = Map<string, (e: unknown) => void>;
+  const node = (ls: L, rect: { left: number; top: number; right: number; bottom: number }) => ({
+    style: {} as Record<string, string>,
+    addEventListener: (t: string, fn: (e: unknown) => void) => ls.set(t, fn),
+    removeEventListener: () => {},
+    setPointerCapture: () => {},
+    getBoundingClientRect: () => ({ ...rect, width: rect.right - rect.left, height: rect.bottom - rect.top }),
+  });
+
+  function setup() {
+    const frames: (() => void)[] = [];
+    globalThis.requestAnimationFrame = ((cb: () => void) => frames.push(cb)) as typeof requestAnimationFrame;
+    globalThis.cancelAnimationFrame = (() => {}) as typeof cancelAnimationFrame;
+    const overL: L = new Map();
+    const rootL: L = new Map();
+    // The plot spans x 0-100, y 0-101; the value axis sits right of it. No `.u-axis` div exists (a 0-size gutter at init).
+    const f = fake() as Fake & { over: unknown; root: ReturnType<typeof node>; axes: unknown[] };
+    f.over = node(overL, { left: 0, top: 0, right: 100, bottom: 101 });
+    f.root = node(rootL, { left: 0, top: 0, right: 140, bottom: 130 });
+    f.axes = [{ scale: 'x', side: 2 }, { scale: 'y', side: 1 }];
+    const it = interact({ panY: true });
+    const fn = it.range(() => ({ min: 3, max: 4 }));
+    (it.plugin.hooks!.ready as unknown as (u: uPlot) => void)(asU(f));
+    const ev = (x: number, y: number) => ({ clientX: x, clientY: y, button: 0, pointerId: 1, pointerType: 'mouse', target: f.root });
+    return { f, it, fn, rootL, frames, ev };
+  }
+
+  test('a drag on the axis area pins the rescaled window; a plot press or a time-axis press does not', () => {
+    const realRaf = globalThis.requestAnimationFrame;
+    const realCaf = globalThis.cancelAnimationFrame;
+    try {
+      const { f, fn, rootL, frames, ev } = setup();
+      const u = asU(f);
+      rootL.get('pointerdown')!(ev(50, 50));
+      rootL.get('pointermove')!(ev(50, 0));
+      rootL.get('pointerdown')!(ev(120, 120));
+      rootL.get('pointermove')!(ev(120, 0));
+      expect(frames.length).toBe(0);
+      expect(fn(u, 0, 1, 'y')).toEqual([3, 4]);
+      // Press 51px above the bottom, drag 50px up: k = (51 + 20) / (101 + 20).
+      rootL.get('pointerdown')!(ev(120, 50));
+      rootL.get('pointermove')!(ev(120, 0));
+      expect(frames.length).toBe(1);
+      frames[0]!();
+      // The pin re-runs the range fns through an x write over the same window.
+      expect(f.writes).toEqual(['x:0-10']);
+      const k = 71 / 121;
+      const [min, max] = fn(u, 0, 1, 'y');
+      expect(min).toBeCloseTo(3.5 - 0.5 * k, 9);
+      expect(max).toBeCloseTo(3.5 + 0.5 * k, 9);
+      rootL.get('pointerup')!(ev(120, 0));
+      // A double-click on the axis returns to auto-scale.
+      rootL.get('dblclick')!(ev(120, 50));
+      expect(fn(u, 0, 1, 'y')).toEqual([3, 4]);
+    } finally {
+      globalThis.requestAnimationFrame = realRaf;
+      globalThis.cancelAnimationFrame = realCaf;
+    }
+  });
+
+  test('hovering the value axis shows the resize cursor, the plot does not', () => {
+    const realRaf = globalThis.requestAnimationFrame;
+    const realCaf = globalThis.cancelAnimationFrame;
+    try {
+      const { f, rootL, ev } = setup();
+      rootL.get('pointermove')!(ev(120, 50));
+      expect(f.root.style.cursor).toBe('ns-resize');
+      rootL.get('pointermove')!(ev(50, 50));
+      expect(f.root.style.cursor).toBe('');
     } finally {
       globalThis.requestAnimationFrame = realRaf;
       globalThis.cancelAnimationFrame = realCaf;

@@ -21,7 +21,7 @@ import { DataSpinner } from '../ui/Spinner';
 import { ExpandCell } from '../ui/toolbar';
 import { ChartShell } from './ChartShell';
 import { ExportPick, ScalePick } from './ChartTools';
-import { NO_VIEW, type ScaleMode, type XView, noteXWrite, pctBases, presentColumn, viewX } from './paneX';
+import { NO_VIEW, type ScaleMode, type XView, noteXWrite, pctBases, presentColumn, slid, viewX } from './paneX';
 import {
   DASH,
   type Interact,
@@ -676,6 +676,10 @@ export function MetricChart({
   }, [full, inPopout]);
 
   const win: Win = grid ?? range ?? null;
+  // The tab range's epoch: a new preset or custom range bumps it (the panes drop the zoom and the y pin); the clock
+  // sliding the same window forward does not, so a y-axis rescale survives the minute tick.
+  const epoch = useRef<{ r: Win; n: number }>({ r: range ?? null, n: 0 });
+  if ((range ?? null) !== epoch.current.r) epoch.current = { r: range ?? null, n: epoch.current.n + (slid(epoch.current.r, range ?? null) ? 0 : 1) };
   const count = Math.max(1, panes.length, ...series.map((s) => (s.pane ?? 0) + 1));
   const paneKey = JSON.stringify(panes);
   const stable = useStableSeries(series);
@@ -916,7 +920,7 @@ export function MetricChart({
                 showTime={showAxis && i === groups.length - 1}
                 win={win}
                 preset={range ?? null}
-                resetKey={range ? String(range.from) : ''}
+                resetKey={range ? String(epoch.current.n) : ''}
                 unit={unit}
                 scale={scale}
                 emphasis={emphasis}
