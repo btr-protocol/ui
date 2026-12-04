@@ -4,6 +4,8 @@
 import { PageState } from '../ui/Feedback';
 import { DataSpinner } from '../ui/Spinner';
 import { cn } from '../lib/cn';
+import { LOADING_DEADLINE_MS } from '../lib/cell';
+import { useLoadingDeadline, useSince } from '../lib/useLoading';
 import type { ComponentChildren, JSX } from 'preact';
 import { HEADER_TITLE } from '../ui/toolbar';
 
@@ -18,7 +20,7 @@ interface ChartShellProps {
   emptyMessage?: string;
   height?: number;
   className?: string;
-  children: ComponentChildren;
+  children?: ComponentChildren;
 }
 
 /** Size against the actual chart width, reserving the axis and horizontal padding. */
@@ -46,6 +48,10 @@ export function ChartShell({
   className,
   children,
 }: ChartShellProps) {
+  // A load past the deadline reads as unavailable, not as a spinner that never ends.
+  const since = useSince(loading);
+  useLoadingDeadline(loading ? since : undefined);
+  const expired = loading && Date.now() - since >= LOADING_DEADLINE_MS;
   return (
     <div
       className={cn('relative isolate min-h-0 h-full', className)}
@@ -71,7 +77,7 @@ export function ChartShell({
       )}
       {loading && (
         <div className="absolute inset-0 z-overlay flex items-center justify-center bg-bg-0/80">
-          <DataSpinner label={loadingTitle} />
+          {expired ? <PageState kind="error" title="Chart could not be read." /> : <DataSpinner label={loadingTitle} />}
         </div>
       )}
       {empty && !loading && (
