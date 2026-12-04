@@ -164,7 +164,7 @@ export function tags(o: TagsOpts): uPlot.Plugin {
     ctx.font = font(10 * pr);
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
-    const xs = u.data[0] as ArrayLike<number>;
+    const xs = (u.data[0] ?? []) as ArrayLike<number>;
     const i = nearestIndex(xs, u.posToVal(u.cursor.left, 'x'));
     if (i >= 0) {
       const x = u.valToPos(xs[i]!, 'x', true);
