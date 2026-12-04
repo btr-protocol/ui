@@ -32,12 +32,14 @@ export function viewX(v: XView, win: { from: number; to: number } | null, xs: Ar
 
 /**
  * Whether `next` is `prev` moved by the clock: the same span slid forward by less than a span, or the same start with
- * a later end (a start held at inception). Such a move keeps the user's zoom and y pin; any other is a new tab range.
+ * a later end (a start held at inception) once the clock has reached the old end. Such a move keeps the user's zoom and
+ * y pin; any other is a new tab range. A held start whose end grows while the old end is still ahead of `now` is a span
+ * change (a preset with a coarser grain ceils its end further out), not the end following the clock.
  */
-export function slid(prev: { from: number; to: number } | null, next: { from: number; to: number } | null): boolean {
+export function slid(prev: { from: number; to: number } | null, next: { from: number; to: number } | null, now = Date.now()): boolean {
   if (!prev || !next) return prev === next;
   const span = prev.to - prev.from;
-  if (next.from === prev.from) return next.to >= prev.to;
+  if (next.from === prev.from) return next.to === prev.to || (next.to > prev.to && prev.to <= now);
   const d = next.from - prev.from;
   return next.to - next.from === span && d > 0 && d < span;
 }

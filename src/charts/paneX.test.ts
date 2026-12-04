@@ -90,4 +90,11 @@ describe('slid', () => {
     expect(slid(w, { from: 1_000, to: 7_000 })).toBe(false);
     expect(slid(null, w)).toBe(false);
   });
+  test('a held start whose end grows before the clock reached the old end is a preset change, not the end following', () => {
+    // 1w (hourly end) to all (daily end) at 5_000, both from inception: the old end 8_000 is still ahead of the clock.
+    expect(slid(w, { from: 1_000, to: 20_000 }, 5_000)).toBe(false);
+    // The minute tick past the old end ceils the same grain one step on: the zoom stays.
+    expect(slid(w, { from: 1_000, to: 9_000 }, 8_001)).toBe(true);
+    expect(slid(w, { from: 1_000, to: 8_000 }, 5_000)).toBe(true);
+  });
 });
