@@ -85,7 +85,7 @@ export function tags(o: TagsOpts): uPlot.Plugin {
   const rule = (ctx: CanvasRenderingContext2D, x0: number, x1: number, y: number, color: string, width: number, style: LineStyle, pr: number) =>
     seg(ctx, x0, y, x1, y, color, width, style, pr);
 
-  const draw = (u: uPlot) => {
+  const drawTags = (u: uPlot) => {
     const { ctx } = u;
     const pr = uPlot.pxRatio;
     const { left, top, width, height } = u.bbox;
@@ -119,22 +119,59 @@ export function tags(o: TagsOpts): uPlot.Plugin {
       rule(ctx, left, right, y, s.color, 1, 'dashed', pr);
       chip(ctx, o.fmt(v), right + 2 * pr, y, s.color, c.bg1, pr, 'left');
     }
-
-    if (crosshair && u.cursor.left != null && u.cursor.left >= 0 && u.cursor.top != null && u.cursor.top >= 0) {
-      const xs = u.data[0] as ArrayLike<number>;
-      const at = u.posToVal(u.cursor.left, 'x');
-      const i = nearestIndex(xs, at);
-      if (i >= 0) {
-        const x = u.valToPos(xs[i]!, 'x', true);
-        seg(ctx, x, top, x, bottom, c.fg2, 1, 'dashed', pr);
-        chip(ctx, timeLabel(xs[i]!), x, bottom + 12 * pr, c.bg2, c.chartText, pr, 'center');
-      }
-      const y = top + u.cursor.top * pr;
-      rule(ctx, left, right, y, c.fg2, 1, 'dashed', pr);
-      chip(ctx, o.fmt(u.posToVal(u.cursor.top, scale)), right + 2 * pr, y, c.bg2, c.chartText, pr, 'left');
-    }
     ctx.restore();
   };
 
-  return { hooks: { draw } };
+  // uPlot does not repaint on a cursor move, so the crosshair lives on its own canvas over the plot,
+  // cleared and redrawn from setCursor (and from draw, so a repaint keeps it current).
+  let overlay: HTMLCanvasElement | null = null;
+  let octx: CanvasRenderingContext2D | null = null;
+  const drawCrosshair = (u: uPlot) => {
+    if (!crosshair) return;
+    const src = u.can;
+    if (!overlay) {
+      overlay = document.createElement('canvas');
+      overlay.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none';
+      src.parentNode?.appendChild(overlay);
+      octx = overlay.getContext('2d');
+    }
+    if (!octx) return;
+    if (overlay.width !== src.width || overlay.height !== src.height) {
+      overlay.width = src.width;
+      overlay.height = src.height;
+    }
+    const ctx = octx;
+    ctx.clearRect(0, 0, overlay.width, overlay.height);
+    if (u.cursor.left == null || u.cursor.left < 0 || u.cursor.top == null || u.cursor.top < 0) return;
+    const pr = uPlot.pxRatio;
+    const { left, top, width, height } = u.bbox;
+    const right = left + width;
+    const bottom = top + height;
+    const c = colors();
+    ctx.save();
+    ctx.font = font(10 * pr);
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    const xs = u.data[0] as ArrayLike<number>;
+    const i = nearestIndex(xs, u.posToVal(u.cursor.left, 'x'));
+    if (i >= 0) {
+      const x = u.valToPos(xs[i]!, 'x', true);
+      seg(ctx, x, top, x, bottom, c.fg2, 1, 'dashed', pr);
+      chip(ctx, timeLabel(xs[i]!), x, bottom + 12 * pr, c.bg2, c.chartText, pr, 'center');
+    }
+    const y = top + u.cursor.top * pr;
+    rule(ctx, left, right, y, c.fg2, 1, 'dashed', pr);
+    chip(ctx, o.fmt(u.posToVal(u.cursor.top, scale)), right + 2 * pr, y, c.bg2, c.chartText, pr, 'left');
+    ctx.restore();
+  };
+
+  return {
+    hooks: {
+      draw: (u: uPlot) => {
+        drawTags(u);
+        drawCrosshair(u);
+      },
+      setCursor: drawCrosshair,
+    },
+  };
 }

@@ -86,14 +86,61 @@ function extent(u: uPlot, scale: string): [number, number] | null {
   return lo <= hi ? [lo, hi] : null;
 }
 
+interface Gutter {
+  px: number;
+  members: Set<() => void>;
+}
+const gutters = new Map<string, Gutter>();
+const gutterOf = (key: string): Gutter => {
+  let g = gutters.get(key);
+  if (!g) gutters.set(key, (g = { px: 0, members: new Set() }));
+  return g;
+};
+
+/** Re-lays out every member of `key` on the next tick, so each value axis takes the group gutter. */
+function settle(key: string): void {
+  setTimeout(() => {
+    for (const relayout of gutters.get(key)?.members ?? []) relayout();
+  }, 0);
+}
+
+/** Registers a plot of a linked group for relayout; returns the unsubscribe. */
+export function joinGutter(key: string, relayout: () => void): () => void {
+  const g = gutterOf(key);
+  g.members.add(relayout);
+  return () => {
+    g.members.delete(relayout);
+    if (g.members.size === 0 && gutters.get(key) === g) gutters.delete(key);
+  };
+}
+
+/** The group's shared gutter (px): the widest member so far. Grows only, and settles the members when it grows. */
+export function groupGutter(key: string, px: number): number {
+  const g = gutterOf(key);
+  if (px > g.px) {
+    g.px = px;
+    settle(key);
+  }
+  return g.px;
+}
+
+/** Drops a group's gutter on a window change; the members re-take the new widest on the next tick. */
+export function resetGutter(key: string): void {
+  const g = gutters.get(key);
+  if (!g) return;
+  g.px = 0;
+  settle(key);
+}
+
 /**
  * Value axis. Its width comes from the formatted labels of the FULL data extent and is measured
  * again only when the data changes (a new `u.data` array): a range change never moves the gutter,
- * so zoom cannot feed back into the plot width.
+ * so zoom cannot feed back into the plot width. With `group`, the width is the group's widest
+ * (see `groupGutter`), so linked panes and stacked charts share one plot x position.
  */
-export function valueAxis(fmt: (v: number) => string, side: 1 | 3 = 1, scale = 'y'): uPlot.Axis {
+export function valueAxis(fmt: (v: number) => string, side: 1 | 3 = 1, scale = 'y', group?: string): uPlot.Axis {
   let data: unknown = null;
-  let px = AXIS_MIN_W;
+  let own = AXIS_MIN_W;
   return {
     scale,
     side,
@@ -107,9 +154,9 @@ export function valueAxis(fmt: (v: number) => string, side: 1 | 3 = 1, scale = '
         data = u.data;
         const ext = extent(u, scale);
         const widest = ext ? Math.max(measure(fmt(ext[0])), measure(fmt(ext[1]))) : 0;
-        px = Math.max(AXIS_MIN_W, Math.ceil(widest) + 12);
+        own = Math.max(AXIS_MIN_W, Math.ceil(widest) + 12);
       }
-      return px;
+      return group ? groupGutter(group, own) : own;
     },
   };
 }
