@@ -47,6 +47,36 @@ describe('fitRange', () => {
   });
 });
 
+describe('fitRange on a log axis', () => {
+  test('multiplicative margins, no additive span', () => {
+    const r = fitRange(1, 100, scaleRule([line([1, 100])], pane, 'y', true));
+    expect(r.min).toBeCloseTo(1 / 1.02, 9);
+    expect(r.max).toBeCloseTo(100 * 1.12, 9);
+  });
+
+  test('a zero-based area keeps no zero floor on a log axis', () => {
+    const r = fitRange(10, 20, scaleRule([line([10, 20], { type: 'area' })], pane, 'y', true));
+    expect(r.min).toBeGreaterThan(0);
+    expect(r.min).toBeCloseTo(10 / 1.02, 9);
+  });
+
+  test('a small low value with a wide span never yields a non-positive min', () => {
+    const r = fitRange(0.001, 1000, scaleRule([line([0.001, 1000])], pane, 'y', true));
+    expect(r.min).toBeGreaterThan(0);
+    expect(r.max).toBeGreaterThan(r.min);
+  });
+
+  test('a bound below zero cannot drag the log floor under zero', () => {
+    const r = fitRange(2, 50, scaleRule([line([2, 50])], { bounds: [-5, 100] }, 'y', true));
+    expect(r.min).toBeGreaterThan(0);
+  });
+
+  test('a linear pane is unchanged by the log flag being off', () => {
+    const r = fitRange(10, 20, scaleRule([line([10, 20], { type: 'area' })], pane, 'y', false));
+    expect(r.min).toBeCloseTo(0 - 20 * 0.02, 9);
+  });
+});
+
 test('zeroCentre holds the larger magnitude on both sides; flat zero is a unit band', () => {
   expect(zeroCentre(-3, 1)).toEqual([-3, 3]);
   expect(zeroCentre(0, 0)).toEqual([-1, 1]);

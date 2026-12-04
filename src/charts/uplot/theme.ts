@@ -132,13 +132,46 @@ export function resetGutter(key: string): void {
   settle(key);
 }
 
+const linearSplits = (min: number, max: number, count: number): number[] => {
+  const raw = (max - min) / Math.max(1, count);
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map((m) => m * mag).find((s) => s >= raw)!;
+  const out: number[] = [];
+  for (let i = Math.ceil(min / step); i * step <= max; i++) out.push(Number((i * step).toPrecision(12)));
+  return out;
+};
+
+/**
+ * Ticks of a log value axis over [min, max], at most ~`count`: 1-2-5 × 10^k inside the range, or the decades
+ * alone (thinned) when those are too many. A span under a decade has no decade to snap to, so it takes linear
+ * 1-2-5 steps. uPlot's own log splits start at the range edge, which leaves one label on a custom range.
+ */
+export function logSplits(min: number, max: number, count: number): number[] {
+  if (!(min > 0) || !(max > min)) return [];
+  if (max < min * 10) return linearSplits(min, max, count);
+  const all: number[] = [];
+  const decades: number[] = [];
+  for (let k = Math.floor(Math.log10(min)); 10 ** k <= max; k++) {
+    for (const m of [1, 2, 5]) {
+      const v = Number((m * 10 ** k).toPrecision(12));
+      if (v < min || v > max) continue;
+      all.push(v);
+      if (m === 1) decades.push(v);
+    }
+  }
+  if (all.length <= count) return all;
+  const every = Math.ceil(decades.length / Math.max(1, count));
+  return decades.filter((_, i) => i % every === 0);
+}
+
 /**
  * Value axis. Its width comes from the formatted labels of the FULL data extent and is measured
  * again only when the data changes (a new `u.data` array): a range change never moves the gutter,
  * so zoom cannot feed back into the plot width. With `group`, the width is the group's widest
- * (see `groupGutter`), so linked panes and stacked charts share one plot x position.
+ * (see `groupGutter`), so linked panes and stacked charts share one plot x position. `log` lays the
+ * ticks on 1-2-5 steps (see `logSplits`) and keeps them all (uPlot's log filter would drop the 2s and 5s).
  */
-export function valueAxis(fmt: (v: number) => string, side: 1 | 3 = 1, scale = 'y', group?: string): uPlot.Axis {
+export function valueAxis(fmt: (v: number) => string, side: 1 | 3 = 1, scale = 'y', group?: string, log = false): uPlot.Axis {
   let data: unknown = null;
   let own = AXIS_MIN_W;
   return {
@@ -149,6 +182,12 @@ export function valueAxis(fmt: (v: number) => string, side: 1 | 3 = 1, scale = '
     grid: { show: false },
     ticks: { show: true, stroke: () => colors().chartBorder, width: 1, size: 4 },
     values: (_u, splits) => splits.map((v) => (v == null ? '' : fmt(v))),
+    ...(log
+      ? {
+          splits: (u: uPlot, _axis: number, min: number, max: number) => logSplits(min, max, Math.max(2, Math.floor(u.over.clientHeight / 28))),
+          filter: (_u: uPlot, splits: number[]) => splits,
+        }
+      : {}),
     size: (u) => {
       if (u.data !== data) {
         data = u.data;

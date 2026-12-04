@@ -258,7 +258,7 @@ function Pane(props: PaneProps) {
   const fitKey = (lo: number, hi: number, key: string): Range => {
     const q = L.current;
     const specs = q.group.specs.filter((s) => plotScale(s) === key);
-    const r = fitRange(lo, hi, scaleRule(specs, q.group.pane, key));
+    const r = fitRange(lo, hi, scaleRule(specs, q.group.pane, key, q.scale === 1 || q.group.pane.log === true));
     q.spans.set(`${q.index}|${key}`, r.max - r.min);
     return r;
   };
@@ -347,7 +347,7 @@ function Pane(props: PaneProps) {
       ...baseOptions(),
       cursor: { ...baseOptions().cursor, ...(props.syncId ? { sync: cursorSync(props.syncId) } : {}) },
       scales,
-      axes: [paneTimeAxis(L.current.showTime), { ...valueAxis(fmt, 1, 'y', p.gutter), show: hasRight }],
+      axes: [paneTimeAxis(L.current.showTime), { ...valueAxis(fmt, 1, 'y', p.gutter, distr === 3), show: hasRight }],
       series: [{}, ...series],
       plugins: [it.plugin, crossGrid(), tags({ fmt, last, scale: 'y', timeChip: L.current.showTime })],
       hooks: {
