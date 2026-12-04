@@ -120,7 +120,7 @@ export const fmtBps = (v: number) =>
 const fmtBpsAt = (v: number, decimals: number) =>
   !Number.isFinite(v) || decimals <= 2
     ? fmtBps(v)
-    : `${v.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })} bps`;
+    : `${fixedDp(v, decimals)} bps`;
 
 /** Legend / readout trim: drops the surplus span digits but keeps the ladder's 2dp, so a flat
  *  reading prints "1.00" and not "1.0000" (`trimZeros` would print "1"). */
@@ -161,7 +161,7 @@ export function atSpan(base: string, v: number, span: number | undefined): strin
   const dp = axisDecimals(span);
   const own = base.split('.')[1]?.length ?? 0;
   if (dp <= own) return base;
-  const full = v.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+  const full = fixedDp(v, dp);
   const keep = full.length - (dp - own);
   let end = full.length;
   while (end > keep && full[end - 1] === '0') end--;
@@ -180,6 +180,17 @@ export function formatter(format: MetricValueFormat, span?: number): (v: number)
 const compactUnit = (a: number): [number, string] =>
   a >= 1e12 ? [1e12, 'T'] : a >= 1e9 ? [1e9, 'B'] : a >= 1e6 ? [1e6, 'M'] : a >= 1e3 ? [1e3, 'K'] : [1, ''];
 
+/** One Intl.NumberFormat per decimal count: en-US text of `x` at exactly `dp` decimals, without a per-value constructor. */
+const fixedFormats = new Map<number, Intl.NumberFormat>();
+export function fixedDp(x: number, dp: number): string {
+  let f = fixedFormats.get(dp);
+  if (!f) {
+    f = new Intl.NumberFormat('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+    fixedFormats.set(dp, f);
+  }
+  return f.format(x);
+}
+
 /** The compact ladder of one value, with the decimals the axis span asks for. The span is read in
  *  the value's own K/M/B unit (a $20 span on $5,000 is 0.02K), so a tick on a thin axis is never
  *  the same label as its neighbour at any magnitude. Within the ladder's 2dp it is the ladder. */
@@ -190,9 +201,7 @@ function compactAt(v: number, span: number, usd: boolean): string {
   const dp = axisDecimals(span / d);
   if (dp <= 2) return usd ? formatCurrencyCompact(v) : formatCompact(v);
   // Digits past the ladder's own 2dp lose their trailing zeros: "$400.00" stays, "$400.0001" shows.
-  const body = (Math.abs(v) / d)
-    .toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp })
-    .replace(/(\.\d{2}\d*?)0+$/, '$1');
+  const body = fixedDp(Math.abs(v) / d, dp).replace(/(\.\d{2}\d*?)0+$/, '$1');
   return `${v < 0 ? '-' : ''}${usd ? '$' : ''}${body}${unit}`;
 }
 
@@ -215,9 +224,7 @@ function formatRaw(format: MetricValueFormat, span = 0): (v: number) => string {
       const x = v * 100;
       if (!Number.isFinite(x)) return fmtRatio(v);
       const sig = x === 0 ? 2 : Math.max(0, 2 - Math.floor(Math.log10(Math.abs(x))));
-      return decimals - 2 > sig
-        ? `${x.toLocaleString('en-US', { minimumFractionDigits: decimals - 2, maximumFractionDigits: decimals - 2 })}%`
-        : fmtRatio(v);
+      return decimals - 2 > sig ? `${fixedDp(x, decimals - 2)}%` : fmtRatio(v);
     };
   // 'yield' is NOT 'pct': a coverage ratio wants a fixed 2dp, a yield wants significant figures,
   // and an APR axis reading "3.7%" under a table cell reading "3.68%" is the same disagreement
@@ -228,9 +235,7 @@ function formatRaw(format: MetricValueFormat, span = 0): (v: number) => string {
       const x = v * 100;
       if (!Number.isFinite(x)) return fmtApr(v);
       const sig = x === 0 ? 2 : Math.max(0, 2 - Math.floor(Math.log10(Math.abs(x))));
-      return decimals - 2 > sig
-        ? `${x.toLocaleString('en-US', { minimumFractionDigits: decimals - 2, maximumFractionDigits: decimals - 2 })}%`
-        : fmtApr(v);
+      return decimals - 2 > sig ? `${fixedDp(x, decimals - 2)}%` : fmtApr(v);
     };
   if (format === 'bps') return (v) => fmtBpsAt(v, decimals);
   // An index rebased to 1 (equity multiple): '2.5x'.
@@ -315,15 +320,26 @@ export function paintOrder(series: MetricSeriesSpec[]): MetricSeriesSpec[] {
   return out;
 }
 
+/** Per points array (one data version), the value of each second: the FIRST point in that second wins. Built once. */
+const secIndex = new WeakMap<MetricPoint[], Map<number, number | null>>();
+function indexOf(points: MetricPoint[]): Map<number, number | null> {
+  let m = secIndex.get(points);
+  if (!m) {
+    m = new Map();
+    for (const p of points) {
+      const sec = Math.floor(p.t / 1000);
+      if (!m.has(sec)) m.set(sec, p.v != null && Number.isFinite(p.v) ? p.v : null);
+    }
+    secIndex.set(points, m);
+  }
+  return m;
+}
+
 export function ownValueAt(spec: MetricSeriesSpec, tMs: number): number | null {
   // Compared at SECOND resolution: the chart is fed `floor(t / 1000)` and the crosshair hands
   // that back multiplied out, so a bucket whose ms are not a round second would never match.
-  const sec = Math.floor(tMs / 1000);
-  for (const p of spec.points) {
-    if (Math.floor(p.t / 1000) !== sec) continue;
-    return p.v != null && Number.isFinite(p.v) ? p.v : null;
-  }
-  return null;
+  const v = indexOf(spec.points).get(Math.floor(tMs / 1000));
+  return v === undefined ? null : v;
 }
 
 /**
@@ -363,9 +379,17 @@ export const legendReadout = (v: number | null, fmt: (v: number) => string): str
 
 /** True when there is data and none of it is below zero (null buckets ignored): the axis floor may then be
  *  0. An empty series says nothing about its sign, so it never floors. */
-export const nonNegative = (points: MetricPoint[]) =>
-  points.some((p) => p.v != null && Number.isFinite(p.v)) &&
-  points.every((p) => p.v == null || p.v >= 0);
+const nonNegCache = new WeakMap<MetricPoint[], boolean>();
+export function nonNegative(points: MetricPoint[]): boolean {
+  let r = nonNegCache.get(points);
+  if (r === undefined) {
+    r =
+      points.some((p) => p.v != null && Number.isFinite(p.v)) &&
+      points.every((p) => p.v == null || p.v >= 0);
+    nonNegCache.set(points, r);
+  }
+  return r;
+}
 
 /** Legend value nodes by series id. Ids can carry visitor telemetry, so they are matched as data. */
 export function legendValueNodes(el: ParentNode): Map<string, HTMLElement> {

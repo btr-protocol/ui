@@ -6,7 +6,7 @@
  * never emit (only gestures do), and their own range fns re-fit their value axes.
  */
 import uPlot from 'uplot';
-import { writeX } from './interact';
+import { writeXIfChanged } from './interact';
 
 /** Cursor-sync options for `cursor.sync` of every plot in the group `key`. Series focus stays local. */
 export function cursorSync(key: string): uPlot.Cursor.Sync {
@@ -20,5 +20,5 @@ export function peersOf(key: string, src: uPlot): uPlot[] {
 
 /** Writes the user's x window `[min, max]` (seconds) to every other plot of `key`, never back to `src`. */
 export function mirrorRange(key: string, src: uPlot, min: number, max: number): void {
-  for (const p of peersOf(key, src)) writeX(p, min, max);
+  for (const p of peersOf(key, src)) writeXIfChanged(p, min, max);
 }

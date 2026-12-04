@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type uPlot from 'uplot';
 import { type MetricPaneSpec, type MetricSeriesSpec, fitRange, scaleRule } from '../metricChartMath';
-import { createRangeGate, interact, keepX, writeX } from './interact';
+import { createRangeGate, interact, keepX, writeX, writeXIfChanged } from './interact';
 
 type Fake = {
   scales: Record<string, { min: number | null; max: number | null }>;
@@ -117,5 +117,55 @@ describe('user-range emit gate', () => {
     gate.user(10, 20);
     gate.user(11, 20);
     expect(seen).toEqual(['10-20', '11-20']);
+  });
+});
+
+describe('writeXIfChanged', () => {
+  test('an identical window writes nothing, a moved one writes', () => {
+    const f = fake();
+    writeXIfChanged(asU(f), 0, 10);
+    expect(f.writes).toEqual([]);
+    writeXIfChanged(asU(f), 1, 10);
+    expect(f.writes).toEqual(['x:1-10']);
+  });
+});
+
+describe('frame-coalesced gestures', () => {
+  test('wheel steps in one frame write once, and the end hook fires once the frame settles', () => {
+    const frames: (() => void)[] = [];
+    const realRaf = globalThis.requestAnimationFrame;
+    const realCaf = globalThis.cancelAnimationFrame;
+    globalThis.requestAnimationFrame = ((cb: () => void) => frames.push(cb)) as typeof requestAnimationFrame;
+    globalThis.cancelAnimationFrame = (() => {}) as typeof cancelAnimationFrame;
+    try {
+      const listeners = new Map<string, (e: unknown) => void>();
+      const el = {
+        style: {} as Record<string, string>,
+        addEventListener: (t: string, fn: (e: unknown) => void) => listeners.set(t, fn),
+        removeEventListener: () => {},
+        setPointerCapture: () => {},
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100 }),
+      };
+      const f = fake() as Fake & { over: unknown; root: unknown };
+      f.over = el;
+      f.root = el;
+      const ends: number[] = [];
+      const it = interact({ minSpan: 1, onGestureEnd: () => ends.push(1) });
+      (it.plugin.hooks!.ready as unknown as (u: uPlot) => void)(asU(f));
+      const wheel = listeners.get('wheel')!;
+      for (let i = 0; i < 3; i++) wheel({ deltaX: 0, deltaY: 100, clientX: 50, preventDefault: () => {} });
+      expect(frames.length).toBe(1);
+      expect(f.writes).toEqual([]);
+      expect(it.active()).toBe(true);
+      frames[0]!();
+      expect(f.writes.length).toBe(1);
+      const span = f.scales.x!.max! - f.scales.x!.min!;
+      expect(span).toBeCloseTo(10 * Math.exp(0.0015 * 300), 6);
+      expect(it.active()).toBe(false);
+      expect(ends).toEqual([1]);
+    } finally {
+      globalThis.requestAnimationFrame = realRaf;
+      globalThis.cancelAnimationFrame = realCaf;
+    }
   });
 });
