@@ -5,6 +5,7 @@ export interface ThemeColors {
   bg1: string;
   bg2: string;
   chartBorder: string;
+  chartGrid: string;
   chartText: string;
 }
 
@@ -46,6 +47,7 @@ export function chartColors(): ThemeColors {
     bg1: get('--bg-1'),
     bg2: get('--bg-2'),
     chartBorder: get('--border-color'),
+    chartGrid: get('--chart-grid'),
     // Text tokens may be non-colour shorthand; the front passes the raw value.
     chartText: s.getPropertyValue('--chart-text').trim(),
   };

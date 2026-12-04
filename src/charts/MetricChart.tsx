@@ -21,7 +21,6 @@ import { DataSpinner } from '../ui/Spinner';
 import { ExpandCell } from '../ui/toolbar';
 import { ChartShell } from './ChartShell';
 import { ExportPick, ScalePick } from './ChartTools';
-import { crossGrid } from './crossGrid';
 import { NO_VIEW, type ScaleMode, type XView, noteXWrite, pctBases, presentColumn, viewX } from './paneX';
 import {
   DASH,
@@ -418,7 +417,7 @@ function Pane(props: PaneProps) {
       scales,
       axes: [paneTimeAxis(L.current.showTime), hasRight ? yAxis : gutterOnly],
       series: [{}, ...series],
-      plugins: [it.plugin, crossGrid(), tags({ fmt, last, scale: 'y', timeChip: L.current.showTime })],
+      plugins: [it.plugin, tags({ fmt, last, scale: 'y', timeChip: L.current.showTime })],
       hooks: {
         ready: [
           (u: uPlot) => {

@@ -56,19 +56,22 @@ export function measure(text: string): number {
   return ctx.measureText(text).width;
 }
 
+/** uPlot's own grid: full-length hairlines in the faint grid token. */
+export const GRID: uPlot.Axis.Grid = { show: true, stroke: () => colors().chartGrid, width: 1 };
+
 /** Time axis (bottom). Hidden on every pane but the bottom one. */
 export function timeAxis(show = true): uPlot.Axis {
+  // A hidden time axis stays shown at zero size: uPlot draws an axis's grid only while the axis is shown.
   return {
     side: 2,
-    show,
-    size: TIME_AXIS_H,
+    size: show ? TIME_AXIS_H : 0,
     font: font(),
     stroke: () => colors().chartText,
-    grid: { show: false },
-    ticks: { show: true, stroke: () => colors().chartBorder, width: 1, size: 4 },
-    // The axis edge line (TVLC's scale borders): the y axis rule beside the plot, the time axis rule under it.
-    border: { show: true, stroke: () => colors().chartBorder, width: 1 },
-    values: (_u, splits) => splits.map((s) => (s == null ? '' : formatTick(s))),
+    grid: GRID,
+    ticks: { show, stroke: () => colors().chartBorder, width: 1, size: 4 },
+    // The axis edge line: the time axis rule under the plot.
+    border: { show, stroke: () => colors().chartBorder, width: 1 },
+    values: (_u, splits) => splits.map((s) => (s == null || !show ? '' : formatTick(s))),
   };
 }
 
@@ -190,9 +193,9 @@ export function valueAxis(fmt: (v: number) => string, side: 1 | 3 = 1, scale = '
     side,
     font: font(),
     stroke: () => colors().chartText,
-    grid: { show: false },
+    grid: GRID,
     ticks: { show: true, stroke: () => colors().chartBorder, width: 1, size: 4 },
-    // The axis edge line (TVLC's scale borders): the y axis rule beside the plot, the time axis rule under it.
+    // The axis edge line: the y axis rule beside the plot.
     border: { show: true, stroke: () => colors().chartBorder, width: 1 },
     values: (_u, splits) => splits.map((v) => (v == null ? '' : fmt(v))),
     ...(log
@@ -215,7 +218,7 @@ export function valueAxis(fmt: (v: number) => string, side: 1 | 3 = 1, scale = '
 }
 
 /**
- * Options shared by every kit plot: transparent, no grid, no native cursor lines (tags.ts draws them), no legend, no drag-zoom (interact.ts owns gestures).
+ * Options shared by every kit plot: transparent, uPlot grid (axes), no native cursor lines (tags.ts draws them), no legend, no drag-zoom (interact.ts owns gestures).
  * Explicit padding (uPlot's auto padding adds 25px left only under a bottom axis, and 17px top/bottom by axis presence, which misaligned stacked panes).
  */
 export function baseOptions(): Pick<uPlot.Options, 'legend' | 'cursor' | 'select' | 'padding'> {
