@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { crosshairTime, formatTick, groupGutter, resetGutter, tickType } from './theme';
+import { crosshairTime, formatTick, groupGutter, logSplits, resetGutter, tickType } from './theme';
 
 const utc = (iso: string) => Date.parse(iso) / 1000;
 
@@ -16,6 +16,26 @@ describe('uPlot time ticks', () => {
     expect(formatTick(utc('2026-03-04T00:00:00Z'))).toBe('Mar 4');
     expect(formatTick(utc('2026-03-04T12:17:00Z'))).toBe('12:17');
     expect(crosshairTime(utc('2026-11-06T12:17:00Z'))).toBe('Nov 6, 12:17');
+  });
+});
+
+describe('log value ticks', () => {
+  test('1-2-5 steps inside the range when they fit the count', () => {
+    expect(logSplits(2, 500, 10)).toEqual([2, 5, 10, 20, 50, 100, 200, 500]);
+  });
+
+  test('decades only when the 1-2-5 steps are too many, thinned to the count', () => {
+    expect(logSplits(1, 100, 6)).toEqual([1, 10, 100]);
+    expect(logSplits(1, 1000, 6)).toEqual([1, 10, 100, 1000]);
+  });
+
+  test('a span under a decade takes linear steps', () => {
+    expect(logSplits(3, 7, 6)).toEqual([3, 4, 5, 6, 7]);
+  });
+
+  test('no ticks without a positive range', () => {
+    expect(logSplits(0, 10, 6)).toEqual([]);
+    expect(logSplits(10, 10, 6)).toEqual([]);
   });
 });
 

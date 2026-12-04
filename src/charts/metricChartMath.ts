@@ -451,6 +451,8 @@ export function seriesShape(series: readonly MetricSeriesSpec[]): string {
 export interface ScaleRule {
   /** The axis opens at 0 (linear, non-negative data that is zero-based). */
   floorAtZero: boolean;
+  /** A log axis: multiplicative margins, never a value at or below zero. */
+  log: boolean;
   zeroCentred: boolean;
   bounds?: [number, number];
   top: number;
@@ -458,12 +460,13 @@ export interface ScaleRule {
 }
 
 /** The rule of the scale `key` over its `specs`. Zero-base and bounds are the caller's; the margins are the
- *  TVLC ones (12% top, 2% bottom for non-negative data, else 8%). */
-export function scaleRule(specs: MetricSeriesSpec[], pane: MetricPaneSpec, key: string): ScaleRule {
+ *  TVLC ones (12% top, 2% bottom for non-negative data, else 8%). `log` is the axis mode (pane log or the picker). */
+export function scaleRule(specs: MetricSeriesSpec[], pane: MetricPaneSpec, key: string, log = pane.log === true): ScaleRule {
   const nonNeg = specs.length > 0 && specs.every((s) => nonNegative(s.points));
   const zeroBased = specs.some((s) => s.zeroBase === true) || specs.some((s) => s.type !== 'line' && s.zeroBase !== false);
   return {
-    floorAtZero: nonNeg && zeroBased && pane.log !== true && !key.startsWith('h:'),
+    floorAtZero: nonNeg && zeroBased && !log && !key.startsWith('h:'),
+    log,
     zeroCentred: pane.zeroCentred === true || specs.some((s) => s.zeroCentred === true),
     bounds: key === 'y' ? pane.bounds : undefined,
     top: pane.topInset ?? 0.12,
@@ -473,7 +476,9 @@ export function scaleRule(specs: MetricSeriesSpec[], pane: MetricPaneSpec, key: 
 
 /**
  * The y window of a scale holding the visible values [lo, hi]: bounds clamp first, then the zero floor or
- * the zero-centre, then the margins. All zeros is a unit band, never a sliver.
+ * the zero-centre, then the margins. All zeros is a unit band, never a sliver. A log axis takes multiplicative
+ * margins and never a value at or below zero: uPlot's log extent holds positive values only, so `lo` is the
+ * smallest positive visible value, and a bound that lands at or below it clamps to it.
  */
 export function fitRange(lo: number, hi: number, r: ScaleRule): { min: number; max: number } {
   let a = lo;
@@ -481,6 +486,10 @@ export function fitRange(lo: number, hi: number, r: ScaleRule): { min: number; m
   if (r.bounds) {
     a = Math.max(a, r.bounds[0]);
     b = Math.min(b, r.bounds[1]);
+  }
+  if (r.log) {
+    const min = Math.max(a / (1 + r.bottom), Number.MIN_VALUE);
+    return { min, max: Math.max(b, min) * (1 + r.top) };
   }
   if (r.zeroCentred) {
     const [m0, m1] = zeroCentre(a, b);
