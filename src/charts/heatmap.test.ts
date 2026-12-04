@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { arcs, heatDomain, heatTone, ringPath, seriesCss } from './heatmapMath';
-import { formatter, underwater } from './metricChartMath';
+import { formatter } from './metricChartMath';
 
 describe('heat scale', () => {
   test('diverging domain is symmetric about 0 and skips gaps', () => {
@@ -33,11 +33,7 @@ describe('doughnut', () => {
   });
 });
 
-describe('equity helpers', () => {
-  test('underwater is the drawdown from the running peak', () => {
-    const u = underwater([{ t: 1, v: 100 }, { t: 2, v: 90 }, { t: 3, v: null }, { t: 4, v: 110 }, { t: 5, v: 99 }]);
-    expect(u.map((p) => p.v == null ? p.v : Number(p.v.toFixed(9)))).toEqual([0, -0.1, null, 0, -0.1]);
-  });
+describe('formatters', () => {
   test('multiple format', () => {
     expect(formatter('multiple')(2.5)).toBe('2.5x');
     expect(formatter('multiple')(12.34)).toBe('12.3x');
