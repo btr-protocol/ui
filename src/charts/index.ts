@@ -1,6 +1,27 @@
 export * from './MetricChart';
 export { ChartShell, ChartHeader } from './ChartShell';
-export { SeriesHover, SERIES_HIGHLIGHT, useSeriesHover } from './SeriesHover';
+export {
+  SeriesHover,
+  SERIES_HIGHLIGHT,
+  useSeriesHover,
+  useSeriesLink,
+  useLinkedRows,
+  useHoverTime,
+  hoverTimeSignal,
+  HoverValue,
+  SeriesToggle,
+  createSeriesLink,
+  markRows,
+  markAttr,
+  toggleHandlers,
+  type SeriesLink,
+  type SeriesBindings,
+  type SeriesSelection,
+  type SeriesHoverState,
+  type SeriesHoverSource,
+  type SeriesHoverChannel,
+  type SeriesToggleProps,
+} from './SeriesHover';
 export { chartColors, themeColor, seriesColors, seriesSlot, keyColors, assetSlot, assetColor, seriesVar, seriesShade, distinctShade, DISTINCT_MAX, SERIES_COUNT, type ThemeColors } from './colors';
 export { ChartPanel, type ChartPanelProps } from './ChartPanel';
 export { Heatmap, type HeatmapProps } from './Heatmap';

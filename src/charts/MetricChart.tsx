@@ -8,12 +8,15 @@
  * window change drops the user's zoom; a data push keeps it. Only a gesture emits a user range.
  */
 import type uPlot from 'uplot';
+import { effect } from '@preact/signals';
 import type { RefObject } from 'preact';
+import { memo } from 'preact/compat';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { cn } from '../lib/cn';
 import { useModalRoute } from '../lib/modalRoute';
 import { openPopout } from '../lib/popout';
 import { usePhone } from '../lib/useMedia';
+import { Button } from '../ui/Button';
 import { PageState } from '../ui/Feedback';
 import { Tooltip } from '../ui/FloatingPanel';
 import { HeaderBar } from '../ui/Panel';
@@ -31,43 +34,55 @@ import {
   type Range,
   baseOptions,
   barsPath,
+  cancelGroupTask,
+  colors,
   cursorSync,
+  dropMirror,
   fadeFill,
   formatTick,
+  groupFrame,
   interact,
+  isHovered,
   joinGutter,
   mirrorRange,
   peersOf,
   resetGutter,
   tags,
   timeAxis,
+  uplotLib,
   usePlot,
   useThemeKey,
   valueAxis,
   writeX,
 } from './uplot';
-import { SERIES_HIGHLIGHT, useSeriesHover } from './SeriesHover';
+import { hoverTimeSignal, markAttr, toggleHandlers, useSeriesLink } from './SeriesHover';
 import {
+  type HiddenTest,
   type MetricPaneSpec,
   type MetricSeriesSpec,
   type MetricValueFormat,
   type PaneColumn,
-  alpha,
+  type PickPlot,
   barColorOf,
+  dimColor,
+  emphasisOf,
   fitRange,
   formatter,
+  hiddenBy,
   latestActiveTime,
   legendReadout,
   legendValueNodes,
   overlayTagOwners,
   ownValueAt,
   paneTable,
+  pickSeries,
   plotScale,
   restingValue,
   scaleKeyOf,
   scaleRule,
   seriesShape,
   strokeOf,
+  syncShow,
   trimZeros,
 } from './metricChartMath';
 
@@ -82,8 +97,10 @@ export {
   latestActiveTime,
   legendValueNodes,
   ownValueAt,
+  pickSeries,
   restingValue,
   stackedPoints,
+  syncShow,
 } from './metricChartMath';
 
 /** Mounted plots of each sync group, so a table row can put every crosshair on one bucket. */
@@ -252,9 +269,13 @@ interface PaneProps {
   resetKey: string;
   unit?: MetricUnit;
   scale: ScaleMode;
-  /** Ids of the series the pointer or a table row is on, one per line ('' : none). The others fade. */
-  emphasis: string;
+  /** Ids of the emphasised series (empty: none), read at each draw: the others fade. The chart swaps it and redraws. */
+  emph: RefObject<ReadonlySet<string>>;
+  /** The series the reader hid: their columns stay, drawn `show: false`. */
+  hidden: HiddenTest;
   syncId?: string;
+  /** The one-frame group of this chart's pointer work (the sync group, else the chart's own). */
+  frameKey: string;
   /** Gutter group: the widest value axis of the group sets every member's width. */
   gutter: string;
   narrow: boolean;
@@ -262,9 +283,14 @@ interface PaneProps {
   spans: Map<string, number>;
   /** The mounted panes by index: the export reads their canvases. */
   plots: (RefObject<Plot | null> | undefined)[];
-  onCursor: (ms: number | null, user: boolean) => void;
+  /** Every cursor move of this plot, a synced peer's included: the legend follows it. */
+  onLegend: (ms: number | null) => void;
+  /** The hover of the plot under the pointer (null: it left). */
+  onEmit: (ms: number | null) => void;
   /** The series under the pointer on this plot (null: none): the hover emphasises it. */
   onPick: (s: MetricSeriesSpec | null) => void;
+  /** True while any pane of the chart runs a gesture. */
+  isBusy: () => boolean;
   onRange: (min: number, max: number) => void;
   onReset?: () => void;
   /** Every pane's gesture check (`active`): a hover is held while any of them runs. */
@@ -273,23 +299,64 @@ interface PaneProps {
   onGestureEnd: () => void;
 }
 
-/** The value-axis series whose drawn point at bucket `idx` lies nearest the pointer, within a few px; null when none does. */
-const PICK_PX = 12;
-function nearestSeries(u: uPlot, idx: number, cols: PaneColumn[]): MetricSeriesSpec | null {
-  const y = u.cursor.top;
-  if (y == null || y < 0) return null;
-  let best: MetricSeriesSpec | null = null;
-  let dist = PICK_PX;
+/** What a pane's cursor hook reports. */
+export interface PaneCursorSink {
+  /** Every cursor move of the plot, a synced peer's included: the legend follows it. */
+  legend(ms: number | null): void;
+  /** The hover of the plot under the pointer (ms; null: the pointer left it). No other plot of the group emits. */
+  emit(ms: number | null): void;
+  /** Queue the series pick of `u` (null: clear it). */
+  pick(u: uPlot | null): void;
+}
+
+/**
+ * The setCursor hook of a pane. uPlot's sync moves every plot of the group, but only the plot under the pointer
+ * (a pointerenter/pointerleave flag, never a `:hover` match) emits the hover and picks; when it loses the pointer it
+ * emits one null. A table row's synthetic crosshair moves the legends only.
+ */
+export function paneCursor(sink: PaneCursorSink): (u: uPlot) => void {
+  let owned = false;
+  return (u) => {
+    const i = u.cursor.idx;
+    const ms = i != null && i >= 0 ? (u.data[0] as ArrayLike<number>)[i]! * 1000 : null;
+    sink.legend(ms);
+    const own = !synthetic && isHovered(u);
+    if (!own && !owned) return;
+    owned = own;
+    sink.emit(own ? ms : null);
+    sink.pick(own && ms != null ? u : null);
+  };
+}
+
+/** Line width (CSS px) an emphasised line is re-stroked at, over every other series. */
+const EMPH_WIDTH = 3;
+
+/**
+ * Re-strokes the emphasised lines (and area edges) of a pane on top of everything, thicker, from uPlot's cached paths:
+ * no rebuild, no extra path work. Bars and bands are not re-filled: they keep their colour while the others fade.
+ */
+function overdraw(u: uPlot, cols: readonly PaneColumn[], emph: ReadonlySet<string>): void {
+  if (emph.size === 0) return;
+  const pr = uplotLib()?.pxRatio ?? 1;
+  const { ctx } = u;
+  const { left, top, width, height } = u.bbox;
   cols.forEach((c, k) => {
-    const v = (u.data[k + 1] as (number | null)[] | undefined)?.[idx];
-    if (c.scale !== 'y' || c.neg || v == null) return;
-    const d = Math.abs(u.valToPos(v, 'y') - y);
-    if (d < dist) {
-      dist = d;
-      best = c.spec;
-    }
+    const s = u.series[k + 1] as (uPlot.Series & { _paths?: { stroke?: unknown; clip?: unknown } | null }) | undefined;
+    if (!s?.show || c.spec.type === 'histogram' || !emph.has(c.spec.id)) return;
+    const p = s._paths;
+    if (!p?.stroke || typeof p.stroke !== 'object' || p.stroke instanceof Map) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(left, top, width, height);
+    ctx.clip();
+    if (p.clip) ctx.clip(p.clip as Path2D);
+    ctx.lineWidth = EMPH_WIDTH * pr;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = strokeOf(c.spec);
+    ctx.setLineDash(c.spec.dashed ? DASH.map((d) => d * pr) : []);
+    ctx.stroke(p.stroke as Path2D);
+    ctx.restore();
   });
-  return best;
 }
 
 /** One pane: a uPlot of its series. Rebuilt on a shape change, pushed on a data change, never rescaled by one. */
@@ -299,8 +366,8 @@ function Pane(props: PaneProps) {
   L.current = props;
   // The user's view of x, kept per tab range (`key`). A peer's mirrored zoom counts too.
   const view = useRef<{ key: string; v: XView }>({ key: '', v: NO_VIEW });
-  // The specs of each scale, filtered once per `specs` array (a new array is a new data version).
-  const byKey = useRef<{ specs: MetricSeriesSpec[]; keys: Map<string, MetricSeriesSpec[]> } | null>(null);
+  // The visible specs of each scale, filtered once per `specs` array (a new array is a new data version) and hidden set.
+  const byKey = useRef<{ specs: MetricSeriesSpec[]; hidden: HiddenTest; keys: Map<string, MetricSeriesSpec[]> } | null>(null);
   // Set while we write x ourselves: any other x write is the user's (or a peer's mirror).
   const writing = useRef(false);
   /** The live gesture plugin: a window or unit change rearms its y pin. */
@@ -320,9 +387,10 @@ function Pane(props: PaneProps) {
   const fitKey = (lo: number, hi: number, key: string): Range => {
     const q = L.current;
     let c = byKey.current;
-    if (!c || c.specs !== q.group.specs) byKey.current = c = { specs: q.group.specs, keys: new Map() };
+    if (!c || c.specs !== q.group.specs || c.hidden !== q.hidden) byKey.current = c = { specs: q.group.specs, hidden: q.hidden, keys: new Map() };
     let specs = c.keys.get(key);
-    if (!specs) c.keys.set(key, (specs = q.group.specs.filter((s) => plotScale(s) === key)));
+    // A hidden series no longer shapes its axis (a hidden non-negative area does not floor a line at zero).
+    if (!specs) c.keys.set(key, (specs = q.group.specs.filter((s) => plotScale(s) === key && !q.hidden(s))));
     const r = fitRange(lo, hi, scaleRule(specs, q.group.pane, key, q.scale === 1 || q.group.pane.log === true));
     q.spans.set(`${q.index}|${key}`, r.max - r.min);
     return r;
@@ -372,8 +440,8 @@ function Pane(props: PaneProps) {
     const last: { idx: number; color: string }[] = [];
     // Read at each draw: a new emphasis only repaints.
     const dimmed = (id: string) => {
-      const e = L.current.emphasis;
-      return e !== '' && !e.split('\n').includes(id);
+      const e = L.current.emph.current!;
+      return e.size > 0 && !e.has(id);
     };
     const series: uPlot.Series[] = cols.map((c, i) => {
       const s = c.spec;
@@ -382,26 +450,27 @@ function Pane(props: PaneProps) {
       const owner = owners.get(scaleKeyOf(s));
       if (!c.neg && tagged && (owner == null || owner === s.id) && !p.narrow && !s.stack && !s.extent && c.scale === 'y')
         last.push({ idx: i + 1, color: s.color });
-      const common = { label: s.label, scale: c.scale, show: true, spanGaps: false, points: { show: false } };
+      const common = { label: s.label, scale: c.scale, show: !p.hidden(s), spanGaps: false, points: { show: false } };
+      // A faded series: a stacked band blends toward the background and stays opaque; a line or a wash drops its alpha.
+      const dim = () => dimColor(s, c.neg, colors().bg1);
       if (s.type === 'histogram') {
-        const bar = () => {
-          const rest = c.neg && s.negColor ? s.negColor : barColorOf(s);
-          if (!dimmed(s.id)) return rest;
-          return c.neg && s.negColor ? alpha(s.negColor, 0.5) : alpha(s.color, (s.opacity ?? (s.stack ? 1 : 0.45)) * 0.5);
-        };
+        const rest = c.neg && s.negColor ? s.negColor : barColorOf(s);
+        const bar = () => (dimmed(s.id) ? dim() : rest);
         return { ...common, paths: barsPath(), stroke: bar, fill: bar };
       }
       const dash = s.dashed ? DASH : undefined;
-      const stroke = () => (dimmed(s.id) ? alpha(s.color, (s.opacity ?? 1) * 0.5) : strokeOf(s));
+      const stroke = () => (dimmed(s.id) ? dim() : strokeOf(s));
       if (s.type === 'area') {
         const top = s.stack ? 1 : 0.28;
         const bottom = s.stack ? 1 : 0.02;
+        const rest = fadeFill(s.color, top, bottom);
+        const faded = s.stack ? null : fadeFill(s.color, top * 0.25, bottom * 0.25);
         return {
           ...common,
           stroke,
           width: 2,
           dash,
-          fill: (u: uPlot) => (dimmed(s.id) ? fadeFill(s.color, top / 2, bottom / 2) : fadeFill(s.color, top, bottom))(u),
+          fill: (u: uPlot) => (!dimmed(s.id) ? rest(u) : faded ? faded(u) : dim()),
         };
       }
       return { ...common, stroke, width: 2, dash };
@@ -415,7 +484,7 @@ function Pane(props: PaneProps) {
       const out: { value: number; text: string; color: string }[] = [];
       cols.forEach((c, k) => {
         const v = (u.data[k + 1] as (number | null)[] | undefined)?.[idx];
-        if (c.scale !== 'y' || v == null || seen.has(c.spec.id)) return;
+        if (c.scale !== 'y' || v == null || seen.has(c.spec.id) || u.series[k + 1]?.show === false) return;
         seen.add(c.spec.id);
         const own = q.scale === 2 ? null : ownValueAt(c.spec, t);
         out.push({ value: v, text: fmt(own ?? v), color: c.spec.color });
@@ -433,7 +502,11 @@ function Pane(props: PaneProps) {
       onReset: (u) => {
         view.current.v = NO_VIEW;
         L.current.onReset?.();
-        if (L.current.syncId) for (const p of peersOf(L.current.syncId, u)) resets.get(p)?.();
+        const key = L.current.syncId;
+        if (!key) return;
+        // A zoom still waiting for its frame must not land on the peers after their reset.
+        dropMirror(key);
+        for (const p of peersOf(key, u)) resets.get(p)?.();
       },
       // A % view is a relative scale: no y pin (drag or axis rescale) there.
       panY: p.scale === 2 ? 'off' : true,
@@ -476,18 +549,30 @@ function Pane(props: PaneProps) {
             view.current.v = noteXWrite(view.current.v, u.status === 1, writing.current, { min: u.scales.x.min!, max: u.scales.x.max! });
           },
         ],
-        setCursor: [
-          (u: uPlot) => {
-            const i = u.cursor.idx;
-            const on = i != null && i >= 0;
-            L.current.onCursor(on ? (u.data[0] as ArrayLike<number>)[i]! * 1000 : null, !synthetic);
-            // Only the plot under the pointer picks: a synced peer's cursor is another plot's position.
-            L.current.onPick(on && u.over.matches(':hover') ? nearestSeries(u, i, cols) : null);
-          },
-        ],
+        setCursor: [paneCursor(sink)],
+        draw: [(u: uPlot) => overdraw(u, cols, L.current.emph.current!)],
       },
     };
   };
+
+  // The pick of the plot under the pointer: one per group frame, from the cursor at that frame. A gesture keeps the
+  // emphasis it started with (no repaint per wheel step); a leave clears it even then.
+  const pickFrom = useRef<uPlot | null>(null);
+  const pickTask = useRef(() => {
+    const q = L.current;
+    const u = pickFrom.current;
+    if (u && q.isBusy()) return;
+    q.onPick(u ? pickSeries(u as unknown as PickPlot, u.cursor.idx, q.group.cols, u.cursor.top, q.scale !== 2) : null);
+  }).current;
+  const sink = useRef<PaneCursorSink>({
+    legend: (ms) => L.current.onLegend(ms),
+    emit: (ms) => L.current.onEmit(ms),
+    pick: (u) => {
+      pickFrom.current = u;
+      groupFrame(L.current.frameKey, pickTask);
+    },
+  }).current;
+  useEffect(() => () => cancelGroupTask(L.current.frameKey, pickTask), []);
 
   const shape = useMemo(
     () => `${theme}|${props.narrow}|${props.showTime}|${props.syncId ?? ''}|${props.scale}|${JSON.stringify(props.group.pane)}|${seriesShape(props.group.specs)}`,
@@ -509,9 +594,11 @@ function Pane(props: PaneProps) {
     };
   }, [props.busy]);
 
+  // A hide or show flips `show` on the changed columns only (a stacked pane's restacked data arrived just before).
   useLayoutEffect(() => {
-    plot.current?.u?.redraw(false);
-  }, [props.emphasis]);
+    const u = plot.current?.u;
+    if (u) syncShow(u, props.group.cols, props.hidden);
+  }, [props.hidden, data]);
 
   // A unit switch rescales every value: a y pin from the old unit would leave the plot, so it is dropped (rearm
   // re-runs the range fns; the axis and tags read the unit at draw).
@@ -614,18 +701,60 @@ function sameSpec(a: MetricSeriesSpec, b: MetricSeriesSpec): boolean {
   });
 }
 
-/** The previous `series` while its content is unchanged: a parent re-render (a hover moving a table
- *  beside the chart) rebuilds spec objects and point arrays, which would re-run the pane tables. */
-function useStableSeries(series: MetricSeriesSpec[]): MetricSeriesSpec[] {
-  const ref = useRef(series);
-  const prev = ref.current;
-  if (prev !== series && (prev.length !== series.length || !series.every((s, i) => sameSpec(prev[i]!, s)))) {
-    ref.current = series;
-  }
-  return ref.current;
+/** Equal series lists: the same specs, or specs equal field by field (points by value). */
+export function sameSeries(a: readonly MetricSeriesSpec[], b: readonly MetricSeriesSpec[]): boolean {
+  return a === b || (a.length === b.length && b.every((s, i) => sameSpec(a[i]!, s)));
 }
 
-export function MetricChart({
+/**
+ * The series a chart draws, kept by identity while the content is unchanged: a parent re-render rebuilds spec objects
+ * and point arrays, which would re-run the pane tables. The last INPUT is remembered too, so a later render passing the
+ * same array returns at once instead of comparing every point again.
+ */
+export function seriesStabiliser(): (series: MetricSeriesSpec[]) => MetricSeriesSpec[] {
+  let input: MetricSeriesSpec[] | null = null;
+  let out: MetricSeriesSpec[] = [];
+  return (series) => {
+    if (series === input) return out;
+    if (input === null || !sameSeries(out, series)) out = series;
+    input = series;
+    return out;
+  };
+}
+
+function useStableSeries(series: MetricSeriesSpec[]): MetricSeriesSpec[] {
+  return useMemo(seriesStabiliser, [])(series);
+}
+
+/**
+ * The memo test of MetricChart: shallow, except `series` (equal content is equal), `panes` (by value) and the
+ * `range`/`grid` windows (by bounds). Callbacks, `unit` and JSX props (`actions`, `titleNode`) must be stable in the
+ * caller for the chart to skip a parent render.
+ */
+export function sameChartProps(a: Readonly<MetricChartProps>, b: Readonly<MetricChartProps>): boolean {
+  const ka = Object.keys(a) as (keyof MetricChartProps)[];
+  if (ka.length !== Object.keys(b).length) return false;
+  return ka.every((k) => {
+    const x = a[k];
+    const y = b[k];
+    if (x === y) return true;
+    if (x == null || y == null) return false;
+    if (k === 'series') return sameSeries(x as MetricSeriesSpec[], y as MetricSeriesSpec[]);
+    if (k === 'panes') return JSON.stringify(x) === JSON.stringify(y);
+    if (k === 'range' || k === 'grid') {
+      const [p, q] = [x as { from: number; to: number }, y as { from: number; to: number }];
+      return p.from === q.from && p.to === q.to;
+    }
+    return false;
+  });
+}
+
+/** Each chart's hidden series for the session, by chart id: a remount (dimension, mode or tab switch) keeps them; a reload resets. */
+const hiddenMemory = new Map<string, ReadonlySet<string>>();
+
+const NO_EMPH: ReadonlySet<string> = new Set();
+
+function MetricChartView({
   title,
   titleNode,
   id,
@@ -652,7 +781,8 @@ export function MetricChart({
 }: MetricChartProps) {
   const narrow = usePhone();
   const gutter = useMemo(() => syncId ?? `chart-${++chartSeq}`, [syncId]);
-  const { active, setActive, bindings } = useSeriesHover();
+  const frameKey = syncId ?? gutter;
+  const link = useSeriesLink();
   const fsKey = id ?? (title ? chartKey(title) : '\0');
   const [full, setFull] = useModalRoute(fsKey);
   const [scale, setScale] = useState<ScaleMode>(0);
@@ -684,15 +814,33 @@ export function MetricChart({
   const paneKey = JSON.stringify(panes);
   const stable = useStableSeries(series);
   const shown = useMemo(() => inUnit(stable, panes, unit), [stable, paneKey, unit]);
+
+  // Hidden series: the link's set, restored from and written back to the session memory of this chart id. Read in
+  // render, so a toggle (click rate) re-renders the chart; a hover never does.
+  const memoryKey = fsKey === '\0' ? null : fsKey;
+  useLayoutEffect(() => {
+    if (!memoryKey) return;
+    const kept = hiddenMemory.get(memoryKey);
+    if (kept?.size && link.hidden.peek().size === 0) link.hidden.value = kept;
+    return effect(() => {
+      const h = link.hidden.value;
+      if (h.size) hiddenMemory.set(memoryKey, h);
+      else hiddenMemory.delete(memoryKey);
+    });
+  }, [link, memoryKey]);
+  const hiddenKeys = link.hidden.value;
+  const hidden = useMemo(() => hiddenBy(hiddenKeys), [hiddenKeys]);
+  const hiddenCount = useMemo(() => [...hiddenKeys].filter((k) => stable.some((s) => s.id === k || s.rowKey === k)).length, [hiddenKeys, stable]);
+
   const groups = useMemo(
     () =>
       Array.from({ length: count }, (_, i) => {
         const specs = shown.filter((s) => (s.pane ?? 0) === i);
         const pane = panes[i] ?? {};
-        const { cols, data } = paneTable(specs, pane);
+        const { cols, data } = paneTable(specs, pane, hidden);
         return { specs, pane, cols, data };
       }),
-    [shown, paneKey, count],
+    [shown, paneKey, count, hidden],
   );
   const hasData = useMemo(
     () => stable.some((s) => s.points.some((p) => p.v != null && Number.isFinite(p.v))),
@@ -716,12 +864,13 @@ export function MetricChart({
     onColors(m);
     return () => onColors(new Map());
   }, [colorKey, onColors]);
-  const raf = useRef<number | null>(null);
   const pending = useRef<number | null>(null);
+  const emitted = useRef<number | null | undefined>(undefined);
+  const syncRef = useRef(syncId);
+  syncRef.current = syncId;
   // Every pane's gesture check, and the hover a gesture holds back until it settles.
   const busy = useRef(new Set<() => boolean>()).current;
   const hoverHeld = useRef(false);
-  const legendRaf = useRef<number | null>(null);
 
   const paint = (ms: number | null) => {
     const el = legendRef.current;
@@ -747,42 +896,37 @@ export function MetricChart({
   // The strip mounts with the full-size view or without a linked table: its figures are painted then too.
   const showLegend = full || !hideLegend;
   useEffect(() => paint(hover.current), [shown, paneKey, showLegend]);
-  // One legend paint per frame for the whole group, whatever the number of panes or moves in it.
+  // One frame of the sync group carries every legend paint, hover emit, pick and emphasis redraw of its charts.
   const paintRef = useRef(paint);
   paintRef.current = paint;
-  const paintSoon = () => {
-    legendRaf.current ??= requestAnimationFrame(() => {
-      legendRaf.current = null;
-      paintRef.current(hover.current);
-    });
-  };
-  useEffect(
-    () => () => {
-      if (raf.current != null) cancelAnimationFrame(raf.current);
-      if (legendRaf.current != null) cancelAnimationFrame(legendRaf.current);
-    },
-    [],
-  );
+  const paintTask = useRef(() => paintRef.current(hover.current)).current;
+  // The hover leaves through one emit per frame: the tab's callback and the group's hover-time signal.
+  const emitTask = useRef(() => {
+    const ms = pending.current;
+    if (ms === emitted.current) return;
+    emitted.current = ms;
+    onHoverRef.current?.(ms);
+    if (syncRef.current) hoverTimeSignal(syncRef.current).value = ms;
+  }).current;
 
   const emitHover = (ms: number | null) => {
     pending.current = ms;
-    raf.current ??= requestAnimationFrame(() => {
-      raf.current = null;
-      onHoverRef.current?.(pending.current);
-    });
+    groupFrame(frameKey, emitTask);
   };
   const hoverBusy = () => {
     for (const check of busy) if (check()) return true;
     return false;
   };
-  // A table row's synthetic crosshair repaints the legend but is not a hover: it never reaches the tables.
-  // While a gesture runs, the hover is held and emitted once when the gesture settles, so the tabs do not re-render per move.
-  const onCursor = (ms: number | null, user: boolean) => {
+  // A table row's synthetic crosshair (and a synced peer's cursor) repaints the legend but is not a hover.
+  const onLegend = (ms: number | null) => {
     hover.current = ms;
-    paintSoon();
-    if (!user || !onHoverRef.current) return;
+    groupFrame(frameKey, paintTask);
+  };
+  // While a gesture runs, the hover is held and emitted once when the gesture settles, so the tabs do not re-render per move.
+  const onEmit = (ms: number | null) => {
     if (hoverBusy()) {
       hoverHeld.current = true;
+      pending.current = ms;
       return;
     }
     emitHover(ms);
@@ -790,10 +934,44 @@ export function MetricChart({
   const onGestureEnd = () => {
     if (!hoverHeld.current || hoverBusy()) return;
     hoverHeld.current = false;
-    emitHover(hover.current);
+    emitHover(pending.current);
   };
 
-  const onPick = (s: MetricSeriesSpec | null) => setActive(s ? { key: s.rowKey ?? s.id, seriesId: s.id } : null, 'plot');
+  const onPick = (s: MetricSeriesSpec | null) => link.set(s ? { key: s.rowKey ?? s.id, seriesId: s.id } : null, 'plot');
+
+  // Emphasis: the link's hover, matched against this chart's visible series, read at draw. A change redraws this
+  // chart's panes once in the group frame (cached paths) and marks the legend; nothing re-renders.
+  const emph = useRef<ReadonlySet<string>>(NO_EMPH);
+  const stableRef = useRef(stable);
+  stableRef.current = stable;
+  const redrawTask = useRef(() => {
+    for (const p of paneRefs) p?.current?.u?.redraw(false);
+    const el = legendRef.current;
+    if (!el) return;
+    const e = emph.current!;
+    for (const n of el.querySelectorAll<HTMLElement>('[data-series]')) {
+      const id = n.dataset.series ?? '';
+      markAttr(n, 'data-emph', e.has(id));
+      markAttr(n, 'data-dim', e.size > 0 && !e.has(id));
+    }
+  }).current;
+  useLayoutEffect(
+    () =>
+      effect(() => {
+        const next = emphasisOf(stableRef.current, link.hover.value, hiddenBy(link.hidden.value));
+        const cur = emph.current!;
+        if (next.size === cur.size && [...next].every((id) => cur.has(id))) return;
+        emph.current = next;
+        groupFrame(frameKey, redrawTask);
+      }),
+    [link, stable, frameKey],
+  );
+  useEffect(
+    () => () => {
+      for (const t of [paintTask, emitTask, redrawTask]) cancelGroupTask(frameKey, t);
+    },
+    [frameKey],
+  );
 
   const onRange = (min: number, max: number) => {
     const emit = onViewportRef.current;
@@ -801,10 +979,9 @@ export function MetricChart({
     emit(Math.floor(min / 60) * 60_000, Math.ceil(max / 60) * 60_000);
   };
 
-  // A hover names a series by id (a legend entry) or only by its row key (a table row): the row key is the series' rowKey.
-  const matches = (s: MetricSeriesSpec) => (active?.seriesId ? active.seriesId === s.id : active?.key === (s.rowKey ?? s.id));
-  const hasMatch = active != null && series.some(matches);
-  const emphasis = hasMatch ? series.filter(matches).map((s) => s.id).join('\n') : '';
+  // A legend entry hides its own series; one hidden by its row (a table toggle) shows again through that row key.
+  const legendKey = (s: MetricSeriesSpec) => (s.rowKey && hiddenKeys.has(s.rowKey) && !hiddenKeys.has(s.id) ? s.rowKey : s.id);
+  const drawnIds = useMemo(() => stable.map((s) => s.id), [stable]);
 
   if (error) {
     return (
@@ -831,6 +1008,11 @@ export function MetricChart({
               />
             )}
             {actions}
+            {hiddenCount > 0 && (
+              <Button type="button" size="sm" variant="ghost" className="shrink-0 whitespace-nowrap" onClick={() => link.showAll()}>
+                Show all ({hiddenCount})
+              </Button>
+            )}
             {(!narrow || full) && <ScalePick value={scale} onChange={setScale} />}
             <ExportPick
               filename={(title ?? 'chart').toLowerCase().replace(/[^a-z0-9]+/g, '-')}
@@ -864,26 +1046,29 @@ export function MetricChart({
       {showLegend && (
       <div ref={legendRef} className="flex shrink-0 items-center gap-x-2 min-w-0 px-3 py-1 scroll-x">
           {series.slice(0, LEGEND_MAX).map((s) => {
-            const selected = hasMatch && matches(s);
+            const off = hidden(s);
+            const { tabIndex: _t, ...hoverProps } = link.bindings({ key: s.rowKey ?? s.id, seriesId: s.id }, 'legend');
             return (
-              <span
+              <button
+                type="button"
                 key={s.id}
                 data-series={s.id}
                 title={s.tip}
-                {...bindings({ key: s.rowKey ?? s.id, seriesId: s.id }, 'legend')}
+                aria-pressed={!off}
+                {...hoverProps}
+                {...toggleHandlers(link, legendKey(s), drawnIds)}
                 style={{
                   color: s.color,
-                  opacity: hasMatch && !selected ? 0.5 : 1,
-                  ...(s.dashed ? { textDecoration: 'underline dashed', textUnderlineOffset: '2px' } : null),
+                  ...(s.dashed && !off ? { textDecoration: 'underline dashed', textUnderlineOffset: '2px' } : null),
                 }}
                 className={cn(
-                  'inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-2xs leading-tight rounded-sm transition-opacity focus-visible:outline focus-visible:outline-ring',
-                  selected && SERIES_HIGHLIGHT,
+                  'inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-2xs leading-tight rounded-sm motion-safe:transition-opacity focus-visible:outline focus-visible:outline-ring',
+                  off && 'line-through opacity-40',
                 )}
               >
                 {s.label}
                 <span data-value={s.id} className="font-numeric text-fg-0 min-w-0 max-sm:hidden" />
-              </span>
+              </button>
             );
           })}
           {series.length > LEGEND_MAX && (
@@ -923,14 +1108,18 @@ export function MetricChart({
                 resetKey={range ? String(epoch.current.n) : ''}
                 unit={unit}
                 scale={scale}
-                emphasis={emphasis}
+                emph={emph}
+                hidden={hidden}
                 syncId={syncId}
+                frameKey={frameKey}
                 gutter={gutter}
                 narrow={narrow}
                 spans={spans}
                 plots={paneRefs}
-                onCursor={onCursor}
+                onLegend={onLegend}
+                onEmit={onEmit}
                 onPick={onPick}
+                isBusy={hoverBusy}
                 onRange={onRange}
                 onReset={onReset}
                 busy={busy}
@@ -943,3 +1132,6 @@ export function MetricChart({
     </div>
   );
 }
+
+/** The metrics time-series chart. Memoised (`sameChartProps`): a parent render with equal props skips it. */
+export const MetricChart = memo(MetricChartView, sameChartProps);
