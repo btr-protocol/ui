@@ -5,7 +5,6 @@ import { Button } from '../ui/Button';
 import { Tooltip } from '../ui/FloatingPanel';
 import { Icon } from '../ui/Icon';
 import { ClickMenu } from '../ui/ClickMenu';
-import { Dropdown } from '../ui/Select';
 import type { ScaleMode } from './paneX';
 import { colors } from './uplot';
 
@@ -17,16 +16,12 @@ export const SCALE_OPTIONS: DropdownItem<ScaleMode>[] = [
 
 export function ScalePick({ value, onChange }: { value: ScaleMode; onChange: (m: ScaleMode) => void }) {
   return (
-    <Dropdown
-      items={SCALE_OPTIONS}
-      value={value}
-      onChange={(v) => onChange(v as ScaleMode)}
-      size="sm"
+    <ClickMenu
       side="bottom"
-      ariaLabel="Scale"
+      items={SCALE_OPTIONS.map((o) => ({ id: String(o.value), label: o.label, selected: o.value === value, onSelect: () => onChange(o.value) }))}
       trigger={
         <Tooltip content="Scale" side="bottom">
-          <Button type="button" size="sm" variant="ghost">
+          <Button type="button" size="sm" variant="ghost" aria-label="Scale">
             {SCALE_OPTIONS.find((o) => o.value === value)?.label}
           </Button>
         </Tooltip>
@@ -95,7 +90,7 @@ export function ExportPick({ filename, csv, json, canvases }: ExportPickProps) {
       }))}
       trigger={
         <Tooltip content="Export" side="bottom">
-          <Button type="button" size="sm" variant="ghost" title="Export" aria-label="Export" leftIcon={<Icon name="download" className="h-3.5 w-3.5" />} />
+          <Button type="button" size="sm" variant="ghost" title="Export" aria-label="Export" leftIcon={<Icon name="download" size={14} />} />
         </Tooltip>
       }
     />

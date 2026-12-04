@@ -85,7 +85,8 @@ function extent(u: uPlot, scale: string): [number, number] | null {
     // size() also runs inside the constructor, before setData (u.data is still empty there).
     const col = u.data?.[i] as ArrayLike<number | null> | undefined;
     if (!col) continue;
-    for (const v of col) {
+    for (let j = 0; j < col.length; j++) {
+      const v = col[j];
       if (v == null) continue;
       if (v < lo) lo = v;
       if (v > hi) hi = v;
@@ -225,7 +226,7 @@ export function baseOptions(): Pick<uPlot.Options, 'legend' | 'cursor' | 'select
   return {
     padding: [8, 0, 0, 0],
     legend: { show: false },
-    select: { show: false },
+    select: { show: false, left: 0, top: 0, width: 0, height: 0 },
     // uPlot deep-merges cursor opts (assign, uPlot.esm.js:634-651), so only dblclick is overridden: its native
     // handler autoscales x per pane and pubSyncs (uPlot.esm.js:5957-5965); interact.ts owns the reset.
     cursor: { x: false, y: false, drag: { x: false, y: false, setScale: false }, bind: { dblclick: () => null } },

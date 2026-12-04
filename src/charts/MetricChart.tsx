@@ -105,7 +105,7 @@ function writeRebased(u: uPlot, src: PlotData, scale: ScaleMode, min: number, ma
   const prev = rebased.get(u);
   const same = prev != null && prev.src === src && prev.scale === scale;
   let changed = !same;
-  const cols: (number | null)[][] = [src[0]!];
+  const cols: (number | null)[][] = [Array.from(src[0]!)];
   for (let i = 1; i < src.length; i++) {
     const base = bases[i - 1]!;
     if (same && prev.bases[i - 1] === base) cols.push(prev.cols[i]!);
@@ -254,7 +254,7 @@ interface PaneProps {
   unit?: MetricUnit;
   scale: ScaleMode;
   /** The series the pointer or a table row is on: the others fade. */
-  emphasis: string | null;
+  emphasis?: string | null;
   syncId?: string;
   /** Gutter group: the widest value axis of the group sets every member's width. */
   gutter: string;
