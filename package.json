@@ -20,6 +20,7 @@
     "./charts/metricChartMath": "./src/charts/metricChartMath.ts",
     "./charts/colors": "./src/charts/colors.ts",
     "./charts/chartGroup": "./src/charts/chartGroup.ts",
+    "./charts/uplot": "./src/charts/uplot/index.ts",
     "./styles": "./src/styles/index.css",
     "./styles/tokens.css": "./src/styles/tokens.css",
     "./styles/button-group.css": "./src/styles/button-group.css",
@@ -66,9 +67,9 @@
   "dependencies": {
     "@noble/hashes": "^2.3.0",
     "@preact/signals": "^2.5.1",
-    "lightweight-charts": "^5.0.9",
     "lucide-preact": "^0.468.0",
-    "preact": "^10.22.0"
+    "preact": "^10.22.0",
+    "uplot": "^1.6.32"
   },
   "homepage": "https://github.com/btr-protocol/ui#readme",
   "bugs": {
