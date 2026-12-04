@@ -33,11 +33,16 @@ export type SeriesBindings = Pick<
 export interface SeriesLink {
   /** The series hovered now: pointer, else focus, else touch. Read with `.peek()` or in an effect; reading `.value` in render re-renders per hover. */
   readonly hover: ReadonlySignal<SeriesHoverState | null>;
-  /** Keys (row keys or series ids) the reader hid. A new Set per change. */
+  /** Hide keys the reader hid: a series' row key, else its id (the table row's key). A new Set per change. */
   readonly hidden: Signal<ReadonlySet<string>>;
+  /** The hide keys the linked chart draws (it writes them): the default `drawn` of a solo. */
+  drawn: ReadonlySet<string>;
   /** Sets or clears one channel. A late leave of one source never erases a newer hover of another. */
   set(sel: SeriesSelection | null, source: SeriesHoverSource, channel?: SeriesHoverChannel): void;
-  /** Hides or shows `key`. `solo`: show only `key` among `drawn` (every other drawn key hidden); solo again shows all. */
+  /**
+   * Hides or shows `key`. `solo`: show only `key` among `drawn` (default: the chart's `drawn`), every other drawn key
+   * hidden; solo again shows all. With no other drawn key known, a solo only shows `key`.
+   */
   toggle(key: string, solo?: boolean, drawn?: Iterable<string>): void;
   /** Shows every series. */
   showAll(): void;
@@ -83,9 +88,10 @@ export function createSeriesLink(): SeriesLink {
       if (!e.currentTarget.contains(e.relatedTarget as Node | null)) set(null, source, 'focus');
     },
   });
-  return {
+  const link: SeriesLink = {
     hover,
     hidden,
+    drawn: new Set(),
     set,
     toggle(key, solo = false, drawn) {
       const cur = hidden.peek();
@@ -95,8 +101,12 @@ export function createSeriesLink(): SeriesLink {
         hidden.value = next;
         return;
       }
-      const others = [...(drawn ?? [])].filter((k) => k !== key);
-      const isSolo = !cur.has(key) && others.length > 0 && others.every((k) => cur.has(k));
+      const others = [...(drawn ?? link.drawn)].filter((k) => k !== key);
+      if (others.length === 0) {
+        if (cur.has(key)) hidden.value = new Set([...cur].filter((k) => k !== key));
+        return;
+      }
+      const isSolo = !cur.has(key) && others.every((k) => cur.has(k));
       hidden.value = isSolo ? new Set() : new Set(others);
     },
     showAll() {
@@ -112,6 +122,7 @@ export function createSeriesLink(): SeriesLink {
       return { ...b, 'data-key': key };
     },
   };
+  return link;
 }
 
 const Context = createContext<SeriesLink | null>(null);
@@ -185,11 +196,11 @@ export function markAttr(el: Element, name: string, on: boolean): void {
 }
 
 export interface SeriesToggleProps {
-  /** The row key (or series id) this button hides and shows. */
+  /** The row key (a series' `rowKey`, else its id) this button hides and shows. */
   seriesKey: string;
   /** What the series is called, for the accessible name ("WBTC: hide on chart"). */
   label: string;
-  /** Every key the chart draws: Alt-click (or Alt+Enter/Space) shows only this one among them. */
+  /** Every key the chart draws: Alt-click (or Alt+Enter/Space) shows only this one among them. Default: the link's `drawn`. */
   drawn?: Iterable<string>;
   link?: SeriesLink;
   className?: string;
@@ -197,20 +208,15 @@ export interface SeriesToggleProps {
 }
 
 /**
- * The click and key handlers of a hide/show control: click toggles `key`, Alt-click shows only it among `drawn`
- * (Alt+Enter/Space too: a keyboard-made click does not reliably carry altKey). Neither reaches the row beneath.
+ * The click handler of a hide/show `<button>`: click toggles `key`, Alt-click shows only it among `drawn`. The one
+ * activation path: Enter/Space on a button arrive as its click (carrying Alt), so there is no key handler to fire
+ * twice, and a focused button's Space never scrolls the page. The click never reaches the row beneath.
  */
-export function toggleHandlers(link: SeriesLink, key: string, drawn?: Iterable<string>): Pick<JSX.HTMLAttributes<HTMLElement>, 'onClick' | 'onKeyDown'> {
+export function toggleHandlers(link: SeriesLink, key: string, drawn?: Iterable<string>): Pick<JSX.HTMLAttributes<HTMLElement>, 'onClick'> {
   return {
     onClick: (e) => {
       e.stopPropagation();
       link.toggle(key, e.altKey, drawn);
-    },
-    onKeyDown: (e) => {
-      if (!e.altKey || (e.key !== 'Enter' && e.key !== ' ')) return;
-      e.preventDefault();
-      e.stopPropagation();
-      link.toggle(key, true, drawn);
     },
   };
 }

@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { options } from 'preact';
 import { act, mount, useDom } from '../../test/dom';
+import { useRef } from 'preact/hooks';
 import { MetricChart, type MetricSeriesSpec } from './MetricChart';
-import { SeriesHover, type SeriesLink, useSeriesLink } from './SeriesHover';
+import { SeriesHover, type SeriesLink, SeriesToggle, useLinkedRows, useSeriesLink } from './SeriesHover';
 
 useDom();
 
@@ -70,4 +71,64 @@ test('a hover re-renders nothing; a hide re-renders the chart once, shows "Show 
   expect(legend2('b').getAttribute('aria-pressed')).toBe('true');
   expect(again.host.textContent).not.toContain('Show all');
   again.unmount();
+});
+
+// Row keys differ from series ids (x1 -> X, y1 -> Y); z has no row key: its id is its row key.
+const keyed: MetricSeriesSpec[] = [
+  { ...series[0]!, id: 'x1', label: 'X1', rowKey: 'X' },
+  { ...series[1]!, id: 'y1', label: 'Y1', rowKey: 'Y' },
+  { ...series[1]!, id: 'z', label: 'Z', color: '#0000ff' },
+];
+function Linked() {
+  link = useSeriesLink();
+  const root = useRef<HTMLDivElement>(null);
+  useLinkedRows(root);
+  return (
+    <div ref={root}>
+      {['X', 'Y', 'z'].map((k) => (
+        <p key={k} data-key={k}>
+          <SeriesToggle seriesKey={k} label={k}>{k}</SeriesToggle>
+        </p>
+      ))}
+    </div>
+  );
+}
+
+test('legend and table share one key space: a legend solo shows in the table, a table hide then a legend solo solos', () => {
+  const { host, unmount } = mount(
+    <SeriesHover>
+      <Linked />
+      <MetricChart id="link-keys" title="Link keys" series={keyed} height={200} />
+    </SeriesHover>,
+  );
+  const legend = (id: string) => host.querySelector<HTMLButtonElement>(`button[data-series="${id}"]`)!;
+  const row = (k: string) => host.querySelector<HTMLElement>(`p[data-key="${k}"]`)!;
+  const shown = () => ['x1', 'y1', 'z'].filter((id) => legend(id).getAttribute('aria-pressed') === 'true');
+  const rowsShown = () => ['X', 'Y', 'z'].filter((k) => row(k).querySelector('button')!.getAttribute('aria-pressed') === 'true' && !row(k).hasAttribute('data-hidden'));
+  const altClick = (el: HTMLElement) => act(() => void el.dispatchEvent(new MouseEvent('click', { altKey: true, bubbles: true, cancelable: true })));
+
+  // Legend solo on x1: the table shows X only, in its toggles and its row marks.
+  altClick(legend('x1'));
+  expect([...link!.hidden.value].sort()).toEqual(['Y', 'z']);
+  expect(shown()).toEqual(['x1']);
+  expect(rowsShown()).toEqual(['X']);
+  // The table's toggle solos in the same space (no drawn prop: the chart's drawn keys).
+  altClick(row('Y').querySelector('button')!);
+  expect(shown()).toEqual(['y1']);
+  expect(rowsShown()).toEqual(['Y']);
+  act(() => link!.showAll());
+
+  // Table hides X; a legend Alt-click on x1 (row key X != id x1) shows only x1, never hides everything.
+  act(() => row('X').querySelector('button')!.click());
+  expect(shown()).toEqual(['y1', 'z']);
+  altClick(legend('x1'));
+  expect(shown()).toEqual(['x1']);
+  expect(rowsShown()).toEqual(['X']);
+  altClick(legend('x1'));
+  expect(shown()).toEqual(['x1', 'y1', 'z']);
+  // A plain legend click hides by the row key too.
+  act(() => legend('x1').click());
+  expect([...link!.hidden.value]).toEqual(['X']);
+  expect(rowsShown()).toEqual(['Y', 'z']);
+  unmount();
 });
