@@ -1,0 +1,140 @@
+/**
+ * Canvas overlay plugin: crosshair lines and axis chips, last-value tags with a dashed rule, and generic
+ * price lines. Drawn on `hooks.draw` in device pixels; positions come from uPlot's own scales.
+ */
+import uPlot from 'uplot';
+import { timeLabel } from '../../lib/chart';
+import { colors, DASH, font } from './theme';
+
+export type LineStyle = 'solid' | 'dashed' | 'dotted';
+
+/** A horizontal price line on the value scale. */
+export interface PriceLine {
+  value: number;
+  color: string;
+  /** CSS px. Default 1. */
+  width?: number;
+  /** Default 'solid'. */
+  style?: LineStyle;
+  /** Chip on the value axis: `true` shows the formatted value, a string shows that text. */
+  axisTag?: string | boolean;
+  /** Text drawn just above the line. */
+  caption?: string;
+  /** Side of the plot the caption hugs. Default 'left'. */
+  captionSide?: 'left' | 'right';
+}
+
+export interface TagsOpts {
+  /** Formats the value chips and the last-value tags. */
+  fmt: (v: number) => string;
+  /** Series whose last value gets a chip on the value axis and a dashed rule (never stacked or hidden series). */
+  last?: { idx: number; color: string }[];
+  /** Price lines, read at each draw: change them and call `Plot.redraw()` or `u.redraw(false, false)`. */
+  lines?: () => readonly PriceLine[];
+  /** Crosshair time chip (bottom), value chip (right) and dashed crosshair. Default true. */
+  crosshair?: boolean;
+  /** Value scale key. Default 'y'. */
+  scale?: string;
+}
+
+const LINE_DASH: Record<LineStyle, number[]> = { solid: [], dashed: DASH, dotted: [1, 3] };
+
+/** Index of the entry of ascending `xs` nearest to `v` (ties go to the earlier one). */
+export function nearestIndex(xs: ArrayLike<number>, v: number): number {
+  let lo = 0;
+  let hi = xs.length - 1;
+  if (hi < 0) return -1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (xs[mid]! < v) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo > 0 && v - xs[lo - 1]! <= xs[lo]! - v ? lo - 1 : lo;
+}
+
+/** The last non-null value of a series, or null. */
+function lastValue(ys: ArrayLike<number | null>): number | null {
+  for (let i = ys.length - 1; i >= 0; i--) if (ys[i] != null) return ys[i]!;
+  return null;
+}
+
+export function tags(o: TagsOpts): uPlot.Plugin {
+  const scale = o.scale ?? 'y';
+  const crosshair = o.crosshair ?? true;
+
+  const chip = (ctx: CanvasRenderingContext2D, text: string, x: number, y: number, fill: string, ink: string, pr: number, align: 'left' | 'center') => {
+    const pad = 3 * pr;
+    const w = ctx.measureText(text).width + pad * 2;
+    const h = 14 * pr;
+    const x0 = align === 'center' ? x - w / 2 : x;
+    ctx.fillStyle = fill;
+    ctx.fillRect(x0, y - h / 2, w, h);
+    ctx.fillStyle = ink;
+    ctx.fillText(text, x0 + pad, y);
+  };
+
+  const seg = (ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, color: string, width: number, style: LineStyle, pr: number) => {
+    ctx.beginPath();
+    ctx.setLineDash(LINE_DASH[style].map((d) => d * pr));
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width * pr;
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x1, y1);
+    ctx.stroke();
+  };
+  const rule = (ctx: CanvasRenderingContext2D, x0: number, x1: number, y: number, color: string, width: number, style: LineStyle, pr: number) =>
+    seg(ctx, x0, y, x1, y, color, width, style, pr);
+
+  const draw = (u: uPlot) => {
+    const { ctx } = u;
+    const pr = uPlot.pxRatio;
+    const { left, top, width, height } = u.bbox;
+    const right = left + width;
+    const bottom = top + height;
+    const c = colors();
+    ctx.save();
+    ctx.font = font(10 * pr);
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+
+    for (const l of o.lines?.() ?? []) {
+      const y = u.valToPos(l.value, scale, true);
+      if (!Number.isFinite(y) || y < top || y > bottom) continue;
+      rule(ctx, left, right, y, l.color, l.width ?? 1, l.style ?? 'solid', pr);
+      if (l.caption) {
+        const w = ctx.measureText(l.caption).width;
+        const x = l.captionSide === 'right' ? right - w - 4 * pr : left + 4 * pr;
+        ctx.fillStyle = l.color;
+        ctx.fillText(l.caption, x, y - 8 * pr);
+      }
+      const tag = l.axisTag === true ? o.fmt(l.value) : l.axisTag || null;
+      if (tag) chip(ctx, tag, right + 2 * pr, y, l.color, c.bg1, pr, 'left');
+    }
+
+    for (const s of o.last ?? []) {
+      const v = lastValue(u.data[s.idx] as ArrayLike<number | null>);
+      if (v == null) continue;
+      const y = u.valToPos(v, scale, true);
+      if (!Number.isFinite(y) || y < top || y > bottom) continue;
+      rule(ctx, left, right, y, s.color, 1, 'dashed', pr);
+      chip(ctx, o.fmt(v), right + 2 * pr, y, s.color, c.bg1, pr, 'left');
+    }
+
+    if (crosshair && u.cursor.left != null && u.cursor.left >= 0 && u.cursor.top != null && u.cursor.top >= 0) {
+      const xs = u.data[0] as ArrayLike<number>;
+      const at = u.posToVal(u.cursor.left, 'x');
+      const i = nearestIndex(xs, at);
+      if (i >= 0) {
+        const x = u.valToPos(xs[i]!, 'x', true);
+        seg(ctx, x, top, x, bottom, c.fg2, 1, 'dashed', pr);
+        chip(ctx, timeLabel(xs[i]!), x, bottom + 12 * pr, c.bg2, c.chartText, pr, 'center');
+      }
+      const y = top + u.cursor.top * pr;
+      rule(ctx, left, right, y, c.fg2, 1, 'dashed', pr);
+      chip(ctx, o.fmt(u.posToVal(u.cursor.top, scale)), right + 2 * pr, y, c.bg2, c.chartText, pr, 'left');
+    }
+    ctx.restore();
+  };
+
+  return { hooks: { draw } };
+}
