@@ -3,8 +3,8 @@ import type uPlot from 'uplot';
 import { NUMERIC_FONT_FAMILY, tickMarkFormatter, timeLabel } from '../../lib/chart';
 import { chartColors, type ThemeColors } from '../colors';
 
-/** Price-axis width floor: fits "$450.00K" at 10px. */
-export const AXIS_MIN_W = 44;
+/** Value-axis width beyond its widest label: the 4px tick and a 6px gap. */
+export const AXIS_PAD = 10;
 /** Time-axis height: one 10px label row. */
 export const TIME_AXIS_H = 28;
 /** 10px numeric mono, the chart caption size. `px` scales it (device px when drawing on the canvas). */
@@ -73,26 +73,6 @@ export function timeAxis(show = true): uPlot.Axis {
     border: { show, stroke: () => colors().chartBorder, width: 1 },
     values: (_u, splits) => splits.map((s) => (s == null || !show ? '' : formatTick(s))),
   };
-}
-
-/** The window of y values that scale `scale` draws, over every visible series, or null when none has a value. */
-function extent(u: uPlot, scale: string): [number, number] | null {
-  let lo = Infinity;
-  let hi = -Infinity;
-  for (let i = 1; i < u.series.length; i++) {
-    const s = u.series[i]!;
-    if (!s.show || s.scale !== scale) continue;
-    // size() also runs inside the constructor, before setData (u.data is still empty there).
-    const col = u.data?.[i] as ArrayLike<number | null> | undefined;
-    if (!col) continue;
-    for (let j = 0; j < col.length; j++) {
-      const v = col[j];
-      if (v == null) continue;
-      if (v < lo) lo = v;
-      if (v > hi) hi = v;
-    }
-  }
-  return lo <= hi ? [lo, hi] : null;
 }
 
 interface Gutter {
@@ -173,22 +153,23 @@ export function logSplits(min: number, max: number, count: number): number[] {
   return decades.filter((_, i) => i % every === 0);
 }
 
-/** Data version of each plot: `bumpDataVersion` on every data push. Rebases (% view, x writes) never bump it. */
-export const dataVersions = new WeakMap<uPlot, number>();
-export function bumpDataVersion(u: uPlot): void {
-  dataVersions.set(u, (dataVersions.get(u) ?? 0) + 1);
+/**
+ * Width of a value axis from the labels it draws (uPlot's `values`): the widest label in the axis font plus the tick
+ * and gap. One rule for every value axis (kit charts and the price chart); 0 when no label is drawn.
+ */
+export function axisWidth(labels: readonly (string | null | undefined)[] | null): number {
+  let w = 0;
+  for (const t of labels ?? []) if (t) w = Math.max(w, measure(t));
+  return w ? Math.ceil(w) + AXIS_PAD : 0;
 }
 
 /**
- * Value axis. Its width comes from the formatted labels of the FULL data extent and is measured again only when
- * the data version bumps (a push, see `bumpDataVersion`): a range or % rebase never moves the gutter, so zoom
- * cannot feed back into the plot width. With `group`, the width is the group's widest (see `groupGutter`), so
- * linked panes and stacked charts share one plot x position. `log` lays the ticks on 1-2-5 steps (see
- * `logSplits`) and keeps them all (uPlot's log filter would drop the 2s and 5s).
+ * Value axis. Its width is the widest label it draws (see `axisWidth`), so it follows the window the user looks at.
+ * With `group`, the width is the group's widest (see `groupGutter`), so linked panes and stacked charts share one
+ * plot x position. `log` lays the ticks on 1-2-5 steps (see `logSplits`) and keeps them all (uPlot's log filter would
+ * drop the 2s and 5s).
  */
 export function valueAxis(fmt: (v: number) => string, side: 1 | 3 = 1, scale = 'y', group?: string, log = false): uPlot.Axis {
-  let seen = -1;
-  let own = AXIS_MIN_W;
   return {
     scale,
     side,
@@ -205,14 +186,8 @@ export function valueAxis(fmt: (v: number) => string, side: 1 | 3 = 1, scale = '
           filter: (_u: uPlot, splits: number[]) => splits,
         }
       : {}),
-    size: (u) => {
-      const v = dataVersions.get(u) ?? 0;
-      if (v !== seen) {
-        seen = v;
-        const ext = extent(u, scale);
-        const widest = ext ? Math.max(measure(fmt(ext[0])), measure(fmt(ext[1]))) : 0;
-        own = Math.max(AXIS_MIN_W, Math.ceil(widest) + 12);
-      }
+    size: (_u, values) => {
+      const own = axisWidth(values);
       return group ? groupGutter(group, own) : own;
     },
   };

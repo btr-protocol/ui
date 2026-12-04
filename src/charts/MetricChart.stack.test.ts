@@ -94,6 +94,11 @@ describe('paintOrder', () => {
   test('an unstacked pane keeps its declared order', () => {
     expect(ids([spec('a', [1], false), spec('b', [1], false)])).toEqual(['a', 'b']);
   });
+
+  test('a back series paints first, behind the stack and the volume in front', () => {
+    const back: MetricSeriesSpec = { ...spec('count', [1], false), back: true };
+    expect(ids([spec('vol', [1], false), back])).toEqual(['count', 'vol']);
+  });
 });
 
 describe('ownValueAt', () => {

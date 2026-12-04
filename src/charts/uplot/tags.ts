@@ -35,8 +35,13 @@ export interface TagsOpts {
   crosshair?: boolean;
   /** Dashed horizontal crosshair rule. Default true. A synced plot the pointer is not on never draws it. */
   hLine?: boolean;
-  /** Value chip on the value axis at the crosshair. Default true. Only the plot the pointer is on draws it (a synced peer never does). */
+  /** Value chip on the value axis at the crosshair. Default true. Only the plot the pointer is on draws it (a synced peer never does). Replaced by `bucket` when that is set. */
   valueChip?: boolean;
+  /**
+   * Chips on the value axis for the crosshair's bucket (index `idx` of the x data): one per entry, in its colour, nudged
+   * apart so no two overlap. Replaces the cursor's value chip. A synced peer draws its own entries.
+   */
+  bucket?: (self: uPlot, idx: number) => { value: number; text: string; color: string }[];
   /** Time chip on the time axis at the crosshair. Default true. */
   timeChip?: boolean;
   /** Value scale key. Default 'y'. */
@@ -44,6 +49,26 @@ export interface TagsOpts {
 }
 
 const LINE_DASH: Record<LineStyle, number[]> = { solid: [], dashed: DASH, dotted: [1, 3] };
+
+/**
+ * Vertical positions of `ys` (any order) pushed apart so each chip of height `h` clears the one above it, kept inside
+ * [lo, hi]. Same order out as in.
+ */
+export function nudge(ys: readonly number[], h: number, lo: number, hi: number): number[] {
+  const order = ys.map((_, i) => i).sort((a, b) => ys[a]! - ys[b]!);
+  const out = new Array<number>(ys.length);
+  let prev = -Infinity;
+  for (const k of order) {
+    out[k] = Math.max(ys[k]!, prev + h);
+    prev = out[k]!;
+  }
+  let ceil = hi;
+  for (const k of [...order].reverse()) {
+    out[k] = Math.max(lo, Math.min(out[k]!, ceil));
+    ceil = out[k]! - h;
+  }
+  return out;
+}
 
 /** Index of the entry of ascending `xs` nearest to `v` (ties go to the earlier one). */
 export function nearestIndex(xs: ArrayLike<number>, v: number): number {
@@ -153,7 +178,7 @@ export function tags(o: TagsOpts): uPlot.Plugin {
   let overlay: HTMLCanvasElement | null = null;
   let octx: CanvasRenderingContext2D | null = null;
   const drawCrosshair = (u: uPlot) => {
-    if (!crosshair && !hLine && !valueChip && !timeChip) return;
+    if (!crosshair && !hLine && !valueChip && !timeChip && !o.bucket) return;
     const src = u.ctx.canvas;
     if (!overlay) {
       overlay = document.createElement('canvas');
@@ -182,7 +207,7 @@ export function tags(o: TagsOpts): uPlot.Plugin {
     const i = nearestIndex(xs, u.posToVal(u.cursor.left, 'x'));
     if (i >= 0) {
       const x = u.valToPos(xs[i]!, 'x', true);
-      if (crosshair) seg(ctx, x, top, x, bottom, c.fg2, 1, 'dashed', pr);
+      if (crosshair) seg(ctx, x, top, x, bottom, c.crosshair, 1, 'dashed', pr);
       if (timeChip) chip(ctx, timeLabel(xs[i]!), x, bottom + 12 * pr, c.bg2, c.chartText, pr, 'center');
     }
     // A synced peer's cursor.top is a proportional position from another plot (uPlot.esm.js:5762-5765), not a value
@@ -190,8 +215,14 @@ export function tags(o: TagsOpts): uPlot.Plugin {
     // (a table-row highlight) never clears a stale one (uPlot.esm.js:3583).
     const own = u.cursor.sync?.key == null || hovered.has(u);
     const y = top + u.cursor.top * pr;
-    if (own && hLine) rule(ctx, left, right, y, c.fg2, 1, 'dashed', pr);
-    if (own && valueChip) chip(ctx, o.fmt(u.posToVal(u.cursor.top, scale)), right + 2 * pr, y, c.bg2, c.chartText, pr, 'left');
+    if (own && hLine) rule(ctx, left, right, y, c.crosshair, 1, 'dashed', pr);
+    if (o.bucket) {
+      if (i >= 0) {
+        const items = o.bucket(u, i);
+        const ys = nudge(items.map((it) => u.valToPos(it.value, scale, true)), 14 * pr, top, bottom);
+        items.forEach((it, k) => chip(ctx, it.text, right + 2 * pr, ys[k]!, it.color, c.bg1, pr, 'left'));
+      }
+    } else if (own && valueChip) chip(ctx, o.fmt(u.posToVal(u.cursor.top, scale)), right + 2 * pr, y, c.bg2, c.chartText, pr, 'left');
     ctx.restore();
   };
 
