@@ -107,6 +107,8 @@ const RAW_BUTTON_OK: Record<string, string> = {
   'src/ui/AddressField.tsx': 'inline paste/clear glyphs inside the input',
   'src/ui/WalletItemButton.tsx': 'wallet picker row',
   'src/wallet/WalletConnectTile.tsx': 'WalletConnect tile: a tall picker row with a mark grid, not an action button',
+  'src/charts/SeriesHover.tsx': "SeriesToggle: a table row's label as its hide/show toggle (aria-pressed), inline text, not an action button",
+  'src/charts/MetricChart.tsx': 'legend entries: a series label and its figure as a hide/show toggle (aria-pressed), inline text',
 };
 test('raw <button> with ad-hoc sizing must be a <Button>, unless the file is allowlisted with a reason', async () => {
   const bad: string[] = [];

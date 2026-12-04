@@ -537,3 +537,29 @@ textarea {
 [data-row][aria-current='true'] :is(.text-fg-0, .text-fg-1, .text-fg-2, .text-fg-3) {
   color: inherit;
 }
+
+/*
+ * Chart <-> table link marks (charts/SeriesHover `useLinkedRows`, MetricChart legend), written as attributes so a
+ * hover repaints no component. The emphasised row lights up, the others fade; a hidden series' row stays listed,
+ * dimmed, its figures readable. The fade is a short opacity step, none under reduced motion.
+ */
+@layer components {
+  :is([data-key], [data-series]) {
+    transition: opacity 80ms linear;
+  }
+  :is([data-key], [data-series])[data-dim] {
+    opacity: 0.35;
+  }
+  :is([data-key], [data-series])[data-emph] {
+    background-color: var(--bg-3);
+    color: var(--fg-0);
+  }
+  [data-key][data-hidden]:not([data-emph]) {
+    opacity: 0.4;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :is([data-key], [data-series]) {
+      transition: none;
+    }
+  }
+}
