@@ -221,13 +221,13 @@ export interface TableProps<Row> {
   /** Compact embedded table: keeps columns on phones and shares the chart frame. */
   variant?: 'default' | 'compact';
   className?: string;
-  /** Shared interaction bindings for linked chart rows. */
+  /** Shared interaction bindings for linked chart rows, plus `data-*` marks (`data-key`: the row's series key, see `useLinkedRows`). */
   rowProps?: (
     row: Row,
   ) => Pick<
     JSX.HTMLAttributes<HTMLElement>,
     'tabIndex' | 'onPointerEnter' | 'onPointerLeave' | 'onPointerUp' | 'onFocus' | 'onBlur'
-  >;
+  > & { [data: `data-${string}`]: string | undefined };
   /** Section heading rendered inside the frame; the search input joins it on the
    *  same row so heading + controls + table read as one object (MetricsPage idiom). */
   title?: string;
@@ -237,7 +237,8 @@ export interface TableProps<Row> {
   resetKey?: unknown;
   searchPlaceholder?: string;
   searchable?: boolean;
-  onRowClick?: (row: Row) => void;
+  /** A click on a body or pinned row; the event carries the modifiers (Alt-click = show only this series). */
+  onRowClick?: (row: Row, e: MouseEvent) => void;
   /** Makes rows selectable (master list): click / Enter / Space call it; ArrowUp/Down/Home/End move
    *  focus (roving tabindex); the row carries `aria-selected` and the `SELECTED_ROW` style. */
   onSelect?: (row: Row, key: string) => void;
@@ -660,9 +661,9 @@ export function Table<Row>({
           },
         } as const)
       : {};
-  const pick = (row: Row, key: string) => {
+  const pick = (row: Row, key: string, e: MouseEvent) => {
     onSelect?.(row, key);
-    onRowClick?.(row);
+    onRowClick?.(row, e);
   };
   const tableRole = selectable ? ({ role: 'grid', 'aria-label': title } as const) : {};
 
@@ -827,7 +828,7 @@ export function Table<Row>({
                                   key === selectedKey && SELECTED_ROW,
                                   rowClassName?.(row),
                                 )}
-                                onClick={() => pick(row, key)}
+                                onClick={(e) => pick(row, key, e)}
                               >
                                 <BodyCells columns={columns} row={row} dense compact={compact} />
                               </tr>
@@ -882,8 +883,10 @@ export function Table<Row>({
                         TABLE_ROW_BORDER,
                         'bg-bg-2 font-semibold',
                         rowProps && ROW_FOCUS,
+                        onRowClick && 'cursor-pointer',
                         rowClassName?.(row),
                       )}
+                      onClick={onRowClick && ((e) => onRowClick(row, e))}
                     >
                       <BodyCells columns={columns} row={row} compact={compact} />
                     </tr>
@@ -910,7 +913,7 @@ export function Table<Row>({
                             key === selectedKey && SELECTED_ROW,
                             rowClassName?.(row),
                           )}
-                          onClick={() => pick(row, key)}
+                          onClick={(e) => pick(row, key, e)}
                         >
                           <BodyCells columns={columns} row={row} compact={compact} />
                         </tr>
