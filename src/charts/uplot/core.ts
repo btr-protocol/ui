@@ -30,10 +30,10 @@ export interface Plot {
   destroy(): void;
 }
 
-/** Mounts a uPlot into `host` as soon as the host has a box; the handle is usable before that. */
 /** Time ticks fall on UTC boundaries, matching the UTC labels (uPlot splits in local time by default). */
 const utc = (ts: number): Date => uplotLib()!.tzDate(new Date(ts * 1e3), 'Etc/UTC');
 
+/** Mounts a uPlot into `host` once the library has loaded and the host has a box; the handle is usable before that. */
 export function mountPlot(host: HTMLElement, opts: PlotOptions, data: PlotData): Plot {
   let u: uPlot | null = null;
   let latest = data;
@@ -53,7 +53,7 @@ export function mountPlot(host: HTMLElement, opts: PlotOptions, data: PlotData):
     if (dead) return;
     const U = uplotLib();
     if (!U) {
-      loadUPlot().then(create, () => {});
+      loadUPlot().then(create, (e: unknown) => console.error('[chart] uPlot did not load', e));
       return;
     }
     const w = host.clientWidth;
