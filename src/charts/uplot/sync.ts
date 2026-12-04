@@ -5,7 +5,8 @@
  * Range sync is ours: a user range from one member is written to the others through `writeX`. Peers
  * never emit (only gestures do), and their own range fns re-fit their value axes.
  */
-import uPlot from 'uplot';
+import type uPlot from 'uplot';
+import { uplotLib } from './lib';
 import { writeXIfChanged } from './interact';
 
 /** Cursor-sync options for `cursor.sync` of every plot in the group `key`. Series focus stays local. */
@@ -15,7 +16,7 @@ export function cursorSync(key: string): uPlot.Cursor.Sync {
 
 /** The other plots of group `key`: every member but `src`. */
 export function peersOf(key: string, src: uPlot): uPlot[] {
-  return uPlot.sync(key).plots.filter((p) => p !== src);
+  return (uplotLib()?.sync(key).plots ?? []).filter((p) => p !== src);
 }
 
 /** Writes the user's x window `[min, max]` (seconds) to every other plot of `key`, never back to `src`. */

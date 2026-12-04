@@ -1,6 +1,6 @@
 /** uPlot look of the kit: the TVLC charts' axes, fonts, UTC ticks and crosshair colours, read from the live CSS tokens. */
 import type uPlot from 'uplot';
-import { NUMERIC_FONT_FAMILY, tickMarkFormatter, timeLabel } from '../../lib/chart';
+import { NUMERIC_FONT_FAMILY, tickMarkFormatter } from '../../lib/chart';
 import { chartColors, type ThemeColors } from '../colors';
 
 /** Value-axis width beyond its widest label: the 4px tick and a 6px gap. */
@@ -43,9 +43,6 @@ export function tickType(sec: number): 0 | 1 | 2 | 3 {
 
 /** Time-axis label of a UTC tick (seconds): "2026", "Dec", "Dec 4" or "12:17". */
 export const formatTick = (sec: number): string => tickMarkFormatter(sec, tickType(sec));
-
-/** Crosshair time label (seconds): "Dec 4, 12:17". */
-export const crosshairTime = (sec: number): string => timeLabel(sec);
 
 let ctx: CanvasRenderingContext2D | null | undefined;
 /** Rendered width of `text` in the axis font; a ~6px-per-glyph estimate where no canvas exists. */
