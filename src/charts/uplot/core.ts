@@ -22,7 +22,7 @@ export interface Plot {
    * rescales. Pass true for a new window or dataset. Safe before the plot mounts.
    */
   setData(data: PlotData, resetScales?: boolean): void;
-  /** Full repaint (theme colours, label sizes). */
+  /** Repaint and re-converge the axes (theme colours, gutter widths) without re-scaling: the y window stays. */
   redraw(): void;
   /** Tear down; idempotent, and safe before mount. */
   destroy(): void;
@@ -39,7 +39,9 @@ export function mountPlot(host: HTMLElement, opts: PlotOptions, data: PlotData):
     const h = host.clientHeight;
     if (u && w >= MIN_PX && h >= MIN_PX) u.setSize({ width: w, height: h });
   });
-  const unTheme = onThemeChange(() => u?.redraw());
+  // `redraw(false, true)`: the default `redraw()` re-writes x, which autoscales every y scale and drops the fitted range.
+  const repaint = () => u?.redraw(false, true);
+  const unTheme = onThemeChange(repaint);
 
   const create = () => {
     frame = 0;
@@ -63,9 +65,7 @@ export function mountPlot(host: HTMLElement, opts: PlotOptions, data: PlotData):
       latest = d;
       u?.setData(d, resetScales);
     },
-    redraw() {
-      u?.redraw();
-    },
+    redraw: repaint,
     destroy() {
       if (dead) return;
       dead = true;
