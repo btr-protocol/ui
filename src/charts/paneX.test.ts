@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { NO_VIEW, noteXWrite, pctBases, presentData, viewX } from './paneX';
+import { NO_VIEW, noteXWrite, pctBases, presentData, slid, viewX } from './paneX';
 
 const xs = [100, 160, 220, 280];
 const r = { min: 5, max: 7 };
@@ -72,5 +72,22 @@ describe('pctBases', () => {
 
   test('a gap at the window start is skipped to the next visible value', () => {
     expect(pctBases([xs, [null, 20, 30, 40]], 100, 220)).toEqual([20]);
+  });
+});
+
+describe('slid', () => {
+  const w = { from: 1_000, to: 8_000 };
+  test('the clock sliding the same window forward, or only its end, keeps the tab range', () => {
+    expect(slid(w, w)).toBe(true);
+    expect(slid(w, { from: 1_060, to: 8_060 })).toBe(true);
+    expect(slid(w, { from: 1_000, to: 8_060 })).toBe(true);
+    expect(slid(null, null)).toBe(true);
+  });
+  test('a new span, a backward or a span-long jump, or a range appearing is a new tab range', () => {
+    expect(slid(w, { from: 2_000, to: 30_000 })).toBe(false);
+    expect(slid(w, { from: 940, to: 7_940 })).toBe(false);
+    expect(slid(w, { from: 8_000, to: 15_000 })).toBe(false);
+    expect(slid(w, { from: 1_000, to: 7_000 })).toBe(false);
+    expect(slid(null, w)).toBe(false);
   });
 });
