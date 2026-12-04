@@ -107,6 +107,12 @@ function lastValue(ys: ArrayLike<number | null>): number | null {
 /** Plots the pointer is over (the ones that own the crosshair's horizontal rule and value chip). */
 const hovered = new WeakSet<uPlot>();
 
+/**
+ * Whether the pointer is over `u`'s plot area: a pointerenter/pointerleave flag kept by the `tags` plugin, so a cursor
+ * hook asks a WeakSet, never the DOM (`:hover` matching per move). False for a plot without the plugin.
+ */
+export const isHovered = (u: uPlot): boolean => hovered.has(u);
+
 export function tags(o: TagsOpts): uPlot.Plugin {
   const scale = o.scale ?? 'y';
   const crosshair = o.crosshair ?? true;
@@ -164,6 +170,8 @@ export function tags(o: TagsOpts): uPlot.Plugin {
     }
 
     for (const s of o.last ?? []) {
+      // A series the reader hid has no reading to tag.
+      if (u.series[s.idx]?.show === false) continue;
       const v = lastValue(u.data[s.idx] as ArrayLike<number | null>);
       if (v == null) continue;
       const y = u.valToPos(v, scale, true);
