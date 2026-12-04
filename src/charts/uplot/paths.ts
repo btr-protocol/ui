@@ -2,8 +2,8 @@
 import uPlot from 'uplot';
 import { withAlpha } from '../marks';
 
-/** Bars: `size` is [width fraction of the slot, max px] (uPlot's bars builder). */
-export const barsPath = (size: [number, number] = [0.6, 100]): uPlot.Series.PathBuilder => uPlot.paths.bars!({ size, align: 0 });
+/** Bars: `size` is [width fraction of the slot, max px] (uPlot's bars builder). The default leaves a 10% gap per side. */
+export const barsPath = (size: [number, number] = [0.8, 100]): uPlot.Series.PathBuilder => uPlot.paths.bars!({ size, align: 0 });
 
 /** Step line: each value holds until the next sample. */
 export const stepPath = (): uPlot.Series.PathBuilder => uPlot.paths.stepped!({ align: 1 });

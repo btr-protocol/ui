@@ -6,6 +6,8 @@ export interface ThemeColors {
   bg2: string;
   chartBorder: string;
   chartGrid: string;
+  /** Crosshair lines: quieter than the axis text. */
+  crosshair: string;
   chartText: string;
 }
 
@@ -48,6 +50,7 @@ export function chartColors(): ThemeColors {
     bg2: get('--bg-2'),
     chartBorder: get('--border-color'),
     chartGrid: get('--chart-grid'),
+    crosshair: get('--chart-crosshair'),
     // Text tokens may be non-colour shorthand; the front passes the raw value.
     chartText: s.getPropertyValue('--chart-text').trim(),
   };

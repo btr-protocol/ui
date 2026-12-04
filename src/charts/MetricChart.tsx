@@ -31,7 +31,6 @@ import {
   type Range,
   baseOptions,
   barsPath,
-  bumpDataVersion,
   cursorSync,
   fadeFill,
   formatTick,
@@ -253,8 +252,8 @@ interface PaneProps {
   resetKey: string;
   unit?: MetricUnit;
   scale: ScaleMode;
-  /** The series the pointer or a table row is on: the others fade. */
-  emphasis?: string | null;
+  /** Ids of the series the pointer or a table row is on, one per line ('' : none). The others fade. */
+  emphasis: string;
   syncId?: string;
   /** Gutter group: the widest value axis of the group sets every member's width. */
   gutter: string;
@@ -264,12 +263,33 @@ interface PaneProps {
   /** The mounted panes by index: the export reads their canvases. */
   plots: (RefObject<Plot | null> | undefined)[];
   onCursor: (ms: number | null, user: boolean) => void;
+  /** The series under the pointer on this plot (null: none): the hover emphasises it. */
+  onPick: (s: MetricSeriesSpec | null) => void;
   onRange: (min: number, max: number) => void;
   onReset?: () => void;
   /** Every pane's gesture check (`active`): a hover is held while any of them runs. */
   busy: Set<() => boolean>;
   /** A gesture of this pane has settled: the held hover is emitted. */
   onGestureEnd: () => void;
+}
+
+/** The value-axis series whose drawn point at bucket `idx` lies nearest the pointer, within a few px; null when none does. */
+const PICK_PX = 12;
+function nearestSeries(u: uPlot, idx: number, cols: PaneColumn[]): MetricSeriesSpec | null {
+  const y = u.cursor.top;
+  if (y == null || y < 0) return null;
+  let best: MetricSeriesSpec | null = null;
+  let dist = PICK_PX;
+  cols.forEach((c, k) => {
+    const v = (u.data[k + 1] as (number | null)[] | undefined)?.[idx];
+    if (c.scale !== 'y' || c.neg || v == null) return;
+    const d = Math.abs(u.valToPos(v, 'y') - y);
+    if (d < dist) {
+      dist = d;
+      best = c.spec;
+    }
+  });
+  return best;
 }
 
 /** One pane: a uPlot of its series. Rebuilt on a shape change, pushed on a data change, never rescaled by one. */
@@ -346,15 +366,19 @@ function Pane(props: PaneProps) {
     const fmt = (v: number) => {
       const q = L.current;
       const t = trimZeros(fmtIn(fmtKind, q.spans.get(`${q.index}|y`), q.unit)(v));
-      return q.narrow ? t.replace(/ bps$/, 'bp') : t;
+      return q.narrow ? t.replace(/bps$/, 'bp') : t;
     };
     const owners = overlayTagOwners(specs);
     const last: { idx: number; color: string }[] = [];
     // Read at each draw: a new emphasis only repaints.
-    const dimmed = (id: string) => L.current.emphasis != null && L.current.emphasis !== id;
+    const dimmed = (id: string) => {
+      const e = L.current.emphasis;
+      return e !== '' && !e.split('\n').includes(id);
+    };
     const series: uPlot.Series[] = cols.map((c, i) => {
       const s = c.spec;
-      const tagged = !(s.overlay && s.type === 'histogram') && s.tag !== false;
+      // A per-bucket bar has no level to project: only level series carry a last-value tag (a flow area sets `tag: false`).
+      const tagged = s.type !== 'histogram' && s.tag !== false;
       const owner = owners.get(scaleKeyOf(s));
       if (!c.neg && tagged && (owner == null || owner === s.id) && !p.narrow && !s.stack && !s.extent && c.scale === 'y')
         last.push({ idx: i + 1, color: s.color });
@@ -382,6 +406,22 @@ function Pane(props: PaneProps) {
       }
       return { ...common, stroke, width: 2, dash };
     });
+    // The value chips of one bucket: every series on the drawn value axis, in its colour. A hidden or left scale has no
+    // axis to read it on, so it gets none. A % view prints the plotted percent; any other view the series' own figure.
+    const bucketChips = (u: uPlot, idx: number) => {
+      const q = L.current;
+      const t = (u.data[0] as ArrayLike<number>)[idx]! * 1000;
+      const seen = new Set<string>();
+      const out: { value: number; text: string; color: string }[] = [];
+      cols.forEach((c, k) => {
+        const v = (u.data[k + 1] as (number | null)[] | undefined)?.[idx];
+        if (c.scale !== 'y' || v == null || seen.has(c.spec.id)) return;
+        seen.add(c.spec.id);
+        const own = q.scale === 2 ? null : ownValueAt(c.spec, t);
+        out.push({ value: v, text: fmt(own ?? v), color: c.spec.color });
+      });
+      return out;
+    };
     const it = (gesture.current = interact({
       onUserRange: (u, min, max) => {
         if (L.current.syncId) mirrorRange(L.current.syncId, u, min, max);
@@ -396,7 +436,7 @@ function Pane(props: PaneProps) {
         if (L.current.syncId) for (const p of peersOf(L.current.syncId, u)) resets.get(p)?.();
       },
       // A % view is a relative scale: no y pin (drag or axis rescale) there.
-      panY: p.scale === 2 ? 'off' : false,
+      panY: p.scale === 2 ? 'off' : true,
       onGestureEnd: () => L.current.onGestureEnd(),
       // A % view is relative to the first visible value, so it rebases on every x write, before y ranges.
       onX: (u, min, max) => {
@@ -417,7 +457,7 @@ function Pane(props: PaneProps) {
       scales,
       axes: [paneTimeAxis(L.current.showTime), hasRight ? yAxis : gutterOnly],
       series: [{}, ...series],
-      plugins: [it.plugin, tags({ fmt, last, scale: 'y', timeChip: L.current.showTime })],
+      plugins: [it.plugin, tags({ fmt, last, scale: 'y', timeChip: L.current.showTime, bucket: bucketChips })],
       hooks: {
         ready: [
           (u: uPlot) => {
@@ -426,8 +466,6 @@ function Pane(props: PaneProps) {
               const r = presetX(u);
               if (r) setX(u, r);
             });
-            // A % view draws rebased values: its gutter is measured on them, from the first write on.
-            if (L.current.scale !== 0) bumpDataVersion(u);
             apply(u);
           },
         ],
@@ -441,7 +479,10 @@ function Pane(props: PaneProps) {
         setCursor: [
           (u: uPlot) => {
             const i = u.cursor.idx;
-            L.current.onCursor(i == null || i < 0 ? null : (u.data[0] as ArrayLike<number>)[i]! * 1000, !synthetic);
+            const on = i != null && i >= 0;
+            L.current.onCursor(on ? (u.data[0] as ArrayLike<number>)[i]! * 1000 : null, !synthetic);
+            // Only the plot under the pointer picks: a synced peer's cursor is another plot's position.
+            L.current.onPick(on && u.over.matches(':hover') ? nearestSeries(u, i, cols) : null);
           },
         ],
       },
@@ -611,7 +652,7 @@ export function MetricChart({
 }: MetricChartProps) {
   const narrow = usePhone();
   const gutter = useMemo(() => syncId ?? `chart-${++chartSeq}`, [syncId]);
-  const { active, bindings } = useSeriesHover();
+  const { active, setActive, bindings } = useSeriesHover();
   const fsKey = id ?? (title ? chartKey(title) : '\0');
   const [full, setFull] = useModalRoute(fsKey);
   const [scale, setScale] = useState<ScaleMode>(0);
@@ -748,14 +789,18 @@ export function MetricChart({
     emitHover(hover.current);
   };
 
+  const onPick = (s: MetricSeriesSpec | null) => setActive(s ? { key: s.rowKey ?? s.id, seriesId: s.id } : null, 'plot');
+
   const onRange = (min: number, max: number) => {
     const emit = onViewportRef.current;
     if (!emit) return;
     emit(Math.floor(min / 60) * 60_000, Math.ceil(max / 60) * 60_000);
   };
 
-  const hasMatch = active != null && series.some((s) => active.seriesId === s.id);
-  const emphasis = hasMatch && active ? active.seriesId : null;
+  // A hover names a series by id (a legend entry) or only by its row key (a table row): the row key is the series' rowKey.
+  const matches = (s: MetricSeriesSpec) => (active?.seriesId ? active.seriesId === s.id : active?.key === (s.rowKey ?? s.id));
+  const hasMatch = active != null && series.some(matches);
+  const emphasis = hasMatch ? series.filter(matches).map((s) => s.id).join('\n') : '';
 
   if (error) {
     return (
@@ -815,7 +860,7 @@ export function MetricChart({
       {showLegend && (
       <div ref={legendRef} className="flex shrink-0 items-center gap-x-2 min-w-0 px-3 py-1 scroll-x">
           {series.slice(0, LEGEND_MAX).map((s) => {
-            const selected = hasMatch && active?.seriesId === s.id;
+            const selected = hasMatch && matches(s);
             return (
               <span
                 key={s.id}
@@ -881,6 +926,7 @@ export function MetricChart({
                 spans={spans}
                 plots={paneRefs}
                 onCursor={onCursor}
+                onPick={onPick}
                 onRange={onRange}
                 onReset={onReset}
                 busy={busy}

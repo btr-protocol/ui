@@ -56,6 +56,8 @@ export interface MetricSeriesSpec {
   negColor?: string;
   /** Drawn over a stack (solid, after its bands) without being part of it, e.g. the stack's net. */
   overlay?: boolean;
+  /** Painted first, behind every other series of its pane (a count behind a volume area). */
+  back?: boolean;
   /** Last-value tag on the axis. Default on; off for bars whose tags would clutter. */
   tag?: boolean;
   /** Extra hover text for a bucket (ms): the figures behind the plotted value. */
@@ -113,14 +115,14 @@ export function zeroCentre(lo: number, hi: number): [number, number] {
   return m > 0 && Number.isFinite(m) ? [-m, m] : [-1, 1];
 }
 
-/** Basis points, always two decimals: '4.00 bps', '0.25 bps'. */
+/** Basis points, always two decimals: '4.00bps', '0.25bps' (no space: the unit costs the axis fewer pixels). */
 export const fmtBps = (v: number) =>
-  Number.isFinite(v) ? `${Number(v.toFixed(2)).toFixed(2)} bps` : DASH;
+  Number.isFinite(v) ? `${Number(v.toFixed(2)).toFixed(2)}bps` : DASH;
 /** `fmtBps` with the decimals an axis span asks for (more than its 2dp only where the span needs them). */
 const fmtBpsAt = (v: number, decimals: number) =>
   !Number.isFinite(v) || decimals <= 2
     ? fmtBps(v)
-    : `${fixedDp(v, decimals)} bps`;
+    : `${fixedDp(v, decimals)}bps`;
 
 /** Legend / readout trim: drops the surplus span digits but keeps the ladder's 2dp, so a flat
  *  reading prints "1.00" and not "1.0000" (`trimZeros` would print "1"). */
@@ -314,8 +316,11 @@ export function paintOrder(series: MetricSeriesSpec[]): MetricSeriesSpec[] {
   }
   const out: MetricSeriesSpec[] = [];
   for (const group of byPane.values()) {
-    if (!group.some((s) => s.stack)) out.push(...group);
-    else out.push(...group.filter((s) => s.stack).reverse(), ...group.filter((s) => !s.stack));
+    const back = group.filter((s) => s.back);
+    const rest = group.filter((s) => !s.back);
+    out.push(...back);
+    if (!rest.some((s) => s.stack)) out.push(...rest);
+    else out.push(...rest.filter((s) => s.stack).reverse(), ...rest.filter((s) => !s.stack));
   }
   return out;
 }
