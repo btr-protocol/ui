@@ -1,0 +1,62 @@
+import { describe, expect, test } from 'bun:test';
+import { NO_VIEW, noteXWrite, presentData, viewX } from './paneX';
+
+const xs = [100, 160, 220, 280];
+const r = { min: 5, max: 7 };
+
+describe('noteXWrite', () => {
+  test('uPlot init before ready is not the user view', () => {
+    expect(noteXWrite(NO_VIEW, false, false, { min: 100, max: 280 })).toBe(NO_VIEW);
+  });
+
+  test('our own write is not the user view', () => {
+    expect(noteXWrite(NO_VIEW, true, true, r)).toBe(NO_VIEW);
+  });
+
+  test('a gesture or peer write after ready is the user view', () => {
+    expect(noteXWrite(NO_VIEW, true, false, r)).toEqual({ touched: true, user: r });
+  });
+});
+
+describe('viewX', () => {
+  test('a rebuilt pane keeps the previous user zoom, not the grid window', () => {
+    const v = { touched: true, user: r };
+    expect(viewX(v, { from: 1_000, to: 2_000 }, xs)).toEqual(r);
+  });
+
+  test('an untouched rebuilt pane takes the grid window', () => {
+    expect(viewX(NO_VIEW, { from: 1_000, to: 2_000 }, xs)).toEqual({ min: 1, max: 2 });
+  });
+
+  test('no window and no zoom falls back to the data extent', () => {
+    expect(viewX(NO_VIEW, null, xs)).toEqual({ min: 100, max: 280 });
+    expect(viewX(NO_VIEW, null, [100])).toBeNull();
+  });
+
+  test('init writes do not stop a rebuilt pane from taking the grid window', () => {
+    const afterInit = noteXWrite(NO_VIEW, false, false, { min: 100, max: 280 });
+    expect(viewX(afterInit, { from: 1_000, to: 2_000 }, xs)).toEqual({ min: 1, max: 2 });
+  });
+});
+
+describe('presentData', () => {
+  const data = [xs, [10, 0, null, 40]];
+
+  test('log turns zero and negative values into gaps', () => {
+    expect(presentData([xs, [10, 0, -3, 40]], 1, 0, 1e9)[1]).toEqual([10, null, null, 40]);
+  });
+
+  test('% change is against the first visible value of each series', () => {
+    const out = presentData([xs, [10, 20, null, 40]], 2, 150, 300);
+    expect(out[0]).toEqual(xs);
+    expect(out[1]).toEqual([-0.5, 0, null, 1]); // base 20 (index 1, the first value inside [150, 300])
+  });
+
+  test('% change with a zero base draws nothing', () => {
+    expect(presentData(data, 2, 150, 300)[1]).toEqual([null, null, null, null]);
+  });
+
+  test('linear passes values through', () => {
+    expect(presentData(data, 0, 0, 1e9)[1]).toEqual([10, 0, null, 40]);
+  });
+});
