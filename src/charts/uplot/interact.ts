@@ -115,12 +115,22 @@ export interface AxisPress {
  */
 export function axisScale(p: AxisPress, at: number): Range {
   const pad = Math.max(1, (p.h - 1) * 0.2);
-  const k = Math.max(0.1, (p.from + pad) / (Math.max(0, at) + pad));
-  const f = p.log ? Math.log : (v: number) => v;
-  const g = p.log ? Math.exp : (v: number) => v;
-  const c = (f(p.lo) + f(p.hi)) / 2;
-  const half = ((f(p.hi) - f(p.lo)) / 2) * k;
+  return scaleAround(p.lo, p.hi, p.log, Math.max(0.1, (p.from + pad) / (Math.max(0, at) + pad)));
+}
+
+/** [lo, hi] scaled by `k` around its centre (in log space on a log scale): k < 1 narrows, k > 1 widens. */
+export function scaleAround(lo: number, hi: number, log: boolean, k: number): Range {
+  const f = log ? Math.log : (v: number) => v;
+  const g = log ? Math.exp : (v: number) => v;
+  const c = (f(lo) + f(hi)) / 2;
+  const half = ((f(hi) - f(lo)) / 2) * k;
   return { min: g(c - half), max: g(c + half) };
+}
+
+/** The value window of one wheel step over the value axis: wheel up (deltaY < 0) narrows, down widens, the plot wheel's rate. */
+export function axisWheel(lo: number, hi: number, log: boolean, deltaY: number): Range | null {
+  const r = scaleAround(lo, hi, log, Math.exp(deltaY * 0.0015));
+  return Number.isFinite(r.min) && Number.isFinite(r.max) && r.max > r.min ? r : null;
 }
 
 export function interact(o: InteractOpts = {}): Interact {
@@ -230,7 +240,7 @@ export function interact(o: InteractOpts = {}): Interact {
 
   const onAxisDown = (e: PointerEvent) => {
     const u = self;
-    if (!u || locked || o.panY === 'off' || e.button !== 0 || e.pointerType === 'touch' || !onYAxis(u, e)) return;
+    if (!u || locked || o.panY === 'off' || e.button !== 0 || !onYAxis(u, e)) return;
     const yr = u.scales[yKey];
     if (yr?.min == null || yr.max == null) return;
     const r = u.over.getBoundingClientRect();
@@ -248,6 +258,29 @@ export function interact(o: InteractOpts = {}): Interact {
       return;
     }
     pinned = axisScale(axisDrag, u.over.getBoundingClientRect().bottom - e.clientY);
+    pinDirty = true;
+    queue(u, null, false);
+  };
+
+  /** A touch on the value axis is the axis drag's, not the page's: cancelling its touchstart keeps the page from scrolling. */
+  const onAxisTouch = (e: TouchEvent) => {
+    const u = self;
+    const t = e.touches[0];
+    if (u && t && e.touches.length === 1 && !locked && o.panY !== 'off' && onYAxis(u, t)) e.preventDefault();
+  };
+
+  /** A wheel over the value axis scales the value window (TradingView); over the plot it stays a time zoom (`onWheel`). */
+  const onAxisWheel = (e: WheelEvent) => {
+    const u = self;
+    if (!u || locked || o.panY === 'off' || axisDrag || !onYAxis(u, e)) return;
+    e.preventDefault();
+    const yr = u.scales[yKey];
+    const lo = pinned?.min ?? yr?.min;
+    const hi = pinned?.max ?? yr?.max;
+    if (lo == null || hi == null) return;
+    const r = axisWheel(lo, hi, yr?.distr === 3 && lo > 0, e.deltaY);
+    if (!r) return;
+    pinned = r;
     pinDirty = true;
     queue(u, null, false);
   };
@@ -368,6 +401,8 @@ export function interact(o: InteractOpts = {}): Interact {
           u.root.addEventListener('pointerup', onAxisUp);
           u.root.addEventListener('pointercancel', onAxisUp);
           u.root.addEventListener('dblclick', onRootDouble);
+          u.root.addEventListener('wheel', onAxisWheel, { passive: false });
+          u.root.addEventListener('touchstart', onAxisTouch, { passive: false });
         },
         destroy(u) {
           u.over.removeEventListener('wheel', onWheel);
@@ -381,6 +416,8 @@ export function interact(o: InteractOpts = {}): Interact {
           u.root.removeEventListener('pointerup', onAxisUp);
           u.root.removeEventListener('pointercancel', onAxisUp);
           u.root.removeEventListener('dblclick', onRootDouble);
+          u.root.removeEventListener('wheel', onAxisWheel);
+          u.root.removeEventListener('touchstart', onAxisTouch);
           xWriters.delete(u);
           cancelFrame();
           pointers.clear();

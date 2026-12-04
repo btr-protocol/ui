@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type uPlot from 'uplot';
 import { type MetricPaneSpec, type MetricSeriesSpec, fitRange, scaleRule } from '../metricChartMath';
-import { axisScale, createRangeGate, interact, keepX, writeX, writeXIfChanged } from './interact';
+import { axisScale, axisWheel, createRangeGate, interact, keepX, writeX, writeXIfChanged } from './interact';
 
 type Fake = {
   scales: Record<string, { min: number | null; max: number | null }>;
@@ -148,7 +148,7 @@ describe('frame-coalesced gestures', () => {
       };
       const f = fake() as Fake & { over: unknown; root: unknown };
       f.over = el;
-      f.root = el;
+      f.root = { ...el, addEventListener: () => {} };
       const ends: number[] = [];
       const it = interact({ minSpan: 1, onGestureEnd: () => ends.push(1) });
       (it.plugin.hooks!.ready as unknown as (u: uPlot) => void)(asU(f));
@@ -190,6 +190,17 @@ describe('value-axis rescale (TradingView price-scale rule)', () => {
     expect(log.min).toBeCloseTo(10 ** 0.5, 9);
     expect(log.max).toBeCloseTo(10 ** 1.5, 9);
   });
+
+  test('a wheel step scales around the centre: up narrows, down widens, log in log space', () => {
+    const up = axisWheel(3, 5, false, -100)!;
+    expect((up.min + up.max) / 2).toBeCloseTo(4, 9);
+    expect(up.max - up.min).toBeCloseTo(2 * Math.exp(-0.15), 9);
+    const down = axisWheel(3, 5, false, 100)!;
+    expect(down.max - down.min).toBeCloseTo(2 * Math.exp(0.15), 9);
+    const log = axisWheel(1, 100, true, 100)!;
+    expect(Math.sqrt(log.min * log.max)).toBeCloseTo(10, 9);
+    expect(axisWheel(3, 5, false, 1e6)).toBeNull();
+  });
 });
 
 describe('value-axis gestures, bound at ready (after the lazy uPlot load)', () => {
@@ -213,11 +224,11 @@ describe('value-axis gestures, bound at ready (after the lazy uPlot load)', () =
     f.over = node(overL, { left: 0, top: 0, right: 100, bottom: 101 });
     f.root = node(rootL, { left: 0, top: 0, right: 140, bottom: 130 });
     f.axes = [{ scale: 'x', side: 2 }, { scale: 'y', side: 1 }];
-    const it = interact({ panY: true });
+    const it = interact({ panY: true, minSpan: 1 });
     const fn = it.range(() => ({ min: 3, max: 4 }));
     (it.plugin.hooks!.ready as unknown as (u: uPlot) => void)(asU(f));
-    const ev = (x: number, y: number) => ({ clientX: x, clientY: y, button: 0, pointerId: 1, pointerType: 'mouse', target: f.root });
-    return { f, it, fn, rootL, frames, ev };
+    const ev = (x: number, y: number, pointerType = 'mouse') => ({ clientX: x, clientY: y, button: 0, pointerId: 1, pointerType, target: f.root });
+    return { f, it, fn, rootL, overL, frames, ev };
   }
 
   test('a drag on the axis area pins the rescaled window; a plot press or a time-axis press does not', () => {
@@ -247,6 +258,60 @@ describe('value-axis gestures, bound at ready (after the lazy uPlot load)', () =
       // A double-click on the axis returns to auto-scale.
       rootL.get('dblclick')!(ev(120, 50));
       expect(fn(u, 0, 1, 'y')).toEqual([3, 4]);
+    } finally {
+      globalThis.requestAnimationFrame = realRaf;
+      globalThis.cancelAnimationFrame = realCaf;
+    }
+  });
+
+  test('a touch drag on the axis rescales and its touchstart is cancelled; a touch on the plot scrolls the page', () => {
+    const realRaf = globalThis.requestAnimationFrame;
+    const realCaf = globalThis.cancelAnimationFrame;
+    try {
+      const { f, fn, rootL, frames, ev } = setup();
+      let cancelled = 0;
+      const touch = (x: number, y: number) => ({ touches: [{ clientX: x, clientY: y }], preventDefault: () => cancelled++ });
+      rootL.get('touchstart')!(touch(50, 50));
+      expect(cancelled).toBe(0);
+      rootL.get('touchstart')!(touch(120, 50));
+      expect(cancelled).toBe(1);
+      rootL.get('pointerdown')!(ev(120, 50, 'touch'));
+      rootL.get('pointermove')!(ev(120, 0, 'touch'));
+      frames[0]!();
+      const k = 71 / 121;
+      const [min, max] = fn(asU(f), 0, 1, 'y');
+      expect(min).toBeCloseTo(3.5 - 0.5 * k, 9);
+      expect(max).toBeCloseTo(3.5 + 0.5 * k, 9);
+    } finally {
+      globalThis.requestAnimationFrame = realRaf;
+      globalThis.cancelAnimationFrame = realCaf;
+    }
+  });
+
+  test('a wheel over the axis scales the value window; over the plot it is left to the time zoom', () => {
+    const realRaf = globalThis.requestAnimationFrame;
+    const realCaf = globalThis.cancelAnimationFrame;
+    try {
+      const { f, fn, rootL, overL, frames } = setup();
+      let cancelled = 0;
+      const wheel = (x: number, deltaY: number) => ({ clientX: x, clientY: 50, deltaX: 0, deltaY, preventDefault: () => cancelled++ });
+      rootL.get('wheel')!(wheel(50, -100));
+      expect(cancelled).toBe(0);
+      expect(frames.length).toBe(0);
+      rootL.get('wheel')!(wheel(120, -100));
+      rootL.get('wheel')!(wheel(120, -100));
+      expect(cancelled).toBe(2);
+      expect(frames.length).toBe(1);
+      frames[0]!();
+      // Two steps stack on the pinned window; x is written over the same window, never zoomed.
+      expect(f.writes).toEqual(['x:0-10']);
+      const [min, max] = fn(asU(f), 0, 1, 'y') as [number, number];
+      expect((min + max) / 2).toBeCloseTo(3.5, 9);
+      expect(max - min).toBeCloseTo(Math.exp(-0.3), 9);
+      // The plot's own wheel still zooms time.
+      overL.get('wheel')!(wheel(50, 100));
+      frames[1]!();
+      expect(f.scales.x!.max! - f.scales.x!.min!).toBeCloseTo(10 * Math.exp(0.15), 6);
     } finally {
       globalThis.requestAnimationFrame = realRaf;
       globalThis.cancelAnimationFrame = realCaf;
