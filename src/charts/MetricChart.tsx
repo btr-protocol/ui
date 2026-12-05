@@ -78,12 +78,13 @@ import {
   paneTable,
   pickSeries,
   plotScale,
-  rangeBands,
+  rangeBandOptions,
+  rangeEdgeColor,
+  rangeEdgeOptions,
   restingValue,
   scaleKeyOf,
   scaleRule,
   seriesShape,
-  alpha,
   strokeOf,
   syncShow,
   trimZeros,
@@ -333,8 +334,6 @@ export function paneCursor(sink: PaneCursorSink): (u: uPlot) => void {
 
 /** Line width (CSS px) an emphasised line is re-stroked at, over every other series. */
 const EMPH_WIDTH = 3;
-/** A range series' fill alpha when the spec sets no `opacity`. */
-const RANGE_FILL_ALPHA = 0.2;
 
 /**
  * Re-strokes the emphasised lines (and area edges) of a pane on top of everything, thicker, from uPlot's cached paths:
@@ -357,7 +356,7 @@ function overdraw(u: uPlot, cols: readonly PaneColumn[], emph: ReadonlySet<strin
     if (p.clip) ctx.clip(p.clip as Path2D);
     ctx.lineWidth = EMPH_WIDTH * pr;
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = strokeOf(c.spec);
+    ctx.strokeStyle = c.spec.type === 'range' ? rangeEdgeColor(c.spec, false) : strokeOf(c.spec);
     ctx.setLineDash(c.spec.dashed ? DASH.map((d) => d * pr) : []);
     ctx.stroke(p.stroke as Path2D);
     ctx.restore();
@@ -465,8 +464,7 @@ function Pane(props: PaneProps) {
       }
       if (s.type === 'range') {
         // Both edges are thin lines; the fill between them is the band of `bands` below, on the same colour.
-        const edge = () => (dimmed(s.id) ? alpha(s.color, 0.5) : s.color);
-        return { ...common, stroke: edge, width: 1, dash: s.dashed ? DASH : undefined };
+        return { ...common, ...rangeEdgeOptions(s, dimmed(s.id)), dash: s.dashed ? DASH : undefined };
       }
       const dash = s.dashed ? DASH : undefined;
       const stroke = () => (dimmed(s.id) ? dim() : strokeOf(s));
@@ -541,10 +539,7 @@ function Pane(props: PaneProps) {
       axes: [paneTimeAxis(L.current.showTime), hasRight ? yAxis : gutterOnly],
       series: [{}, ...series],
       // A range series fills between its edges (uPlot band, upper edge first); `opacity` is its fill alpha.
-      bands: rangeBands(cols).map(({ hi, lo, spec }) => {
-        const a = spec.opacity ?? RANGE_FILL_ALPHA;
-        return { series: [hi, lo], dir: -1, fill: () => alpha(spec.color, dimmed(spec.id) ? a / 2 : a) };
-      }),
+      bands: rangeBandOptions(cols, (k) => p.hidden(cols[k]!.spec), dimmed),
       plugins: [it.plugin, tags({ fmt, last, scale: 'y', timeChip: L.current.showTime, bucket: bucketChips })],
       hooks: {
         ready: [
