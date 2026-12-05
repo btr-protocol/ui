@@ -78,10 +78,12 @@ import {
   paneTable,
   pickSeries,
   plotScale,
+  rangeBands,
   restingValue,
   scaleKeyOf,
   scaleRule,
   seriesShape,
+  alpha,
   strokeOf,
   syncShow,
   trimZeros,
@@ -231,7 +233,7 @@ function inUnit(series: MetricSeriesSpec[], panes: MetricPaneSpec[], unit?: Metr
     if (kind !== 'usd') return s;
     return {
       ...s,
-      points: s.points.map((p) => ({ ...p, v: at(p.v, p.t) })),
+      points: s.points.map((p) => ({ ...p, v: at(p.v, p.t), ...(p.lo === undefined ? {} : { lo: at(p.lo, p.t) }) })),
       ...(s.resting === undefined ? {} : { resting: at(s.resting) }),
     };
   });
@@ -331,6 +333,8 @@ export function paneCursor(sink: PaneCursorSink): (u: uPlot) => void {
 
 /** Line width (CSS px) an emphasised line is re-stroked at, over every other series. */
 const EMPH_WIDTH = 3;
+/** A range series' fill alpha when the spec sets no `opacity`. */
+const RANGE_FILL_ALPHA = 0.2;
 
 /**
  * Re-strokes the emphasised lines (and area edges) of a pane on top of everything, thicker, from uPlot's cached paths:
@@ -447,7 +451,7 @@ function Pane(props: PaneProps) {
     const series: uPlot.Series[] = cols.map((c, i) => {
       const s = c.spec;
       // A per-bucket bar has no level to project: only level series carry a last-value tag (a flow area sets `tag: false`).
-      const tagged = s.type !== 'histogram' && s.tag !== false;
+      const tagged = s.type !== 'histogram' && s.type !== 'range' && s.tag !== false;
       const owner = owners.get(scaleKeyOf(s));
       if (!c.neg && tagged && (owner == null || owner === s.id) && !p.narrow && !s.stack && !s.extent && c.scale === 'y')
         last.push({ idx: i + 1, color: s.color });
@@ -458,6 +462,11 @@ function Pane(props: PaneProps) {
         const rest = c.neg && s.negColor ? s.negColor : barColorOf(s);
         const bar = () => (dimmed(s.id) ? dim() : rest);
         return { ...common, paths: barsPath(), stroke: bar, fill: bar };
+      }
+      if (s.type === 'range') {
+        // Both edges are thin lines; the fill between them is the band of `bands` below, on the same colour.
+        const edge = () => (dimmed(s.id) ? alpha(s.color, 0.5) : s.color);
+        return { ...common, stroke: edge, width: 1, dash: s.dashed ? DASH : undefined };
       }
       const dash = s.dashed ? DASH : undefined;
       const stroke = () => (dimmed(s.id) ? dim() : strokeOf(s));
@@ -531,6 +540,11 @@ function Pane(props: PaneProps) {
       scales,
       axes: [paneTimeAxis(L.current.showTime), hasRight ? yAxis : gutterOnly],
       series: [{}, ...series],
+      // A range series fills between its edges (uPlot band, upper edge first); `opacity` is its fill alpha.
+      bands: rangeBands(cols).map(({ hi, lo, spec }) => {
+        const a = spec.opacity ?? RANGE_FILL_ALPHA;
+        return { series: [hi, lo], dir: -1, fill: () => alpha(spec.color, dimmed(spec.id) ? a / 2 : a) };
+      }),
       plugins: [it.plugin, tags({ fmt, last, scale: 'y', timeChip: L.current.showTime, bucket: bucketChips })],
       hooks: {
         ready: [
