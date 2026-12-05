@@ -291,9 +291,9 @@ export const barColorOf = (spec: MetricSeriesSpec): string =>
  */
 export function stackedPoints(spec: MetricSeriesSpec, below: MetricSeriesSpec[]): MetricPoint[] {
   const base = { pos: new Map<number, number>(), neg: new Map<number, number>() };
-  if (spec.stack)
+  if (isStacked(spec))
     for (const other of below) {
-      if (!other.stack) continue;
+      if (!isStacked(other)) continue;
       for (const p of other.points) {
         if (p.v == null || !Number.isFinite(p.v)) continue;
         const side = p.v < 0 ? base.neg : base.pos;
@@ -326,8 +326,8 @@ export function paintOrder(series: MetricSeriesSpec[]): MetricSeriesSpec[] {
     const back = group.filter((s) => s.back);
     const rest = group.filter((s) => !s.back);
     out.push(...back);
-    if (!rest.some((s) => s.stack)) out.push(...rest);
-    else out.push(...rest.filter((s) => s.stack).reverse(), ...rest.filter((s) => !s.stack));
+    if (!rest.some(isStacked)) out.push(...rest);
+    else out.push(...rest.filter(isStacked).reverse(), ...rest.filter((s) => !isStacked(s)));
   }
   return out;
 }
@@ -423,15 +423,65 @@ export interface PaneColumn {
   bound?: 'lo' | 'hi';
 }
 
+/** `range` series: the fill alpha at rest (`opacity` overrides), the fill's ratio when faded, a faded edge's alpha, the edge width. */
+export const RANGE_FILL_ALPHA = 0.2;
+export const RANGE_DIM_RATIO = 0.5;
+export const RANGE_EDGE_ALPHA = 0.5;
+export const RANGE_EDGE_WIDTH = 1;
+
+/** A range never stacks, as a contributor or a receiver: its edges are its own, not a running total. */
+export const isStacked = (s: MetricSeriesSpec): boolean => s.stack === true && s.type !== 'range';
+
+/** The column index of a range series' lower edge, or -1. The one lookup of every range consumer. */
+export function loEdgeOf(cols: readonly PaneColumn[], spec: MetricSeriesSpec): number {
+  return cols.findIndex((o) => o.spec === spec && o.bound === 'lo');
+}
+
+/**
+ * One range point's edges, normalised: `hi` is the larger, `lo` the smaller, so the fill (dir -1) and the
+ * pick always read the same band whatever order the data arrives in. A null edge stays a gap.
+ */
+export function rangeEdges(p: MetricPoint): { hi: number | null; lo: number | null } {
+  if (p.v == null || p.lo == null) return { hi: p.v ?? null, lo: p.lo ?? null };
+  return { hi: Math.max(p.v, p.lo), lo: Math.min(p.v, p.lo) };
+}
+
+/** A range edge's stroke: its own colour at rest, the faded alpha when the pane dims it. Never `opacity`: the fill carries that. */
+export function rangeEdgeColor(spec: MetricSeriesSpec, dimmed: boolean): string {
+  return dimmed ? alpha(spec.color, RANGE_EDGE_ALPHA) : spec.color;
+}
+
+/** The uPlot options of one range edge column (the stroke and width; dash and common fields are the caller's). */
+export function rangeEdgeOptions(spec: MetricSeriesSpec, dimmed: boolean): { stroke: () => string; width: number } {
+  return { stroke: () => rangeEdgeColor(spec, dimmed), width: RANGE_EDGE_WIDTH };
+}
+
 /** The fill of each `range` series of a pane: the uPlot series index of its upper and lower edge (column + 1). */
 export function rangeBands(cols: readonly PaneColumn[]): { hi: number; lo: number; spec: MetricSeriesSpec }[] {
   const out: { hi: number; lo: number; spec: MetricSeriesSpec }[] = [];
   cols.forEach((c, k) => {
     if (c.bound !== 'hi') return;
-    const lo = cols.findIndex((o) => o.spec === c.spec && o.bound === 'lo');
+    const lo = loEdgeOf(cols, c.spec);
     if (lo >= 0) out.push({ hi: k + 1, lo: lo + 1, spec: c.spec });
   });
   return out;
+}
+
+/**
+ * The uPlot `bands` of a pane: one fill between each range series' two edges, upper edge first (dir -1). A band
+ * with either edge hidden is left out. `hidden` and `dimmed` take a column index and a series id.
+ */
+export function rangeBandOptions(
+  cols: readonly PaneColumn[],
+  hidden: (col: number) => boolean,
+  dimmed: (id: string) => boolean,
+): { series: [number, number]; dir: -1; fill: () => string }[] {
+  return rangeBands(cols)
+    .filter((b) => !hidden(b.hi - 1) && !hidden(b.lo - 1))
+    .map(({ hi, lo, spec }) => {
+      const a = spec.opacity ?? RANGE_FILL_ALPHA;
+      return { series: [hi, lo], dir: -1, fill: () => alpha(spec.color, dimmed(spec.id) ? a * RANGE_DIM_RATIO : a) };
+    });
 }
 
 /** Aligned columns of ascending x (`xs`), one per table; a bucket a table lacks is null. Last value wins on
@@ -484,11 +534,12 @@ export function paneTable(specs: MetricSeriesSpec[], pane: MetricPaneSpec, hidde
     const log = pane.log === true;
     const scale = plotScale(s);
     if (s.type === 'range') {
-      // Two edge columns, never stacked: the upper from `v`, the lower from `lo`.
+      // Two edge columns, never stacked: the upper and lower edges, normalised per point.
       cols.push({ spec: s, scale, neg: false, bound: 'hi' }, { spec: s, scale, neg: false, bound: 'lo' });
+      const edges = s.points.map((p) => ({ t: p.t, ...rangeEdges(p) }));
       tables.push(
-        columnOf(s.points, log, () => true),
-        columnOf(s.points.map((p) => ({ t: p.t, v: p.lo ?? null })), log, () => true),
+        columnOf(edges.map((e) => ({ t: e.t, v: e.hi })), log, () => true),
+        columnOf(edges.map((e) => ({ t: e.t, v: e.lo })), log, () => true),
       );
       continue;
     }
@@ -655,7 +706,7 @@ export function pickSeries(u: PickPlot, idx: number | null | undefined, cols: re
   const xs = u.data[0];
   const tMs = xs?.[idx] == null ? null : xs[idx]! * 1000;
   // Pass 0: unstacked overlays (painted over the stack); 1: stacked bands; 2: the other unstacked marks.
-  const pass = (s: MetricSeriesSpec) => (s.type === 'range' ? 2 : s.stack ? 1 : s.overlay ? 0 : 2);
+  const pass = (s: MetricSeriesSpec) => (isStacked(s) ? 1 : s.overlay ? 0 : 2);
   for (let p = 0; p < 3; p++) {
     for (let k = cols.length - 1; k >= 0; k--) {
       const c = cols[k]!;
@@ -663,7 +714,7 @@ export function pickSeries(u: PickPlot, idx: number | null | undefined, cols: re
       const v = at(k);
       if (v == null) continue;
       // A band is picked between its own two edges: its lower edge is the base, not zero.
-      const lower = c.bound === 'hi' ? at(cols.findIndex((o) => o.spec === c.spec && o.bound === 'lo')) : null;
+      const lower = c.bound === 'hi' ? at(loEdgeOf(cols, c.spec)) : null;
       if (c.bound === 'hi' && lower == null) continue;
       const own = p === 1 && tMs != null ? ownValueAt(c.spec, tMs) : null;
       const base = c.bound === 'hi' ? lower! : own == null ? 0 : v - own;
