@@ -7,12 +7,15 @@ import { fmtApr, fmtRatio } from '../lib/metricFormat';
 import { formatCompact, formatCurrencyCompact } from '../lib/format';
 import { DASH } from '../lib/metricPhase';
 
-export type MetricSeriesType = 'area' | 'line' | 'histogram';
+export type MetricSeriesType = 'area' | 'line' | 'histogram' | 'range';
 export type MetricValueFormat = 'usd' | 'pct' | 'yield' | 'count' | 'bps' | 'compact' | 'multiple';
 
 export interface MetricPoint {
   t: number;
+  /** A `range` series: the UPPER bound. Any other type: the value. */
   v: number | null;
+  /** A `range` series only: the LOWER bound (`v` is the upper). The band fills between the two. */
+  lo?: number | null;
   /** A part of this bucket was skipped or unmeasured: `v` understates (or is a gap), never a 0. */
   partial?: boolean;
 }
@@ -24,6 +27,7 @@ export interface MetricSeriesSpec {
   label: string;
   /** One short line on the legend entry (its tooltip): what the series does not show. */
   tip?: string;
+  /** `range`: `points` carry `lo`, and the series fills between each point's `lo` and `v` (its edges draw as thin lines). */
   type: MetricSeriesType;
   color: string;
   /** Pane index. Panes stack top to bottom and share the time scale. */
@@ -393,7 +397,7 @@ export function nonNegative(points: MetricPoint[]): boolean {
   if (r === undefined) {
     r =
       points.some((p) => p.v != null && Number.isFinite(p.v)) &&
-      points.every((p) => p.v == null || p.v >= 0);
+      points.every((p) => (p.v == null || p.v >= 0) && (p.lo == null || p.lo >= 0));
     nonNegCache.set(points, r);
   }
   return r;
@@ -415,6 +419,19 @@ export interface PaneColumn {
   spec: MetricSeriesSpec;
   scale: string;
   neg: boolean;
+  /** A `range` series' two edges: `hi` is drawn from `v`, `lo` from `lo`. Absent on every other column. */
+  bound?: 'lo' | 'hi';
+}
+
+/** The fill of each `range` series of a pane: the uPlot series index of its upper and lower edge (column + 1). */
+export function rangeBands(cols: readonly PaneColumn[]): { hi: number; lo: number; spec: MetricSeriesSpec }[] {
+  const out: { hi: number; lo: number; spec: MetricSeriesSpec }[] = [];
+  cols.forEach((c, k) => {
+    if (c.bound !== 'hi') return;
+    const lo = cols.findIndex((o) => o.spec === c.spec && o.bound === 'lo');
+    if (lo >= 0) out.push({ hi: k + 1, lo: lo + 1, spec: c.spec });
+  });
+  return out;
 }
 
 /** Aligned columns of ascending x (`xs`), one per table; a bucket a table lacks is null. Last value wins on
@@ -464,9 +481,18 @@ export function paneTable(specs: MetricSeriesSpec[], pane: MetricPaneSpec, hidde
   const cols: PaneColumn[] = [];
   const tables: { xs: number[]; ys: (number | null)[] }[] = [];
   for (const s of paintOrder(specs)) {
-    const pts = stackedPoints(s, specs.slice(0, specs.indexOf(s)).filter((o) => !hidden(o)));
     const log = pane.log === true;
     const scale = plotScale(s);
+    if (s.type === 'range') {
+      // Two edge columns, never stacked: the upper from `v`, the lower from `lo`.
+      cols.push({ spec: s, scale, neg: false, bound: 'hi' }, { spec: s, scale, neg: false, bound: 'lo' });
+      tables.push(
+        columnOf(s.points, log, () => true),
+        columnOf(s.points.map((p) => ({ t: p.t, v: p.lo ?? null })), log, () => true),
+      );
+      continue;
+    }
+    const pts = stackedPoints(s, specs.slice(0, specs.indexOf(s)).filter((o) => !hidden(o)));
     if (s.negColor && s.type === 'histogram') {
       cols.push({ spec: s, scale, neg: false }, { spec: s, scale, neg: true });
       tables.push(columnOf(pts, log, (v) => v >= 0), columnOf(pts, log, (v) => v < 0));
@@ -507,7 +533,9 @@ export interface ScaleRule {
  *  TVLC ones (12% top, 2% bottom for non-negative data, else 8%). `log` is the axis mode (pane log or the picker). */
 export function scaleRule(specs: MetricSeriesSpec[], pane: MetricPaneSpec, key: string, log = pane.log === true): ScaleRule {
   const nonNeg = specs.length > 0 && specs.every((s) => nonNegative(s.points));
-  const zeroBased = specs.some((s) => s.zeroBase === true) || specs.some((s) => s.type !== 'line' && s.zeroBase !== false);
+  // A band is not a filled area from zero: its edges open the axis, not the floor.
+  const zeroBased =
+    specs.some((s) => s.zeroBase === true) || specs.some((s) => s.type !== 'line' && s.type !== 'range' && s.zeroBase !== false);
   return {
     floorAtZero: nonNeg && zeroBased && !log && !key.startsWith('h:'),
     log,
@@ -606,7 +634,7 @@ export const LINE_PICK_PX = 8;
 export function pickSeries(u: PickPlot, idx: number | null | undefined, cols: readonly PaneColumn[], y: number | null | undefined, bands = true): MetricSeriesSpec | null {
   if (idx == null || idx < 0 || y == null || y < 0) return null;
   const at = (k: number) => {
-    if (u.series[k + 1]?.show === false || cols[k]!.spec.pick === false) return null;
+    if (k < 0 || u.series[k + 1]?.show === false || cols[k]!.spec.pick === false) return null;
     const v = u.data[k + 1]?.[idx];
     return v == null || !Number.isFinite(v) ? null : v;
   };
@@ -627,15 +655,18 @@ export function pickSeries(u: PickPlot, idx: number | null | undefined, cols: re
   const xs = u.data[0];
   const tMs = xs?.[idx] == null ? null : xs[idx]! * 1000;
   // Pass 0: unstacked overlays (painted over the stack); 1: stacked bands; 2: the other unstacked marks.
-  const pass = (s: MetricSeriesSpec) => (s.stack ? 1 : s.overlay ? 0 : 2);
+  const pass = (s: MetricSeriesSpec) => (s.type === 'range' ? 2 : s.stack ? 1 : s.overlay ? 0 : 2);
   for (let p = 0; p < 3; p++) {
     for (let k = cols.length - 1; k >= 0; k--) {
       const c = cols[k]!;
-      if (c.spec.type === 'line' || pass(c.spec) !== p) continue;
+      if (c.spec.type === 'line' || c.bound === 'lo' || pass(c.spec) !== p) continue;
       const v = at(k);
       if (v == null) continue;
+      // A band is picked between its own two edges: its lower edge is the base, not zero.
+      const lower = c.bound === 'hi' ? at(cols.findIndex((o) => o.spec === c.spec && o.bound === 'lo')) : null;
+      if (c.bound === 'hi' && lower == null) continue;
       const own = p === 1 && tMs != null ? ownValueAt(c.spec, tMs) : null;
-      const base = own == null ? 0 : v - own;
+      const base = c.bound === 'hi' ? lower! : own == null ? 0 : v - own;
       const top = u.valToPos(v, c.scale);
       let bottom = u.valToPos(base, c.scale);
       if (!Number.isFinite(bottom)) {
