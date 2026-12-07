@@ -24,6 +24,10 @@ export interface FloatingPanelProps {
   interactive?: boolean;
   /** Panel of full-bleed rows (a menu): no panel padding, rows span edge to edge and carry their own. */
   flush?: boolean;
+  /** Touch: a press held `longPressMs` opens the panel (hover has no touch equivalent). A hold
+   *  consumes its click, so the child control under the trigger does not also activate. */
+  longPress?: boolean;
+  longPressMs?: number;
   /** Classes on the trigger wrapper. */
   wrapClass?: string;
 }
@@ -44,6 +48,8 @@ export function FloatingPanel({
   tooltipMode = false,
   interactive = false,
   flush = false,
+  longPress = false,
+  longPressMs = 450,
   wrapClass,
 }: FloatingPanelProps) {
   const [visible, setVisible] = useState(false);
@@ -53,6 +59,9 @@ export function FloatingPanel({
   const [panel, setPanel] = useState<HTMLDivElement | null>(null);
   const openTimer = useRef<number>();
   const hideTimer = useRef<number>();
+  // Touch long-press: the hold opens the panel and its release must not click the control below.
+  const pressTimer = useRef<number>();
+  const longHeld = useRef(false);
   const hovers = mode !== 'click';
   // Keyboard path of an INTERACTIVE panel that holds something focusable (links, copy buttons): the
   // panel is portaled, so Tab can never reach it from the trigger. Enter / Space on the trigger
@@ -96,6 +105,7 @@ export function FloatingPanel({
   const clearTimers = () => {
     clearTimeout(openTimer.current);
     clearTimeout(hideTimer.current);
+    clearTimeout(pressTimer.current);
   };
   const scheduleHide = () => {
     clearTimeout(hideTimer.current);
@@ -199,6 +209,29 @@ export function FloatingPanel({
 
   // `pointerType` is the only thing separating a hover from a TAP: touch synthesises pointerenter
   // and never a leave, so a tooltip opened that way stayed pinned with no gesture to dismiss it.
+  // Touch-only: hold the trigger to open (a tap keeps its click on the child control). The
+  // release click is swallowed in the capture phase, before the child's own handler runs.
+  const onPressDown = (e: PointerEvent) => {
+    if (!longPress || e.pointerType === 'mouse' || e.button !== 0) return;
+    clearTimeout(pressTimer.current);
+    pressTimer.current = window.setTimeout(() => {
+      longHeld.current = true;
+      owned.current = true;
+      clearTimers();
+      setVisible(true);
+    }, longPressMs);
+  };
+  const onPressUp = () => {
+    clearTimeout(pressTimer.current);
+    // Keep the flag across the click that follows this release, then drop it.
+    if (longHeld.current) window.setTimeout(() => (longHeld.current = false), 400);
+  };
+  const onClickCapture = (e: MouseEvent) => {
+    if (!longHeld.current) return;
+    longHeld.current = false;
+    e.stopPropagation();
+  };
+
   const onEnter = (e: PointerEvent) => {
     if (e.pointerType !== 'mouse') return;
     clearTimers();
@@ -207,6 +240,7 @@ export function FloatingPanel({
   };
   const onLeave = () => {
     clearTimeout(openTimer.current);
+    clearTimeout(pressTimer.current);
     if (interactive)
       scheduleHide(); // bridge: the pointer can reach the panel and its links
     else setVisible(false);
@@ -354,6 +388,9 @@ export function FloatingPanel({
       onPointerLeave={hovers ? onLeave : undefined}
       // A pointer that vanishes (finger lifted, stylus away) fires cancel and no leave.
       onPointerCancel={hovers ? onLeave : undefined}
+      onPointerDown={hovers ? onPressDown : undefined}
+      onPointerUp={hovers ? onPressUp : undefined}
+      onClickCapture={hovers ? onClickCapture : undefined}
       onClick={onClick}
       onFocusIn={hovers ? onFocusIn : undefined}
       onFocusOut={hovers ? onFocusOut : undefined}

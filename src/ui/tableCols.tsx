@@ -1,6 +1,6 @@
 import type { TableColumn } from './Table';
 
-/** Numeric column: right-aligned monospace tabular figures (`numeric`), sortable on the raw number; `tone` colours the text (negatives red), `hint` is the header's ⓘ. */
+/** Numeric column: right-aligned monospace tabular figures (`numeric`), sortable on the raw number; `tone` colours the text (negatives red), `hint` is the header's dotted-underline definition. */
 export function numCol<R>(
   key: string,
   label: string,
