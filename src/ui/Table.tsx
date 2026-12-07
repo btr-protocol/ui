@@ -154,6 +154,7 @@ export function SortHeader({
   className,
   hint,
   hintOpen,
+  hintId,
 }: {
   label: ComponentChildren;
   sortKey: string;
@@ -163,10 +164,13 @@ export function SortHeader({
   align?: 'left' | 'right';
   className?: string;
   /** The column definition this header explains: the label carries the dotted underline and the
-   *  accessible name adds it. The tip itself opens from the header's hover, focus, or long-press
-   *  (nesting a second button would be invalid), so a click only ever sorts. */
+   *  open tip is the header's descriptor (`aria-describedby`). The tip opens from the header's
+   *  hover, focus, or long-press (nesting a second button would be invalid), so a click only ever
+   *  sorts; Enter / Space sort too, while ArrowDown / F2 enter the tip. */
   hint?: string;
   hintOpen?: boolean;
+  /** The hint panel's id: `aria-controls` / `aria-describedby` point at it while it is open. */
+  hintId?: string;
 }) {
   const on = active && dir !== null;
   const state = !on ? 'not sorted' : dir === 'asc' ? 'sorted ascending' : 'sorted descending';
@@ -174,8 +178,10 @@ export function SortHeader({
     <button
       type="button"
       onClick={() => onToggle(key)}
-      aria-label={`${typeof label === 'string' ? label : key}: ${state}. Activate to sort.${hint ? ` About: ${hint}.` : ''}`}
+      aria-label={`${typeof label === 'string' ? label : key}: ${state}. Activate to sort.`}
       aria-expanded={hint ? hintOpen : undefined}
+      aria-controls={hint && hintOpen ? hintId : undefined}
+      aria-describedby={hint && hintOpen ? hintId : undefined}
       className={cn(
         'inline-flex min-w-0 max-w-full items-center gap-1 select-none hover:text-fg-1',
         'rounded-sm uppercase tracking-wide coarse:min-h-[var(--ctl-m)]',
@@ -389,7 +395,7 @@ function HeadRow<Row>({
                     content={hint.content}
                     maxWidth="20rem"
                   >
-                    {(open) => (
+                    {(open, id) => (
                       <SortHeader
                         label={col.label}
                         sortKey={col.key}
@@ -399,6 +405,7 @@ function HeadRow<Row>({
                         align={colAlign(col) === 'right' ? 'right' : 'left'}
                         hint={hint.label}
                         hintOpen={open}
+                        hintId={id}
                       />
                     )}
                   </InfoTip>

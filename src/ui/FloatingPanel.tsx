@@ -16,6 +16,11 @@ export interface FloatingPanelProps {
   /** Hover-open delay, ms. */
   delay?: number;
   asChild?: boolean;
+  /** id on the portaled panel, so an `asChild` trigger can point aria-controls at it. */
+  panelId?: string;
+  /** The trigger is the caller's own control (a sortable header): it keeps Enter / Space, so the
+   *  panel is entered with ArrowDown / F2 instead of stealing the activation. */
+  ownsKeys?: boolean;
   arrow?: boolean;
   maxWidth?: string;
   /** Terse label look: `rounded-xs`, one line unless `maxWidth` or `interactive` asks to wrap. */
@@ -43,6 +48,8 @@ export function FloatingPanel({
   mode = 'hover',
   delay = 0,
   asChild,
+  panelId,
+  ownsKeys = false,
   arrow = true,
   maxWidth = 'auto',
   tooltipMode = false,
@@ -282,7 +289,31 @@ export function FloatingPanel({
   const isKey = (e: KeyboardEvent) => e.key === 'Enter' || e.key === ' ';
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape' && visible) setVisible(false);
-    if (!interactive || !content || !isKey(e)) return;
+    if (!interactive || !content) return;
+    // `ownsKeys` supplies the control: its Enter / Space activation belongs to it (a sortable
+    // header sorts), so the panel is entered with ArrowDown / F2 instead. Escape (above) closes
+    // it and focus stays on the trigger.
+    if (ownsKeys && (e.key === 'ArrowDown' || e.key === 'F2')) {
+      if (!visible) {
+        e.preventDefault();
+        e.stopPropagation();
+        clearTimers();
+        owned.current = true;
+        pending.current = 'up';
+        setVisible(true);
+        return;
+      }
+      const found = panel && focusable(panel);
+      if (!found) return;
+      e.preventDefault();
+      e.stopPropagation();
+      clearTimers();
+      owned.current = true;
+      found.focus();
+      return;
+    }
+    if (ownsKeys && isKey(e)) return;
+    if (!isKey(e)) return;
     // Closed: the pre-existing path, untouched (native click toggles it open). The click that
     // opens it moves focus in when the body has something to focus.
     if (!visible || !panel) {
@@ -401,6 +432,7 @@ export function FloatingPanel({
       {visible && content && (
         <Portal
           innerRef={setPanel}
+          id={panelId}
           className={panelClassName}
           style={{
             left: placed.left,

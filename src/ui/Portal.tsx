@@ -6,6 +6,8 @@ import { useEffect, useState } from 'preact/hooks';
 interface PortalProps {
   children: ComponentChildren;
   className?: string;
+  /** id on the portaled box: a trigger can point aria-controls / aria-describedby at it. */
+  id?: string;
   style?: import('preact').JSX.CSSProperties;
   containerId?: string;
   /** Ref on the portaled box - callers measure it to keep it inside the viewport. */
@@ -17,7 +19,7 @@ interface PortalProps {
  * the React/Preact hook tree - FloatingPanel content with signals/hooks otherwise
  * throws "Hook can only be invoked from render methods".
  */
-export function Portal({ children, className, style, containerId, innerRef }: PortalProps) {
+export function Portal({ children, className, id, style, containerId, innerRef }: PortalProps) {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -35,7 +37,7 @@ export function Portal({ children, className, style, containerId, innerRef }: Po
 
   return createPortal(
     // Out of the DOM frame it was declared in: tables inside keep their own frame.
-    <div ref={innerRef} className={className} style={style}>
+    <div ref={innerRef} id={id} className={className} style={style}>
       <InFrame.Provider value={false}>{children}</InFrame.Provider>
     </div>,
     host,

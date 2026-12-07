@@ -1,6 +1,6 @@
 import { cn } from '../lib/cn';
 import { type ComponentChildren, createContext } from 'preact';
-import { useContext } from 'preact/hooks';
+import { useContext, useId } from 'preact/hooks';
 import { FloatingPanel } from './FloatingPanel';
 import { InHeader } from './toolbar';
 import { Icon, type IconName } from './Icon';
@@ -52,8 +52,8 @@ export function InfoTip({
   /** Accessible name. Say what it explains ("About paid spread"), not "info". */
   label: string;
   /** Term label: the trigger is this text with a dotted underline. With `asChild`, a render prop
-   *  that receives the open state. */
-  children?: ComponentChildren | ((open: boolean) => ComponentChildren);
+   *  that receives the open state and the panel id (for `aria-controls` / `aria-describedby`). */
+  children?: ComponentChildren | ((open: boolean, panelId: string) => ComponentChildren);
   side?: 'top' | 'bottom' | 'left' | 'right';
   maxWidth?: string;
   iconClassName?: string;
@@ -69,9 +69,12 @@ export function InfoTip({
 }) {
   const inHeader = useContext(InHeader);
   const glyph = !(hideIcon ?? children != null);
+  const panelId = useId();
   return (
     <FloatingPanel
       mode={asChild ? 'hover' : 'both'}
+      panelId={panelId}
+      ownsKeys={asChild}
       longPress={asChild}
       tooltipMode
       interactive
@@ -96,7 +99,7 @@ export function InfoTip({
     >
       {(open) =>
         asChild ? (
-          (children as (open: boolean) => ComponentChildren)(open)
+          (children as (open: boolean, panelId: string) => ComponentChildren)(open, panelId)
         ) : (
           <button
             type="button"
