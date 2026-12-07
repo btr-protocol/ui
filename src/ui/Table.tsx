@@ -14,7 +14,7 @@ import { cn } from '../lib/cn';
 import type { ComponentChildren, JSX } from 'preact';
 import { useContext, useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
 import { Icon, type IconName } from './Icon';
-import { InfoTip } from './InfoBox';
+import { InfoTip, LINK } from './InfoBox';
 import { HeaderBar, InFrame, Panel } from './Panel';
 import { SearchInput } from './SearchInput';
 import type { InputProps } from './Input';
@@ -152,6 +152,9 @@ export function SortHeader({
   onToggle,
   align = 'right',
   className,
+  hint,
+  hintOpen,
+  hintId,
 }: {
   label: ComponentChildren;
   sortKey: string;
@@ -160,6 +163,14 @@ export function SortHeader({
   onToggle: (key: string) => void;
   align?: 'left' | 'right';
   className?: string;
+  /** The column definition this header explains: the label carries the dotted underline and the
+   *  open tip is the header's descriptor (`aria-describedby`). The tip opens from the header's
+   *  hover, focus, or long-press (nesting a second button would be invalid), so a click only ever
+   *  sorts; Enter / Space sort too, while ArrowDown / F2 enter the tip. */
+  hint?: string;
+  hintOpen?: boolean;
+  /** The hint panel's id: `aria-controls` / `aria-describedby` point at it while it is open. */
+  hintId?: string;
 }) {
   const on = active && dir !== null;
   const state = !on ? 'not sorted' : dir === 'asc' ? 'sorted ascending' : 'sorted descending';
@@ -168,6 +179,9 @@ export function SortHeader({
       type="button"
       onClick={() => onToggle(key)}
       aria-label={`${typeof label === 'string' ? label : key}: ${state}. Activate to sort.`}
+      aria-expanded={hint ? hintOpen : undefined}
+      aria-controls={hint && hintOpen ? hintId : undefined}
+      aria-describedby={hint && hintOpen ? hintId : undefined}
       className={cn(
         'inline-flex min-w-0 max-w-full items-center gap-1 select-none hover:text-fg-1',
         'rounded-sm uppercase tracking-wide coarse:min-h-[var(--ctl-m)]',
@@ -178,7 +192,7 @@ export function SortHeader({
     >
       {/* truncate, not wrap: a header that grows collides with its neighbour on a narrow grid
           track, and a wrapped one desynchronises the row heights. */}
-      <span className="truncate" aria-hidden>
+      <span className={cn('truncate', hint && LINK)} aria-hidden>
         {label}
       </span>
       <Icon
@@ -204,9 +218,9 @@ export interface TableColumn<Row> {
   /** Preferred header-cell width (any CSS width). Auto-layout treats it as the column's
    *  share; content can still force it wider. */
   width?: number | string;
-  /** What the column MEANS, as a ⓘ beside its heading. For a number whose shape is surprising and
-   *  correct - a coverage ratio, an APR that spans three orders of magnitude across legs - where
-   *  the explanation has to sit where the number is read and not in a doc nobody opens. */
+  /** What the column MEANS: the heading label itself carries the dotted underline (no extra glyph).
+   *  For a number whose shape is surprising and correct - a coverage ratio, an APR that spans three
+   *  orders of magnitude across legs - where the explanation has to sit where the number is read. */
   hint?: { label: string; content: ComponentChildren };
   render?: (row: Row) => JSX.Element | string | number | null;
   /** Per-cell fill (a heatmap column): the cell's background, from the row's value. */
@@ -341,6 +355,7 @@ function HeadRow<Row>({
     <tr className={DATA_TABLE_HEADER}>
       {columns.map((col) => {
         const active = sortKey === col.key && sortDir !== null;
+        const hint = col.hint;
         return (
           <th
             key={col.key}
@@ -368,27 +383,52 @@ function HeadRow<Row>({
                 colAlign(col) === 'right' && 'flex-row-reverse',
               )}
             >
+              {/* The label itself is the hint trigger (dotted underline), never a glyph beside it.
+                  A sortable header owns its click (sort): the tip opens on hover, keyboard focus
+                  and a touch long-press instead, so one gesture can never do both. A plain header
+                  has no competing click, so its tip also toggles on click. */}
               {col.sortable ? (
-                <SortHeader
-                  label={col.label}
-                  sortKey={col.key}
-                  active={active}
-                  dir={active ? sortDir : null}
-                  onToggle={onToggle}
-                  align={colAlign(col) === 'right' ? 'right' : 'left'}
-                />
+                hint ? (
+                  <InfoTip
+                    asChild
+                    label={hint.label}
+                    content={hint.content}
+                    maxWidth="20rem"
+                  >
+                    {(open, id) => (
+                      <SortHeader
+                        label={col.label}
+                        sortKey={col.key}
+                        active={active}
+                        dir={active ? sortDir : null}
+                        onToggle={onToggle}
+                        align={colAlign(col) === 'right' ? 'right' : 'left'}
+                        hint={hint.label}
+                        hintOpen={open}
+                        hintId={id}
+                      />
+                    )}
+                  </InfoTip>
+                ) : (
+                  <SortHeader
+                    label={col.label}
+                    sortKey={col.key}
+                    active={active}
+                    dir={active ? sortDir : null}
+                    onToggle={onToggle}
+                    align={colAlign(col) === 'right' ? 'right' : 'left'}
+                  />
+                )
+              ) : hint ? (
+                <InfoTip
+                  label={hint.label}
+                  content={hint.content}
+                  maxWidth="20rem"
+                >
+                  {col.label}
+                </InfoTip>
               ) : (
                 col.label
-              )}
-              {/* Outside the sort target: the header sorts on click and the hint pins on click,
-                  and the ⓘ stops the event so one gesture cannot do both. */}
-              {col.hint && (
-                <InfoTip
-                  label={col.hint.label}
-                  content={col.hint.content}
-                  maxWidth="20rem"
-                  iconClassName="w-3 h-3"
-                />
               )}
             </span>
           </th>

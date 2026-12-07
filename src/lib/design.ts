@@ -18,6 +18,9 @@ export const AMOUNT_TEXT: Record<AmountSize, string> = {
 
 export const BORDER_RADIUS = 'rounded-sm' as const;
 
+/** Tag (Badge) radius: one token step under BORDER_RADIUS, so a 16px tag is not a pill. */
+export const TAG_RADIUS = 'rounded-xs' as const;
+
 // ============================================================================
 // Size Scales
 // ============================================================================
