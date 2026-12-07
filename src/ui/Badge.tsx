@@ -1,4 +1,4 @@
-import { BORDER_RADIUS, SIZE_GAPS } from '../lib/design';
+import { SIZE_GAPS, TAG_RADIUS } from '../lib/design';
 import { cva } from '../lib/cva';
 import type { ComponentChildren, JSX } from 'preact';
 import { safeHref } from '../lib/safeHref';
@@ -24,14 +24,14 @@ export interface BadgeProps {
  *
  * Aliases: tag, chip, label, status badge, "already paired" indicator, kbd.
  *
- * Geometry is the micro tier, one step under the `xs` BUTTON scale: a tag is a label, not a
- * control, so it sits in the `text-2xs` type role (`lib/design.ts`) with a 20px height
- * (h-5) and px-1.5 horizontal padding:
+ * Geometry is the nano tier, one step under the micro tier: a tag is a label, not a control,
+ * so it sits in the `text-2xs` type role (`lib/design.ts`) with a 16px height (h-4),
+ * px-1 horizontal padding and leading-none so the text stays vertically centred:
  *
- *   height   h-5, 20px
- *   padding  px-1.5 (6px)
- *   radius   BORDER_RADIUS     rounded-sm, 8px
- *   text     text-2xs          11px
+ *   height   h-4, 16px
+ *   padding  px-1 (4px)
+ *   radius   TAG_RADIUS        rounded-xs, 5px
+ *   text     text-2xs          11px, leading-none
  *   gap      SIZE_GAPS.xs      gap-1
  *
  * Variants (colour only - geometry never varies):
@@ -44,7 +44,7 @@ export interface BadgeProps {
  *   code      the only variant that changes the FACE, for kbd and code
  */
 const badgeVariants = cva(
-  `inline-flex shrink-0 items-center justify-center font-title font-medium whitespace-nowrap h-5 px-1.5 ${SIZE_GAPS.xs} text-2xs ${BORDER_RADIUS}`,
+  `inline-flex shrink-0 items-center justify-center font-title font-medium whitespace-nowrap h-4 px-1 leading-none ${SIZE_GAPS.xs} text-2xs ${TAG_RADIUS}`,
   {
     variants: {
       variant: {
