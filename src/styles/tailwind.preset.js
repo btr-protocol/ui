@@ -145,7 +145,7 @@ export default {
           display: 'none',
         },
 
-        // Toolbar items
+        // The toolbar cell (TOOLBAR_CELL, ui/toolbar.tsx): ONE height and padding for every toolbar, header and header search.
         '.toolbar-btn': {
           height: '2rem',
           'padding-left': '0.5rem',
@@ -160,34 +160,18 @@ export default {
         },
         '@media (hover: hover)': {
           '.toolbar-btn:hover': { color: 'var(--fg-1)', 'background-color': 'var(--bg-2)' },
-          '.toolbar-item:hover': { 'background-color': 'var(--bg-2)' },
         },
-        // A finger needs the 44px (--ctl-m) target; the glyphs keep their desktop size.
+        // Touch (a finger, or a window narrower than lg) gets the 44px --ctl-m target: the same rule as the `touch` variant.
+        '@media (pointer: coarse), (max-width: 1023.98px)': {
+          '.toolbar-btn': { 'min-height': 'var(--ctl-m)', 'min-width': 'var(--ctl-m)', 'justify-content': 'center' },
+        },
         '@media (pointer: coarse)': {
           // `.tap-min` is the opt-in floor for any control smaller than --ctl-m on touch (glyphs keep size).
-          '.toolbar-btn, .toolbar-item, .tap-min': {
-            'min-height': 'var(--ctl-m)',
-            'min-width': 'var(--ctl-m)',
-            'justify-content': 'center',
-          },
+          '.tap-min': { 'min-height': 'var(--ctl-m)', 'min-width': 'var(--ctl-m)', 'justify-content': 'center' },
         },
         '.toolbar-btn-active': {
           'background-color': 'var(--bg-primary)',
           color: 'var(--fg-primary)',
-        },
-        '.toolbar-item': {
-          height: '2rem',
-          'padding-left': '0.5rem',
-          'padding-right': '0.5rem',
-          display: 'flex',
-          'align-items': 'center',
-          gap: '0.375rem',
-          'font-size': '0.75rem',
-          'font-weight': '500',
-          color: 'var(--fg-1)',
-          'border-right': '1px solid var(--border-color)',
-          'transition-property': 'background-color',
-          'transition-duration': 'var(--dur-2)',
         },
 
         // Floating panels (tooltips, popovers, dropdowns)

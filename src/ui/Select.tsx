@@ -1,7 +1,7 @@
 import { DROPDOWN_ITEM_SIZES, SIZE_CHECK, type Size } from '../lib/design';
 import type { DropdownItem, SelectionItem } from '../lib/uiTypes';
 import { BaseModal, MODAL_PADDING, type ModalSize } from './BaseModal';
-import { Button, type ButtonProps } from './Button';
+import { Button } from './Button';
 import { PageState } from './Feedback';
 import { KeyboardShortcutGroup } from './KeyboardShortcut';
 import { MaskIcon } from './MaskIcon';
@@ -11,10 +11,10 @@ import { addNotification } from '../lib/notifications';
 import { cn } from '../lib/cn';
 import { isStringIcon, isSvgPath, renderIcon } from '../lib/iconHelpers';
 import { PANEL_FIT, POPOVER_GAP, VIEWPORT_PAD } from '../lib/positioning';
-import type { ComponentChildren } from 'preact';
+import { type ComponentChildren, Fragment } from 'preact';
 import { createPortal, forwardRef } from 'preact/compat';
 import type { HTMLAttributes, Ref } from 'preact/compat';
-import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Tooltip } from './FloatingPanel';
 import { SelectedCheck } from './SelectedCheck';
 import { Icon } from './Icon';
@@ -23,6 +23,8 @@ import { FormRow } from './Primitives';
 import { useDismiss } from './useDismiss';
 import { safeHref } from '../lib/safeHref';
 import { usePhone } from '../lib/useMedia';
+import { useOpen } from '../lib/modalRoute';
+import { ToolbarItem } from './toolbar';
 
 export type { DropdownItem, SelectionItem } from '../lib/uiTypes';
 export type { SelectionGroup, SelectionLabels, SelectionSortColumn } from './selectionView';
@@ -70,32 +72,33 @@ interface DropdownProps<T = string> {
   value: T | T[];
   onChange: (value: T | T[]) => void;
   mode?: 'single' | 'multi';
-  /** Render custom trigger, or use default button */
+  /** Custom trigger markup: inside the toolbar cell, or in place of the form Button. */
   trigger?: ComponentChildren;
-  /** Label shown in default trigger */
+  /** Label shown in the default trigger when nothing is picked. */
   placeholder?: string;
-  /** Size variant */
+  /** `toolbar`: the TOOLBAR_CELL, the same cell as the chart and header tools, lit while open.
+   *  `form`: a secondary Button with a caret. */
+  variant?: 'toolbar' | 'form';
+  /** Size of the form Button. A toolbar cell is one size everywhere (TOOLBAR_CELL), so it ignores this. */
   size?: Size;
-  /** Style variant - maps to Button variant */
-  variant?: ButtonProps['variant'];
   /** Direction to open */
   side?: 'top' | 'bottom' | 'auto';
-  /** Leading icon on the default trigger. Named to match `Button.leftIcon`, and
-   *  forwarded straight to it, so a dropdown in a button group is the same
-   *  control as the buttons beside it. `adornment` is the TRAILING slot. */
+  /** Leading icon on the form trigger, forwarded to `Button.leftIcon`. */
   leftIcon?: ComponentChildren;
-  /** Additional className for trigger */
+  /** Additional className for the trigger */
   className?: string;
   /** Controlled open state */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   /** Footer content (e.g., "Clear all" button) */
   footer?: ComponentChildren;
-  /** Min width of dropdown panel */
-  minWidth?: number;
-  /** Accessible name for the trigger. Required when no visible label sits beside the control:
-   *  the trigger otherwise announces only its current value ("7d"), which does not say of what. */
-  ariaLabel?: string;
+  /** The accessible name of the trigger AND the phone sheet's title. The trigger otherwise announces
+   *  only its current value ("7d"), which does not say of what. */
+  label: string;
+  /** Glossary ⓘ shown in the phone sheet's header (an InfoTip term). */
+  info?: ComponentChildren;
+  /** The phone sheet is a history entry (`?modal=<routeKey>`): Back closes it. Desktop stays a floating list. */
+  routeKey?: string;
   /** Control rendered INSIDE the default trigger between the label and the caret - an InfoTip
    *  ⓘ explaining the current value, say. It must stop its own pointer events (InfoTip does)
    *  so touching it does not toggle the menu, and it must stay visible: the label truncates,
@@ -120,6 +123,8 @@ function releaseExclusiveOpen(id: string) {
   dropdownClosers.delete(id);
 }
 
+/** THE dropdown select. Desktop: a floating list sized to its content (at least its trigger's width).
+ *  Phones (<640px): the same rows in a bottom sheet, titled `label`, with `info` in its header. */
 export function Dropdown<T = string>({
   items,
   value,
@@ -127,33 +132,29 @@ export function Dropdown<T = string>({
   mode = 'single',
   trigger,
   placeholder = 'Select...',
+  variant = 'form',
   size = 'default',
-  variant = 'secondary',
   side = 'auto',
   leftIcon,
   className,
   open: controlledOpen,
   onOpenChange,
   footer,
-  minWidth = 120,
-  ariaLabel,
+  label,
+  info,
+  routeKey,
   adornment,
 }: DropdownProps<T>) {
-  const [internalOpen, setInternalOpen] = useState(false);
-  const [position, setPosition] = useState<{
-    top: number;
-    left: number;
-    width: number;
-    openUp: boolean;
-    minWidth?: number;
-  } | null>(null);
+  // Phones: the menu is a bottom sheet (owner rule: modal selects, no floating dropdowns). Same rows.
+  const sheet = usePhone();
+  // Uncontrolled open state. A sheet with a routeKey lives in the history, so Back closes it.
+  const [internalOpen, setInternalOpen] = useOpen(sheet ? routeKey : undefined);
+  const [position, setPosition] = useState<{ top: number; left: number; width: number; openUp: boolean } | null>(null);
   const [highlightedIndex, setHighlightedIndex] = useState<number>(-1);
   const triggerRef = useRef<HTMLButtonElement & HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const dropdownId = useId();
 
-  // Phones: the menu is a bottom sheet (owner rule: modal selects, no floating dropdowns). Same rows.
-  const sheet = usePhone();
   const isControlled = controlledOpen !== undefined;
   const isOpen = isControlled ? controlledOpen : internalOpen;
 
@@ -214,7 +215,6 @@ export function Dropdown<T = string>({
 
     const rect = triggerEl.getBoundingClientRect();
     const viewportHeight = window.innerHeight;
-    const viewportWidth = window.innerWidth;
     const spaceBelow = viewportHeight - rect.bottom;
     const spaceAbove = rect.top;
 
@@ -223,23 +223,27 @@ export function Dropdown<T = string>({
       openUp = spaceBelow < 200 && spaceAbove > spaceBelow;
     }
 
-    let left = rect.left;
-    const panelWidth = Math.max(minWidth, rect.width);
-    if (left + panelWidth > viewportWidth - VIEWPORT_PAD) {
-      left = viewportWidth - panelWidth - VIEWPORT_PAD;
-    }
-    if (left < VIEWPORT_PAD) left = VIEWPORT_PAD;
-
     setPosition({
       top: openUp ? rect.top : rect.bottom + POPOVER_GAP,
-      left,
+      left: Math.max(VIEWPORT_PAD, rect.left),
       width: rect.width,
       openUp,
-      minWidth,
     });
 
     return () => releaseExclusiveOpen(dropdownId);
-  }, [isOpen, side, minWidth, dropdownId]);
+  }, [isOpen, side, dropdownId]);
+
+  // The panel is as wide as its content, so its width is known only once it is laid out: pull it
+  // back inside the viewport after that (never past the left pad).
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!position || !panel) return;
+    const over = position.left + panel.offsetWidth - (window.innerWidth - VIEWPORT_PAD);
+    if (over > 0) {
+      const left = Math.max(VIEWPORT_PAD, position.left - over);
+      if (left !== position.left) setPosition({ ...position, left });
+    }
+  }, [position]);
 
   // Arrow/Enter navigation while open.
   useEffect(() => {
@@ -311,66 +315,73 @@ export function Dropdown<T = string>({
     }
   };
 
+  const shownLabel = getDisplayLabel();
   const itemSizeClasses = DROPDOWN_ITEM_SIZES[size] || DROPDOWN_ITEM_SIZES.default;
+  const toggleProps = {
+    onClick: toggleOpen,
+    'aria-haspopup': 'listbox' as const,
+    'aria-expanded': isOpen,
+    'aria-label': label,
+  };
 
-  const defaultTrigger = (
-    <Button
-      ref={triggerRef}
-      onClick={toggleOpen}
-      aria-haspopup="listbox"
-      aria-expanded={isOpen}
-      aria-label={ariaLabel}
-      size={size}
-      variant={variant}
-      leftIcon={leftIcon}
-      className={cn('justify-between text-left', className)}
-      rightIcon={
-        <Icon
-          name="caret-down"
-          className={cn(SIZE_CHECK[size], 'transition-transform', isOpen && 'rotate-180')}
-        />
-      }
-    >
-      <span className="flex min-w-0 flex-1 items-center gap-1 text-left">
-        <span className="truncate">{getDisplayLabel()}</span>
-        {adornment && <span className="shrink-0 inline-flex items-center">{adornment}</span>}
-      </span>
-    </Button>
-  );
-
-  // Custom triggers are arbitrary markup (icons, toolbar chips, tooltip wrappers), so the
-  // wrapper must carry the button semantics itself: without tabIndex/role/keys none of them
-  // can be opened from the keyboard, and Escape's refocus below lands on a non-focusable node.
-  // Not a <button>: several triggers nest <div>s, which is invalid phrasing content.
-  const triggerElement = trigger ? (
-    <div
-      ref={triggerRef}
-      onClick={toggleOpen}
-      onKeyDown={(e: KeyboardEvent) => {
-        if (e.key === 'Enter' || e.key === ' ' || (!isOpen && e.key === 'ArrowDown')) {
-          e.preventDefault();
-          toggleOpen();
+  const triggerElement =
+    variant === 'toolbar' ? (
+      <Tooltip content={label} side="bottom">
+        <ToolbarItem ref={triggerRef} as="button" active={isOpen} className={className} {...toggleProps}>
+          {trigger ?? shownLabel}
+          {adornment}
+        </ToolbarItem>
+      </Tooltip>
+    ) : !trigger ? (
+      <Button
+        ref={triggerRef}
+        onClick={toggleOpen}
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
+        aria-label={label}
+        size={size}
+        variant="secondary"
+        leftIcon={leftIcon}
+        className={cn('justify-between text-left', className)}
+        rightIcon={
+          <Icon
+            name="caret-down"
+            className={cn(SIZE_CHECK[size], 'transition-transform', isOpen && 'rotate-180')}
+          />
         }
-      }}
-      role="button"
-      tabIndex={0}
-      aria-haspopup="listbox"
-      aria-expanded={isOpen}
-      aria-label={ariaLabel}
-      className={cn('tap-target cursor-pointer', className)}
-    >
-      {trigger}
-    </div>
-  ) : (
-    defaultTrigger
-  );
+      >
+        <span className="flex min-w-0 flex-1 items-center gap-1 text-left">
+          <span className="truncate">{shownLabel}</span>
+          {adornment && <span className="shrink-0 inline-flex items-center">{adornment}</span>}
+        </span>
+      </Button>
+    ) : (
+      // Custom triggers are arbitrary markup, so the wrapper carries the button semantics itself:
+      // without tabIndex/role/keys none of them can be opened from the keyboard.
+      // Not a <button>: several triggers nest <div>s, which is invalid phrasing content.
+      <div
+        ref={triggerRef}
+        {...toggleProps}
+        onKeyDown={(e: KeyboardEvent) => {
+          if (e.key === 'Enter' || e.key === ' ' || (!isOpen && e.key === 'ArrowDown')) {
+            e.preventDefault();
+            toggleOpen();
+          }
+        }}
+        role="button"
+        tabIndex={0}
+        className={cn('tap-target cursor-pointer', className)}
+      >
+        {trigger}
+      </div>
+    );
 
+  const selectable = items.filter((i) => !i.disabled);
   const panelContent = (
     <>
       <div className={cn(!sheet && 'max-h-64 overflow-y-auto')}>
-        {items.map((item) => {
-          const selectableItems = items.filter((i) => !i.disabled);
-          const selectableIdx = selectableItems.findIndex((i) => i.value === item.value);
+        {items.map((item, idx) => {
+          const selectableIdx = selectable.findIndex((i) => i.value === item.value);
           const isHighlighted = selectableIdx === highlightedIndex && !item.disabled;
           const selected = isSelected(item.value);
           const disabled = item.disabled || false;
@@ -398,7 +409,7 @@ export function Dropdown<T = string>({
                 {...(item.href
                   ? { href: safeHref(item.href), target: '_blank', rel: 'noopener noreferrer' }
                   : { type: 'button', disabled })}
-                aria-label={typeof item.label === 'string' ? item.label : undefined}
+                aria-label={item.label}
                 onClick={(e: MouseEvent) => {
                   if (item.href) {
                     setOpen(false);
@@ -422,9 +433,10 @@ export function Dropdown<T = string>({
                     {renderIcon(item.icon, itemSizeClasses.icon)}
                   </span>
                 )}
-                <span className={cn(selected && !disabled && 'text-primary font-medium')}>
+                <span className={cn('truncate', selected && !disabled && 'text-primary font-medium')}>
                   {item.label}
                 </span>
+                {item.caption && <span className="min-w-0 truncate font-normal text-fg-2">{item.caption}</span>}
                 {item.detail != null && <span className="ml-auto shrink-0 pl-3 font-normal tabular-nums text-fg-2">{item.detail}</span>}
                 {item.trailing ? (
                   <div
@@ -450,18 +462,27 @@ export function Dropdown<T = string>({
             </div>
           );
 
-          if (disabled && item.tooltip) {
-            return (
-              <Tooltip key={String(item.value)} content={item.tooltip} side="left" asChild>
-                <div className="w-full">{row}</div>
-              </Tooltip>
-            );
-          }
-
-          return (
-            <div key={String(item.value)} className="w-full">
+          const heading =
+            item.group !== undefined && item.group !== items[idx - 1]?.group ? (
+              <div className="px-3 pt-2 pb-1 text-xs font-medium text-fg-3">{item.group}</div>
+            ) : null;
+          const body = (
+            <div className="w-full">
               {row}
+              {item.note && <div className="px-3 pb-2 text-xs font-normal text-fg-2">{item.note}</div>}
             </div>
+          );
+          return (
+            <Fragment key={String(item.value)}>
+              {heading}
+              {item.tooltip ? (
+                <Tooltip content={item.tooltip} side="left" asChild>
+                  {body}
+                </Tooltip>
+              ) : (
+                body
+              )}
+            </Fragment>
           );
         })}
         {items.length === 0 && (
@@ -478,9 +499,8 @@ export function Dropdown<T = string>({
     </>
   );
 
-  const title = ariaLabel ?? (typeof placeholder === 'string' ? placeholder : 'Select');
   const panel = sheet ? (
-    <BaseModal isOpen={isOpen} onClose={() => setOpen(false)} title={title} size="sm">
+    <BaseModal isOpen={isOpen} onClose={() => setOpen(false)} title={label} info={info} size="sm">
       <div ref={panelRef} data-dropdown-id={dropdownId} className="font-title">
         {panelContent}
       </div>
@@ -496,7 +516,7 @@ export function Dropdown<T = string>({
               top: position.openUp ? 'auto' : `${position.top}px`,
               bottom: position.openUp ? `${window.innerHeight - position.top + POPOVER_GAP}px` : 'auto',
               left: `${position.left}px`,
-              minWidth: `${Math.max(position.minWidth || 120, position.width)}px`,
+              minWidth: `${position.width}px`,
               // A menu sizes to its items: a footer caption must wrap, never widen the panel.
               maxWidth: `min(22rem, ${PANEL_FIT})`,
             }}

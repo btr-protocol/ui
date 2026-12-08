@@ -359,8 +359,6 @@ select[aria-invalid="true"]:focus {
 /* Enforce font-title on all interactive UI elements */
 .toolbar-btn,
 .toolbar-btn span,
-.toolbar-item,
-.toolbar-item span,
 button,
 button span,
 select,

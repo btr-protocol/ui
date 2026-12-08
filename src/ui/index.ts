@@ -11,7 +11,6 @@ export * from './classes';
 export * from './ChainSelect';
 export * from './ChainSelectModal';
 export * from './ChainMultiSelect';
-export * from './ClickMenu';
 export * from './CloseButton';
 export * from './ConfirmSheet';
 export * from './Divider';

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { render } from 'preact-render-to-string';
-import { AddressDisplay, ClickMenu, KeyValueTable, PageHeader, PageShell, Notice, NoticeSlot, Table, groupNotices, pickNotice, shortAddr, shortHex } from '../src';
+import { AddressDisplay, KeyValueTable, PageHeader, PageShell, Notice, NoticeSlot, Table, groupNotices, pickNotice, shortAddr, shortHex } from '../src';
 import { click, key, mount, until, useDom } from './dom';
 
 const ADDR = '0x4B1D26DD52Ec0e5285BFC9f2C1DE314074801521';
@@ -98,35 +98,6 @@ test('KeyValueTable is a .surface whose rounded-lg is the nesting token (preset:
 });
 
 useDom();
-test('ClickMenu: focus first item on open, arrows rove, Home/End, Esc returns focus to the trigger', async () => {
-  const picked: string[] = [];
-  const { host, unmount } = mount(
-    <ClickMenu trigger={<button type="button" id="trg">Menu</button>} items={[{ id: 'a', label: 'A', onSelect: () => picked.push('a') }, { id: 'b', label: 'B', disabled: true }, { id: 'c', label: 'C' }]} />,
-  );
-  const trg = host.querySelector<HTMLElement>('#trg')!;
-  trg.focus();
-  click(trg);
-  await until(() => !!document.querySelector('[role=menu]'));
-  const items = () => [...document.querySelectorAll<HTMLElement>('[role=menuitem]')];
-  expect(document.activeElement).toBe(items()[0]!);
-  const menu = document.querySelector('[role=menu]')!;
-  key(menu, 'ArrowDown');
-  expect(document.activeElement).toBe(items()[2]!); // disabled B skipped
-  key(menu, 'ArrowDown');
-  expect(document.activeElement).toBe(items()[0]!); // wraps
-  key(menu, 'End');
-  expect(document.activeElement).toBe(items()[2]!);
-  key(menu, 'Home');
-  expect(document.activeElement).toBe(items()[0]!);
-  key(menu, 'ArrowUp');
-  expect(document.activeElement).toBe(items()[2]!);
-  key(document, 'Escape');
-  await until(() => !document.querySelector('[role=menu]'));
-  expect(document.querySelector('[role=menu]')).toBeNull();
-  expect(document.activeElement).toBe(trg);
-  unmount();
-});
-
 test('Notice action: a toggle exposes aria-pressed', () => {
   const { host, unmount } = mount(<Notice tone="error" action={{ label: 'Acknowledge', onClick: () => {}, pressed: true }}>x</Notice>);
   expect(host.querySelector('button')!.getAttribute('aria-pressed')).toBe('true');

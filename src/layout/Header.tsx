@@ -147,7 +147,7 @@ export function Header({
               value={more.find((i) => isActive(i.path))?.path ?? ''}
               onChange={(next) => onNavigate(next as string)}
               size="sm"
-              minWidth={160}
+              label={moreLabel}
               side="bottom"
               trigger={
                 <span

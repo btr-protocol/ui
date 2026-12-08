@@ -98,7 +98,6 @@ const RAW_BUTTON_OK: Record<string, string> = {
   'src/ui/selectionView.tsx': 'list rows, section headings and the +/check mark of a row',
   'src/ui/SelectionList.tsx': 'filter chip remove and funnel glyph buttons in the search field',
   'src/ui/Select.tsx': 'listbox options and picker rows, not actions',
-  'src/ui/ClickMenu.tsx': 'menu items (role=menuitem rows)',
   'src/ui/TabStrip.tsx': 'pin / close glyph buttons inside a tab',
   'src/ui/Expandable.tsx': 'disclosure header',
   'src/ui/InfoBox.tsx': 'inline help trigger glyph',
@@ -142,7 +141,8 @@ test('Button sizes are the scale of lib/design.ts only', async () => {
 });
 
 test('no Dropdown popup in screens: pickers are modals (SelectModal / MultiSelectModal / SelectionModal)', async () => {
-  const allowed = new Set(['src/ui/Select.tsx']); // the definition; the nav "More" menu of Header is the one remaining use (a menu, not a picker)
+  // The definition; the nav "More" menu of Header (a menu, not a picker); and the chart header tools (ScalePick / ExportPick: toolbar cells, not screen pickers).
+  const allowed = new Set(['src/ui/Select.tsx', 'src/charts/ChartTools.tsx']);
   const bad: string[] = [];
   for (const f of files) if (!allowed.has(f) && f !== 'src/layout/Header.tsx' && /<Dropdown\b/.test(await read(f))) bad.push(f);
   expect(bad).toEqual([]);
