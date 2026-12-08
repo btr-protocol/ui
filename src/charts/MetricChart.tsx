@@ -8,7 +8,7 @@
  * window change drops the user's zoom; a data push keeps it. Only a gesture emits a user range.
  */
 import type uPlot from 'uplot';
-import { effect } from '@preact/signals';
+import { effect, useSignal } from '@preact/signals';
 import type { RefObject } from 'preact';
 import { memo } from 'preact/compat';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -22,6 +22,7 @@ import { Tooltip } from '../ui/FloatingPanel';
 import { HeaderBar } from '../ui/Panel';
 import { DataSpinner } from '../ui/Spinner';
 import { ExpandCell } from '../ui/toolbar';
+import { ChartReadout } from './ChartReadout';
 import { ChartShell } from './ChartShell';
 import { ExportPick, ScalePick } from './ChartTools';
 import { NO_VIEW, type ScaleMode, type XView, noteXWrite, pctBases, presentColumn, slid, viewX } from './paneX';
@@ -219,6 +220,14 @@ export interface MetricUnit {
 function fmtIn(kind: MetricValueFormat, span: number | undefined, unit?: MetricUnit): (v: number) => string {
   const f = formatter(kind, span);
   return unit && kind === 'usd' ? (v) => `${f(v).replace('$', '')} ${unit.suffix}` : f;
+}
+
+/** The figure formatter of one series (legend, readout): its own format, else its pane's, in the chart's unit. */
+function seriesFmt(s: MetricSeriesSpec, panes: MetricPaneSpec[], spans: Map<string, number>, unit?: MetricUnit): (v: number) => string {
+  const pane = panes[s.pane ?? 0] ?? {};
+  const kind = s.format ?? (s.scale === 'left' ? pane.leftFormat : pane.format) ?? pane.format ?? 'usd';
+  const span = spans.get(`${s.pane ?? 0}|${plotScale(s)}`);
+  return (v) => trimZeros(fmtIn(kind, span, unit)(v));
 }
 
 /** The series in the accounting unit (usd-format series only). */
@@ -903,10 +912,7 @@ function MetricChartView({
       const node = nodes.get(s.id);
       if (!node) continue;
       const raw = ms != null ? ownValueAt(s, ms) : restingValue(s, at);
-      const pane = panes[s.pane ?? 0] ?? {};
-      const fmtKind = s.format ?? (s.scale === 'left' ? pane.leftFormat : pane.format) ?? pane.format ?? 'usd';
-      const span = spans.get(`${s.pane ?? 0}|${plotScale(s)}`);
-      node.textContent = legendReadout(raw, (v) => trimZeros(fmtIn(fmtKind, span, unit)(v)));
+      node.textContent = legendReadout(raw, seriesFmt(s, panes, spans, unit));
       const entry = node.parentElement;
       if (entry && s.detail) {
         const d = ms != null ? s.detail(ms) : null;
@@ -921,7 +927,12 @@ function MetricChartView({
   // One frame of the sync group carries every legend paint, hover emit, pick and emphasis redraw of its charts.
   const paintRef = useRef(paint);
   paintRef.current = paint;
-  const paintTask = useRef(() => paintRef.current(hover.current)).current;
+  // The floating readout reads the same bucket as the legend: one signal write per frame, null at rest.
+  const readAt = useSignal<number | null>(null);
+  const paintTask = useRef(() => {
+    readAt.value = hover.current;
+    paintRef.current(hover.current);
+  }).current;
   // The hover leaves through one emit per frame: the tab's callback and the group's hover-time signal.
   const emitTask = useRef(() => {
     const ms = pending.current;
@@ -1158,6 +1169,7 @@ function MetricChartView({
             ))}
           </div>
         )}
+        {hasData && <ChartReadout at={readAt} series={shown} hidden={hidden} fmtOf={(s) => seriesFmt(s, panes, spans, unit)} />}
       </ChartShell>
     </div>
   );
