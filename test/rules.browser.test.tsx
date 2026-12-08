@@ -155,7 +155,44 @@ t('Tab strip: a tab wider than the strip scrolls, its label is not ellipsized', 
   expect(m.cut).toBe(false);
 });
 
-t('SelectedCheck: the same 16 px trailing mark in Dropdown, exposed to AT', async () => {
+t('Dropdown: row edges and ring', async () => {
+  for (const light of [false, true]) {
+    const page = await open('dropdown', { light });
+    await page.getByRole('button').first().click();
+    const rows = page.locator('[data-dropdown-id] button[aria-label]');
+    await rows.first().waitFor();
+    await rows.nth(1).hover();
+    const g = await page.evaluate(() => {
+      const panel = document.querySelector('[data-dropdown-id]') as HTMLElement;
+      const pr = panel.getBoundingClientRect();
+      const inL = pr.left + panel.clientLeft, inR = pr.right - panel.clientLeft;
+      const rowEls = [...panel.querySelectorAll<HTMLElement>('button[aria-label]')].map((b) => b.parentElement!.getBoundingClientRect());
+      return { rows: rowEls.map((r) => ({ l: r.left - inL, r: inR - r.right })), top: rowEls[0]!.top - (pr.top + panel.clientTop), bottom: pr.bottom - panel.clientTop - rowEls.at(-1)!.bottom };
+    });
+    for (const r of g.rows) { expect(Math.abs(r.l)).toBeLessThan(0.5); expect(Math.abs(r.r)).toBeLessThan(0.5); }
+    expect(Math.abs(g.top)).toBeLessThan(0.5);
+    expect(Math.abs(g.bottom)).toBeLessThan(0.5);
+    // Keyboard focus on the first and the last enabled row: the ring (outline) lies inside the panel, nothing of it is clipped.
+    await page.keyboard.press('ArrowDown'); // keyboard modality, so :focus-visible matches
+    for (const idx of [0, 1]) {
+      const ring = await page.evaluate((i) => {
+        const el = document.querySelectorAll<HTMLElement>('[data-dropdown-id] button[aria-label]')[i]!;
+        el.focus();
+        if (document.activeElement !== el) throw new Error('focus is not on the expected row');
+        const cs = getComputedStyle(el);
+        const panel = document.querySelector('[data-dropdown-id]') as HTMLElement;
+        const r = el.parentElement!.getBoundingClientRect(), pr = panel.getBoundingClientRect();
+        const off = parseFloat(cs.outlineOffset), w = parseFloat(cs.outlineWidth);
+        return { visible: cs.outlineStyle !== 'none' && w > 0, off, w, inside: r.left - off - w >= pr.left - 0.5 && r.right + off + w <= pr.right + 0.5 && r.top - off - w >= pr.top - 0.5 && r.bottom + off + w <= pr.bottom + 0.5 };
+      }, idx);
+      expect(ring.visible).toBe(true);
+      expect(ring.inside, JSON.stringify(ring)).toBe(true);
+    }
+    await shot(page, `dropdown-rows-1440-${light ? 'light' : 'dark'}`);
+  }
+});
+
+t('SelectedCheck 16px in Dropdown', async () => {
   const marks: { w: number; h: number; color: string; trailing: boolean; cls: string }[] = [];
   const read = (page: Page, rowSel: string) => page.locator(rowSel).evaluate((row) => {
     const c = row.querySelector('[data-selected-check]') as SVGElement;
