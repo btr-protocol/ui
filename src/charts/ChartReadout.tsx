@@ -49,7 +49,7 @@ export function ChartReadout({ readout }: ChartReadoutProps) {
         {r.rest && <span>latest</span>}
       </div>
       <div
-        className={cn('mt-0.5 grid gap-x-3', twoColumns && 'grid-flow-col')}
+        className={cn('mt-0.5 grid auto-cols-[minmax(0,1fr)] gap-x-3', twoColumns && 'grid-flow-col')}
         style={twoColumns ? { gridTemplateRows: `repeat(${Math.ceil(cells / 2)}, auto)` } : undefined}
       >
         {drawn.slice(0, cut).map((row) => (
