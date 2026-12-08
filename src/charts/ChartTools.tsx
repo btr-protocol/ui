@@ -3,6 +3,7 @@ import type { DropdownItem } from '../lib/uiTypes';
 import { downloadText } from '../lib/download';
 import { Dropdown } from '../ui/Select';
 import { Icon } from '../ui/Icon';
+import { TOOLBAR_ICON } from '../ui/toolbar';
 import type { ScaleMode } from './paneX';
 import { colors } from './uplot';
 
@@ -82,6 +83,7 @@ export function ExportPick({ filename, csv, json, canvases, hasRows = () => true
       value={'' as ExportFormat}
       onChange={(f) => run(f as ExportFormat)}
       side="bottom"
+      className={TOOLBAR_ICON}
       trigger={<Icon name="download" className="h-4 w-4" />}
     />
   );

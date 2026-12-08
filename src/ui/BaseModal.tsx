@@ -77,6 +77,9 @@ export interface BaseModalProps {
   footerControls?: ComponentChildren;
   /** One width scale for every modal. Full-bleed below `sm` regardless. */
   size?: ModalSize;
+  /** Phone height (below `sm`): true = the full viewport, top-anchored; false = a content-height bottom sheet (max 90dvh).
+   *  Default: full for a search header (`headerType="input"`), the sheet a long list needs. */
+  fill?: boolean;
   /** For headerType='input': placeholder text */
   placeholder?: string;
   /** For headerType='input': controlled value */
@@ -121,6 +124,7 @@ export function BaseModal({
   footerContent,
   footerControls,
   size = 'lg',
+  fill,
   placeholder,
   searchValue,
   onSearchChange,
@@ -139,6 +143,7 @@ export function BaseModal({
   const inputRef = useRef<HTMLInputElement>(null);
   const titleId = useId();
   const isSearch = header && headerType === 'input';
+  const fullHeight = fill ?? isSearch;
 
   // Stay mounted through the exit animation (`modal-out` / `sheet-out`, index.css).
   const [mounted, setMounted] = useState(isOpen);
@@ -300,7 +305,7 @@ export function BaseModal({
           // Below `sm`: bottom sheet (search: full-height, top-anchored so the keyboard never
           // clips the field). `--sat`/`--sab` keep it clear of the status bar / gesture bar.
           'max-sm:left-0 max-sm:translate-x-0 max-sm:translate-y-0 max-sm:border-x-0 max-sm:border-b-0',
-          isSearch
+          fullHeight
             ? 'max-sm:top-0 max-sm:h-[calc(100*var(--dvh))] max-sm:max-h-none max-sm:rounded-none max-sm:border-t-0 max-sm:pt-[var(--sat)]'
             : 'max-sm:top-auto max-sm:bottom-0 max-sm:max-h-[calc(90*var(--dvh))] max-sm:rounded-t-[inherit]',
           !hasFooter && 'max-sm:pb-[var(--sab)]',

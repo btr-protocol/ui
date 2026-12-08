@@ -242,3 +242,15 @@ test('the close fallback never flushes onto the modal entry: a back that has not
   history.replaceState({}, '', before);
   unmount();
 });
+
+test('Phone sheet: a long list fills the screen, a short one is a content-height bottom sheet', () => {
+  for (const [n, full] of [[15, true], [3, false]] as const) {
+    const list = Array.from({ length: n }, (_, i) => ({ value: `v${i}`, label: `Opt ${i}` }));
+    const { host, unmount } = mount(<SelectModal routeKey={`fill-${n}`} label="Currency" items={list} value="v0" onChange={() => {}} />);
+    click(trigger(host));
+    const card = dialog()!;
+    expect(card.className).toContain(full ? 'max-sm:top-0' : 'max-sm:bottom-0');
+    expect(card.className).toContain(full ? 'max-sm:h-[calc(100*var(--dvh))]' : 'max-sm:max-h-[calc(90*var(--dvh))]');
+    unmount();
+  }
+});

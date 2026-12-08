@@ -10,6 +10,7 @@ import {
   placePanel,
 } from '../src/lib/positioning';
 import { FloatingPanel, Popover, Tooltip } from '../src/ui/FloatingPanel';
+import { InfoTip } from '../src/ui/InfoBox';
 import { act, click, key, mount, useDom } from './dom';
 
 useDom();
@@ -200,4 +201,18 @@ test('panel child rule is :where', async () => {
   expect(css).toMatch(/:where\(\.floating-panel\) \* \{[^}]*max-width:\s*100%/);
   expect(css).not.toContain('.floating-panel *');
   expect(css).toMatch(/\.floating-panel\s*\{[^}]*overflow-wrap:\s*anywhere/);
+});
+
+test('the anchor is content-sized: a flex row cannot stretch the gap origin', () => {
+  // A stretched wrapper put the ⓘ's gap 10 px lower (measured from the row's bottom, not the glyph).
+  const tip = mount(<InfoTip label="About metric views" content="tip">Term</InfoTip>);
+  expect(tip.host.querySelector('span')!.className).toContain('self-center');
+  tip.unmount();
+  const tooltip = mount(<Tooltip content="tip"><button>x</button></Tooltip>);
+  expect(tooltip.host.querySelector('span')!.className).toContain('self-center');
+  tooltip.unmount();
+  // A sortable header (asChild) fills its cell: it keeps the stretch on purpose.
+  const cell = mount(<FloatingPanel asChild mode="hover" content="tip">{() => <th>x</th>}</FloatingPanel>);
+  expect(cell.host.querySelector('span')!.className).not.toContain('self-center');
+  cell.unmount();
 });

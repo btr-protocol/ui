@@ -6,6 +6,9 @@ import { Icon } from './Icon';
 /** One toolbar cell (chart toolbar, depth toolbar, header buttons): h-8 (`.toolbar-btn` in the preset), text-xs, one line box. */
 export const TOOLBAR_CELL = 'toolbar-btn gap-1 text-xs leading-4 whitespace-nowrap';
 
+/** THE icon-only cell (export, expand): the `--ctl-m` square whatever its divider. Border-box, so the 1 px divider sits inside the square instead of widening it. */
+export const TOOLBAR_ICON = 'w-[var(--ctl-m)] justify-center';
+
 /** THE header title (chart, table, panel): the toolbar cell's size, so a title never outsizes its row. */
 export const HEADER_TITLE = 'font-title text-xs font-semibold text-fg-0';
 
@@ -57,8 +60,8 @@ export function HeaderText({ className, title, children }: { className?: string;
 export function ExpandCell({ href, onClick, label, open }: { href?: string; onClick?: (e: MouseEvent) => void; label: string; open?: boolean }) {
   const icon = <Icon name={open ? 'x' : 'corners-out'} className="h-4 w-4" />;
   return href ? (
-    <ToolbarItem as="a" href={href} target="_blank" rel="noopener noreferrer" aria-label={label} onClick={onClick} divider={false}>{icon}</ToolbarItem>
+    <ToolbarItem as="a" href={href} target="_blank" rel="noopener noreferrer" aria-label={label} onClick={onClick} divider={false} className={TOOLBAR_ICON}>{icon}</ToolbarItem>
   ) : (
-    <ToolbarItem aria-label={label} aria-expanded={open} onClick={onClick} divider={false}>{icon}</ToolbarItem>
+    <ToolbarItem aria-label={label} aria-expanded={open} onClick={onClick} divider={false} className={TOOLBAR_ICON}>{icon}</ToolbarItem>
   );
 }

@@ -6,7 +6,7 @@ import { Button } from '../src/ui/Button';
 import { InfoTip } from '../src/ui/InfoBox';
 import { Dropdown } from '../src/ui/Select';
 import { HeaderBar } from '../src/ui/Panel';
-import { ExpandCell, InHeader, TOOLBAR_CELL } from '../src/ui/toolbar';
+import { ExpandCell, InHeader, TOOLBAR_CELL, TOOLBAR_ICON } from '../src/ui/toolbar';
 import { SearchInput } from '../src/ui/SearchInput';
 import { act, click, key, mount, until, useDom } from './dom';
 
@@ -267,4 +267,19 @@ test('Dropdown: glossary placement', () => {
   } finally {
     window.matchMedia = real;
   }
+});
+
+test('Icon-only cells: export trigger and expand cell share the TOOLBAR_ICON square', () => {
+  const { host, unmount } = mount(
+    <div>
+      <ExportPick filename="x" csv={() => ''} json={() => '{}'} canvases={() => []} />
+      <ExpandCell label="Full size" onClick={() => {}} />
+    </div>,
+  );
+  const exp = host.querySelector<HTMLElement>('button[aria-label="Export"]')!;
+  const full = host.querySelector<HTMLElement>('button[aria-label="Full size"]')!;
+  for (const el of [exp, full]) expect(el.className).toContain(TOOLBAR_ICON);
+  // No caret or label padding on the icon cells: the square is the only size they take.
+  expect(exp.textContent).toBe('');
+  unmount();
 });
