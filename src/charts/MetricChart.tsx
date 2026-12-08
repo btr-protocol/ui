@@ -26,6 +26,7 @@ import { ChartReadout } from './ChartReadout';
 import { ChartShell } from './ChartShell';
 import { ExportPick, ScalePick } from './ChartTools';
 import { NO_VIEW, type ScaleMode, type XView, noteXWrite, pctBases, presentColumn, slid, viewX } from './paneX';
+import { type Readout, readoutRows } from './readout';
 import {
   DASH,
   type Interact,
@@ -71,8 +72,6 @@ import {
   formatter,
   hiddenBy,
   hideKey,
-  latestActiveTime,
-  legendReadout,
   legendValueNodes,
   overlayTagOwners,
   ownValueAt,
@@ -82,7 +81,6 @@ import {
   rangeBandOptions,
   rangeEdgeColor,
   rangeEdgeOptions,
-  restingValue,
   scaleKeyOf,
   scaleRule,
   seriesShape,
@@ -903,22 +901,24 @@ function MetricChartView({
   const busy = useRef(new Set<() => boolean>()).current;
   const hoverHeld = useRef(false);
 
+  // The readout is the one figure source: the legend prints each row's text, the floating box reads the signal.
+  const readout = useSignal<Readout | null>(null);
   const paint = (ms: number | null) => {
+    const r = readoutRows({ series: shown, hidden, at: ms, fmtOf: (s) => seriesFmt(s, panes, spans, unit) });
+    readout.value = r;
     const el = legendRef.current;
     if (!el) return;
-    const at = latestActiveTime(shown);
     const nodes = legendValueNodes(el);
+    for (const row of r.rows) {
+      const node = nodes.get(row.id);
+      if (node) node.textContent = row.text;
+    }
     for (const s of shown) {
-      const node = nodes.get(s.id);
-      if (!node) continue;
-      const raw = ms != null ? ownValueAt(s, ms) : restingValue(s, at);
-      node.textContent = legendReadout(raw, seriesFmt(s, panes, spans, unit));
-      const entry = node.parentElement;
-      if (entry && s.detail) {
-        const d = ms != null ? s.detail(ms) : null;
-        if (d) entry.title = d;
-        else entry.removeAttribute('title');
-      }
+      const entry = nodes.get(s.id)?.parentElement;
+      if (!entry || !s.detail) continue;
+      const d = ms != null ? s.detail(ms) : null;
+      if (d) entry.title = d;
+      else entry.removeAttribute('title');
     }
   };
   // The strip mounts with the full-size view or without a linked table: its figures are painted then too.
@@ -927,12 +927,7 @@ function MetricChartView({
   // One frame of the sync group carries every legend paint, hover emit, pick and emphasis redraw of its charts.
   const paintRef = useRef(paint);
   paintRef.current = paint;
-  // The floating readout reads the same bucket as the legend: one signal write per frame, null at rest.
-  const readAt = useSignal<number | null>(null);
-  const paintTask = useRef(() => {
-    readAt.value = hover.current;
-    paintRef.current(hover.current);
-  }).current;
+  const paintTask = useRef(() => paintRef.current(hover.current)).current;
   // The hover leaves through one emit per frame: the tab's callback and the group's hover-time signal.
   const emitTask = useRef(() => {
     const ms = pending.current;
@@ -1169,7 +1164,7 @@ function MetricChartView({
             ))}
           </div>
         )}
-        {hasData && <ChartReadout at={readAt} series={shown} hidden={hidden} fmtOf={(s) => seriesFmt(s, panes, spans, unit)} />}
+        {hasData && <ChartReadout readout={readout} />}
       </ChartShell>
     </div>
   );

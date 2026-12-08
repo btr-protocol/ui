@@ -27,6 +27,11 @@ interface ChartShellProps {
 const watermarkSize = (title: string) =>
   `clamp(0.625rem, calc((100cqw - 5.25rem) / ${0.6 * Math.max(title.length, 1)}), 3.75rem)`;
 
+/** The colour key of a legend or readout row: one square, the same size everywhere. */
+export function Swatch({ color }: { color?: string }) {
+  return <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-[2px]" style={{ background: color }} />;
+}
+
 export function ChartHeader({ title, className }: { title: string; className?: string }) {
   return (
     <div className={cn('px-3 pt-1.5 pb-0.5 shrink-0', className)}>
