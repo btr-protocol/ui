@@ -78,7 +78,15 @@ export function createSeriesLink(): SeriesLink {
       if (e.pointerType !== 'touch') set(selection, source);
     },
     onPointerLeave: (e) => {
-      if (e.pointerType !== 'touch') set(null, source);
+      if (e.pointerType === 'touch') return;
+      set(null, source);
+      // A mouse click focuses a tab stop (the row, or a toggle in it): that focus is the pointer's, so it ends when the
+      // pointer leaves the row. Keyboard focus (:focus-visible) stays; a move between the row's own parts keeps it.
+      const row = e.currentTarget.closest('[data-key]') ?? e.currentTarget;
+      const focused = document.activeElement;
+      if (focused && row.contains(focused) && !row.contains(e.relatedTarget as Node | null) && !focused.matches(':focus-visible')) {
+        (focused as HTMLElement).blur();
+      }
     },
     onPointerUp: (e) => {
       if (e.pointerType === 'touch') set(selection, source, 'touch');
