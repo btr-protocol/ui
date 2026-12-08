@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased
-- Fix: a linked row a mouse click focused stays highlighted after the pointer left it. The click's focus is the pointer's, so the leave blurs it (keyboard focus, `:focus-visible`, is kept). CONSUMER ACTION: none.
+- Fix: a linked row focused by a mouse click stayed highlighted after the pointer left it. The click's focus is the pointer's, so the leave blurs it (keyboard focus, `:focus-visible`, is kept). CONSUMER ACTION: none.
 - Fix: `Sankey` fades the other ribbons under a lit one. A pointer hover, a `hovered` id from a side table or the keyboard walk now dims every other ribbon to `MARK_FILL.dim`, as a selection does (only the lit ribbon changed before). CONSUMER ACTION: none.
 - Fix: a virtual `Table`'s header no longer pads itself by the scrollbar width. The header row ends in a blank cell of that width, so it spans the full width (the bar and its rule run above the scrollbar) and its columns still line up with the body rows. CONSUMER ACTION: none.
 - `Sankey` takes `hovered?: string | null`, a ribbon id lit from outside (a side table's hovered row), OR'd with the pointer's own hover. `onToggle(id, e?)` gets the click's `MouseEvent`, so a caller reads ctrl/cmd. CONSUMER ACTION: none.
