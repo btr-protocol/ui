@@ -5,7 +5,7 @@ import { click, mount, useDom } from './dom';
 
 useDom();
 
-test('charts: the chart tools and readout are public', () => {
+test('charts: tools + readout public', () => {
   expect(typeof charts.ScalePick).toBe('function');
   expect(typeof charts.ExportPick).toBe('function');
   expect(typeof charts.ChartReadout).toBe('function');
@@ -13,7 +13,7 @@ test('charts: the chart tools and readout are public', () => {
   expect(charts.SCALE_OPTIONS.map((o) => o.value)).toEqual([0, 1, 2]);
 });
 
-test('PickerTrigger: a plain button that opens the caller\'s own modal', () => {
+test('PickerTrigger: plain button', () => {
   let opened = 0;
   const { host, unmount } = mount(
     <PickerTrigger ariaLabel="Scope: Europe" active onClick={() => opened++}>
