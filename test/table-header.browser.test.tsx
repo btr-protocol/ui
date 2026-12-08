@@ -129,3 +129,29 @@ t('Escape clears; changing the segment resets the query', async () => {
   await page.getByRole('tab', { name: 'Swap' }).click();
   await until(page, () => (document.querySelector('#t [role=search] input') as HTMLInputElement).value === '');
 });
+
+// The virtual body's scrollbar sits beside the rows only: the header table spans the full width (no gutter padding)
+// and its columns end where the body's cells end.
+t('scrollbar gutter: header full width, columns align with the body', async () => {
+  const page = await open(1440);
+  await page.addStyleTag({ content: '#g ::-webkit-scrollbar { width: 15px } #g ::-webkit-scrollbar-thumb { background: #888 }' });
+  const m = await page.evaluate(() => {
+    const body = document.querySelector<HTMLElement>('#g .overflow-y-auto')!;
+    const [head, rows] = [...document.querySelectorAll<HTMLTableElement>('#g table')];
+    const rr = (e: Element) => e.getBoundingClientRect();
+    const row = [...rows!.tBodies[0]!.rows].find((tr) => !tr.getAttribute('aria-hidden'))!;
+    return {
+      sb: body.offsetWidth - body.clientWidth,
+      headW: rr(head!).width,
+      wrapW: rr(head!.parentElement!).width,
+      headRight: [...head!.querySelectorAll('th:not([aria-hidden])')].map((th) => rr(th).right),
+      rowRight: [...row.cells].map((td) => rr(td).right),
+      bodyRight: rr(body).right,
+    };
+  });
+  expect(m.sb).toBeGreaterThan(0); // a classic scrollbar: without one there is no gutter to test
+  expect(Math.abs(m.headW - m.wrapW)).toBeLessThan(0.5);
+  expect(m.headRight.length).toBe(m.rowRight.length);
+  m.headRight.forEach((r, i) => expect(Math.abs(r - m.rowRight[i]!)).toBeLessThan(0.5));
+  expect(Math.abs(m.rowRight.at(-1)! - (m.bodyRight - m.sb))).toBeLessThan(0.5);
+});

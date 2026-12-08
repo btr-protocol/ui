@@ -336,7 +336,9 @@ export function defaultValue<Row>(
 
 /**
  * The header row, shared: the virtual body renders it in a separate `<table>` outside the scroller
- * (so the scrollbar gutter can be padded), the plain body inside its own.
+ * (so the scrollbar sits beside the rows alone), the plain body inside its own. `gutter` is that
+ * scrollbar's width: a blank trailing cell of it, so the header row spans the full width and the
+ * columns above the body's still line up.
  */
 function HeadRow<Row>({
   columns,
@@ -344,8 +346,10 @@ function HeadRow<Row>({
   sortDir,
   onToggle,
   compact,
+  gutter,
 }: {
   compact?: boolean;
+  gutter?: number;
   columns: TableColumn<Row>[];
   sortKey: string | null;
   sortDir: SortDir;
@@ -434,6 +438,7 @@ function HeadRow<Row>({
           </th>
         );
       })}
+      {gutter ? <th aria-hidden="true" className="p-0" style={{ width: gutter }} /> : null}
     </tr>
   );
 }
@@ -550,8 +555,9 @@ export function Table<Row>({
   const [headFixed, setHeadFixed] = useState(false);
   // Scrollbar-gutter alignment: the body reserves the scrollbar width
   // ([scrollbar-gutter:stable]) whether or not it overflows; the header lives
-  // OUTSIDE the scroller, so it pads itself by the same measured amount and
-  // right-aligned headers stay over their amounts instead of drifting left.
+  // OUTSIDE the scroller, so it gets a blank trailing cell of that measured width
+  // (HeadRow `gutter`): the header bar stays full width and right-aligned headers
+  // stay over their amounts.
   const [sbGutter, setSbGutter] = useState(0);
   const pageRef = useRef(false);
   // A new data source/segment opens the list at the top: query, scroll offset, the DOM's own
@@ -575,7 +581,7 @@ export function Table<Row>({
     const sync = () => {
       const body = bodyRef.current;
       if (body) setSbGutter(body.offsetWidth - body.clientWidth);
-      const ths = headRef.current?.querySelectorAll('th');
+      const ths = headRef.current?.querySelectorAll('th:not([aria-hidden])');
       if (!ths?.length) return;
       const w = Array.from(ths).map((th) => (th as HTMLElement).offsetWidth);
       // Phone: the body pans sideways, so a column is as wide as its widest rendered cell, not its
@@ -594,7 +600,7 @@ export function Table<Row>({
     sync();
     window.addEventListener('resize', sync);
     return () => window.removeEventListener('resize', sync);
-  }, [isVirtual, columns, data]);
+  }, [isVirtual, columns, data, sbGutter]);
 
   const filtered = useMemo(() => {
     if (!query.trim()) return data;
@@ -714,6 +720,7 @@ export function Table<Row>({
       sortDir={sortDir}
       onToggle={toggleSort}
       compact={compact}
+      gutter={isVirtual ? sbGutter : undefined}
     />
   );
 
@@ -779,12 +786,9 @@ export function Table<Row>({
             const view = body.items.slice(win.start, win.end);
             return (
               <div className={desktop}>
-                {/* The gutter is padding on the wrapper, not on the table: Chrome ignores a table's
-                    own padding when it sizes its columns, so the header columns would otherwise sum
-                    to the full panel width and the body (which loses the gutter) would overflow. */}
                 {/* The body is the ONE horizontal scroller (phone); the head clips and follows its
                     scrollLeft, so the two never drift apart and the wrapper never scrolls on its own. */}
-                <div ref={headWrapRef} className="overflow-hidden" style={{ paddingRight: sbGutter }}>
+                <div ref={headWrapRef} className="overflow-hidden">
                   <table ref={headRef} className={cn(TABLE_BASE, headFixed && 'table-fixed')}>
                     {/* Phone: the head takes the body's measured widths, so the two stay column-true. */}
                     {headFixed && colW.length === columns.length && (

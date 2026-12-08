@@ -37,6 +37,16 @@ function Page() {
           expand={{ href: 'https://example.test/activity' }}
         />
       </div>
+      <div id="g" style={{ padding: 16, width: 420 }}>
+        <Table
+          title="Overflowing"
+          searchable={false}
+          columns={[{ key: 'name', label: 'Name' }, { key: 'v', label: 'Value', align: 'right', sortable: true }]}
+          data={Array.from({ length: 60 }, (_, i) => ({ id: `g${i}`, name: `Gut ${i}`, v: i }))}
+          rowKey={(r) => r.id}
+          virtual={{ rowHeight: 28, maxHeight: 200 }}
+        />
+      </div>
     </>
   );
 }
