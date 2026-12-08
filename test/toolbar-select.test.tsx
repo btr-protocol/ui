@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { ExportPick, ScalePick, SCALE_OPTIONS } from '../src/charts/ChartTools';
 import { BaseModal } from '../src/ui/BaseModal';
 import { Button } from '../src/ui/Button';
+import { InfoTip } from '../src/ui/InfoBox';
 import { Dropdown } from '../src/ui/Select';
 import { HeaderBar } from '../src/ui/Panel';
 import { ExpandCell, InHeader, TOOLBAR_CELL } from '../src/ui/toolbar';
@@ -210,24 +211,35 @@ test('Panel pulled on screen', async () => {
   }
 });
 
-test('Dropdown: glossary info sits on the desktop trigger, not in the sheet', () => {
+test('Dropdown: glossary placement', () => {
   const real = window.matchMedia;
   const media = (matches: boolean) => ((q: string) => ({ matches, media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+  const term = <InfoTip label="About timeframe" content={<span>glossary</span>} />;
+  const glyph = (root: ParentNode) => root.querySelector<HTMLElement>('button[aria-label="About timeframe"]');
   try {
     window.matchMedia = media(false);
-    const d = mount(<Dropdown label="Timeframe" info={<span>glossary</span>} value="a" onChange={() => {}} items={items} />);
-    const trigger = d.host.querySelector('button')!;
-    expect(trigger.textContent).toContain('glossary');
-    expect(trigger.getAttribute('aria-label')).toBe('Timeframe: Alpha');
+    // The ⓘ is a sibling of the trigger, never nested inside a <button>; clicking it leaves the list closed.
+    const d = mount(<Dropdown label="Timeframe" info={term} value="a" onChange={() => {}} items={items} />);
+    expect(d.host.querySelectorAll('button button').length).toBe(0);
+    expect(glyph(d.host)).not.toBeNull();
+    click(glyph(d.host)!);
+    expect(document.querySelector('[data-dropdown-id]')).toBeNull();
     d.unmount();
-    // A custom trigger is role=button: the glossary follows it as a sibling, never nested inside.
-    const c = mount(<Dropdown label="Export" trigger={<span>icon</span>} info={<span>glossary</span>} value="" onChange={() => {}} items={items} />);
-    expect(c.host.querySelector('[role=button]')!.textContent).not.toContain('glossary');
-    expect(c.host.textContent).toContain('glossary');
+    const t = mount(<Dropdown variant="toolbar" label="Timeframe" info={term} value="a" onChange={() => {}} items={items} />);
+    expect(t.host.querySelectorAll('button button').length).toBe(0);
+    expect(glyph(t.host)).not.toBeNull();
+    t.unmount();
+    // A custom trigger is role=button: the ⓘ follows the wrapper as a sibling.
+    const c = mount(<Dropdown label="Export" trigger={<span>icon</span>} info={term} value="" onChange={() => {}} items={items} />);
+    expect(c.host.querySelector('[role=button] button')).toBeNull();
+    expect(glyph(c.host)).not.toBeNull();
     c.unmount();
+    // A phone keeps the ⓘ in the sheet header, not on the trigger.
     window.matchMedia = media(true);
-    const p = mount(<Dropdown label="Timeframe" info={<span>glossary</span>} value="a" onChange={() => {}} items={items} />);
-    expect(p.host.querySelector('button')!.textContent).not.toContain('glossary');
+    const p = mount(<Dropdown label="Timeframe" info={term} value="a" onChange={() => {}} items={items} />);
+    expect(glyph(p.host)).toBeNull();
+    click(p.host.querySelector('button')!);
+    expect(glyph(document.querySelector('[role=dialog]')!)).not.toBeNull();
     p.unmount();
   } finally {
     window.matchMedia = real;

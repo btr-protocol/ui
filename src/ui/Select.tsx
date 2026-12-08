@@ -55,7 +55,7 @@ interface DropdownProps<T = string> {
   /** The accessible name of the trigger AND the phone sheet's title. The trigger otherwise announces
    *  only its current value ("7d"), which does not say of what. */
   label: string;
-  /** Glossary ⓘ (an InfoTip term). A phone shows it in the sheet header; the desktop list shows it on the trigger, beside the value. */
+  /** Glossary ⓘ (an InfoTip term). A phone shows it in the sheet header; the desktop shows it beside the trigger. */
   info?: ComponentChildren;
   /** The phone sheet is a history entry (`?modal=<routeKey>`): Back closes it. Desktop stays a floating list. */
   routeKey?: string;
@@ -286,21 +286,15 @@ export function Dropdown<T = string>({
     'aria-label': named,
   };
 
-  // The trigger's tail: the adornment, then the glossary ⓘ on desktop (a phone shows `info` in the sheet header). One place for both.
-  const tail = (
-    <>
-      {adornment}
-      {!sheet && info}
-    </>
-  );
-  const hasTail = !!adornment || (!sheet && !!info);
+  // The glossary ⓘ on desktop is a sibling of the trigger: a <button> cannot hold another control.
+  const glossary = !sheet && info;
 
   const triggerElement =
     variant === 'toolbar' ? (
       <Tooltip content={label} side="bottom">
         <ToolbarItem ref={triggerRef} as="button" active={isOpen} className={className} {...toggleProps}>
           {trigger ?? shownLabel}
-          {tail}
+          {adornment}
         </ToolbarItem>
       </Tooltip>
     ) : !trigger ? (
@@ -323,7 +317,7 @@ export function Dropdown<T = string>({
       >
         <span className="flex min-w-0 flex-1 items-center gap-1 text-left">
           <span className="truncate">{shownLabel}</span>
-          {hasTail && <span className="shrink-0 inline-flex items-center">{tail}</span>}
+          {adornment && <span className="shrink-0 inline-flex items-center">{adornment}</span>}
         </span>
       </Button>
     ) : (
@@ -491,12 +485,10 @@ export function Dropdown<T = string>({
         )
       : null;
 
-  // A custom trigger's wrapper is role=button, so the tail cannot sit inside it: it follows the wrapper as a sibling.
-  const beside = variant !== 'toolbar' && !!trigger && hasTail;
   return (
     <>
       {triggerElement}
-      {beside && tail}
+      {glossary}
       {panel}
     </>
   );
