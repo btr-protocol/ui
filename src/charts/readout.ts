@@ -1,8 +1,10 @@
 /**
- * The readout of a metrics chart: the figures at one bucket, one row per visible series in declaration (stack) order,
- * panes top to bottom. A pane whose stacked series add up gets a total row after its rows. Pure: no DOM, no uPlot.
+ * The readout of a metrics chart: one reading per series at one bucket, in declaration (stack) order, panes top to bottom.
+ * It is the only per-series figure source: the legend strip prints each row's `text`, the floating box prints its rows.
+ * A pane whose stacked parts add up gets a `Total` row after its rows: the signed sum (a diverging pane's net), a dash
+ * when any part has no reading. Overlays and hidden parts are not parts. Pure: no DOM, no uPlot.
  */
-import { type HiddenTest, type MetricSeriesSpec, isStacked, latestActiveTime, legendReadout, ownValueAt, restingValue } from './metricChartMath';
+import { type HiddenTest, type MetricSeriesSpec, isStacked, latestActiveTime, legendReadout, ownValueAt, pointAt, restingValue } from './metricChartMath';
 
 export interface ReadoutRow {
   /** The series id, or `total:<pane>` for a pane's total row. */
@@ -10,16 +12,20 @@ export interface ReadoutRow {
   label: string;
   /** The series colour (absent on a total row). */
   color?: string;
-  /** The figure as printed; the dash when there is no reading. */
+  /** The figure as the legend prints it: the dash when there is no reading. */
   text: string;
+  /** A range series' band (lower-upper) at a hovered bucket; absent otherwise. */
+  band?: string;
   /** The reading (null: none). */
   value: number | null;
   pane: number;
+  /** Hidden in the chart: the legend still prints it, the box skips it, and it is out of its pane's total. */
+  hidden: boolean;
   total?: boolean;
 }
 
 export interface Readout {
-  /** The bucket read (ms): the hovered one, else the latest bucket any visible series observed (null: nothing to read). */
+  /** The bucket read (ms): the hovered one, else the latest bucket any series observed (null: nothing to read). */
   time: number | null;
   /** True when no bucket is hovered: the figures are the resting ones. */
   rest: boolean;
@@ -28,8 +34,7 @@ export interface Readout {
 
 export interface ReadoutInput {
   /** Every series of the chart, in declaration order (the stack order of each pane). */
-  series: readonly MetricSeriesSpec[];
-  /** Hidden series are out of scope: no row, no total share. */
+  series: MetricSeriesSpec[];
   hidden: HiddenTest;
   /** The bucket under the pointer (ms); null at rest. */
   at: number | null;
@@ -39,38 +44,37 @@ export interface ReadoutInput {
 
 const finite = (v: number | null | undefined): number | null => (v != null && Number.isFinite(v) ? v : null);
 
-/** A range series reads as its band: lower to upper edge, the upper edge is its value. */
-function rangeText(s: MetricSeriesSpec, t: number, fmt: (v: number) => string): { text: string; value: number | null } {
-  const p = s.points.find((x) => Math.floor(x.t / 1000) === Math.floor(t / 1000));
+/** A range series' band at a bucket: lower to upper edge. Absent when an edge has no reading. */
+function bandOf(s: MetricSeriesSpec, t: number, fmt: (v: number) => string): string | undefined {
+  const p = pointAt(s, t);
   const hi = finite(p?.v);
   const lo = finite(p?.lo);
-  if (hi == null || lo == null) return { text: legendReadout(hi, fmt), value: hi };
-  return { text: `${legendReadout(lo, fmt)}-${legendReadout(hi, fmt)}`, value: hi };
+  return hi == null || lo == null ? undefined : `${legendReadout(lo, fmt)}-${legendReadout(hi, fmt)}`;
 }
 
-/** The rows and totals of one readout. A series with no point at the bucket keeps its row, with the dash. */
 export function readoutRows({ series, hidden, at, fmtOf }: ReadoutInput): Readout {
-  const shown = series.filter((s) => !hidden(s));
   const rest = at == null;
-  const time = rest ? latestActiveTime(shown) : at;
-  if (time == null) return { time: null, rest, rows: [] };
-  const read = (s: MetricSeriesSpec): number | null => finite(rest ? restingValue(s, time) : ownValueAt(s, time));
+  // The bucket is the legend's (every drawn series), so the strip and the box agree on it.
+  const time = rest ? latestActiveTime(series) : at;
+  const read = (s: MetricSeriesSpec): number | null => finite(at == null ? restingValue(s, time) : ownValueAt(s, at));
   const rows: ReadoutRow[] = [];
-  const panes = [...new Set(shown.map((s) => s.pane ?? 0))].sort((a, b) => a - b);
+  const panes = [...new Set(series.map((s) => s.pane ?? 0))].sort((a, b) => a - b);
   for (const pane of panes) {
-    const inPane = shown.filter((s) => (s.pane ?? 0) === pane);
+    const inPane = series.filter((s) => (s.pane ?? 0) === pane);
     for (const s of inPane) {
-      const fmt = fmtOf(s);
       const v = read(s);
-      const figure = s.type === 'range' ? rangeText(s, time, fmt) : { text: legendReadout(v, fmt), value: v };
-      rows.push({ id: s.id, label: s.label, color: s.color, text: figure.text, value: figure.value, pane });
+      const band = at != null && s.type === 'range' ? bandOf(s, at, fmtOf(s)) : undefined;
+      rows.push({ id: s.id, label: s.label, color: s.color, text: legendReadout(v, fmtOf(s)), band, value: v, pane, hidden: hidden(s) });
     }
-    // Stacked parts add up to the pane's figure; an overlay (an aggregate drawn over its legs) is not one of them.
-    const parts = inPane.filter((s) => isStacked(s) && s.overlay !== true);
-    if (parts.length < 2) continue;
-    const vals = parts.map(read).filter((v): v is number => v != null);
-    const sum = vals.length === 0 ? null : vals.reduce((a, b) => a + b, 0);
-    rows.push({ id: `total:${pane}`, label: 'Total', text: legendReadout(sum, fmtOf(parts[0]!)), value: sum, pane, total: true });
+    const parts = inPane.filter((s) => isStacked(s) && s.overlay !== true && !hidden(s));
+    const [head] = parts;
+    if (!head || parts.length < 2) continue;
+    let sum: number | null = 0;
+    for (const s of parts) {
+      const v = read(s);
+      sum = sum == null || v == null ? null : sum + v;
+    }
+    rows.push({ id: `total:${pane}`, label: 'Total', text: legendReadout(sum, fmtOf(head)), value: sum, pane, hidden: false, total: true });
   }
   return { time, rest, rows };
 }

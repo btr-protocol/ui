@@ -50,10 +50,10 @@ describe('readoutRows', () => {
     expect(r.rows.find((x) => x.total)).toMatchObject({ value: 3 });
   });
 
-  test('missing leg: dashed row', () => {
+  test('missing leg: dashed row and dashed total, never a partial sum', () => {
     const r = read([ser('p', { stack: true }), ser('q', { stack: true, points: [pt(S, null)] })]);
     expect(r.rows[1]).toMatchObject({ id: 'q', text: '-', value: null });
-    expect(r.rows.at(-1)).toMatchObject({ value: 1, text: '1.00' });
+    expect(r.rows.at(-1)).toMatchObject({ id: 'total:0', value: null, text: '-' });
   });
 
   test('no reading: dashed total', () => {
@@ -61,18 +61,23 @@ describe('readoutRows', () => {
     expect(r.rows.at(-1)).toMatchObject({ text: '-', value: null });
   });
 
-  test('hidden: out of rows and total', () => {
+  test('hidden: flagged, out of the total, still printed for the legend', () => {
     const r = read([ser('p', { stack: true, points: [pt(S, 1)] }), ser('q', { stack: true, points: [pt(S, 5)] }), ser('r', { stack: true, points: [pt(S, 2)] })], S, hiddenBy(new Set(['q'])));
-    expect(r.rows.map((x) => x.id)).toEqual(['p', 'r', 'total:0']);
+    expect(r.rows.map((x) => x.id)).toEqual(['p', 'q', 'r', 'total:0']);
+    expect(r.rows.find((x) => x.id === 'q')).toMatchObject({ hidden: true, text: '5.00' });
     expect(r.rows.at(-1)).toMatchObject({ value: 3 });
   });
 
-  test('no data: no time, no rows', () => {
-    expect(read([ser('a', { points: [] })], null)).toEqual({ time: null, rest: true, rows: [] });
+  test('no data: no time, dashed rows', () => {
+    const r = read([ser('a', { points: [] })], null);
+    expect(r.time).toBeNull();
+    expect(r.rows.map((x) => x.text)).toEqual(['-']);
   });
 
-  test('a range reads lower-upper', () => {
-    const r = read([ser('band', { type: 'range', points: [pt(S, 5, 1)] })]);
-    expect(r.rows[0]).toMatchObject({ value: 5, text: '1.00-5.00' });
+  test('a range: band when hovered, its figure at rest', () => {
+    const band = [ser('band', { type: 'range', points: [pt(S, 5, 1)] })];
+    expect(read(band, S).rows[0]).toMatchObject({ value: 5, text: '5.00', band: '1.00-5.00' });
+    expect(read(band, null).rows[0]).toMatchObject({ value: 5, text: '5.00' });
+    expect(read(band, null).rows[0]?.band).toBeUndefined();
   });
 });

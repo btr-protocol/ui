@@ -332,26 +332,31 @@ export function paintOrder(series: MetricSeriesSpec[]): MetricSeriesSpec[] {
   return out;
 }
 
-/** Per points array (one data version), the value of each second: the FIRST point in that second wins. Built once. */
-const secIndex = new WeakMap<MetricPoint[], Map<number, number | null>>();
-function indexOf(points: MetricPoint[]): Map<number, number | null> {
+/** Per points array (one data version), the FIRST point of each second. Built once. */
+const secIndex = new WeakMap<MetricPoint[], Map<number, MetricPoint>>();
+function indexOf(points: MetricPoint[]): Map<number, MetricPoint> {
   let m = secIndex.get(points);
   if (!m) {
     m = new Map();
     for (const p of points) {
       const sec = Math.floor(p.t / 1000);
-      if (!m.has(sec)) m.set(sec, p.v != null && Number.isFinite(p.v) ? p.v : null);
+      if (!m.has(sec)) m.set(sec, p);
     }
     secIndex.set(points, m);
   }
   return m;
 }
 
+/** The spec's point at the second of `tMs` (the first in that second), or undefined. Second resolution, see `ownValueAt`. */
+export function pointAt(spec: MetricSeriesSpec, tMs: number): MetricPoint | undefined {
+  return indexOf(spec.points).get(Math.floor(tMs / 1000));
+}
+
 export function ownValueAt(spec: MetricSeriesSpec, tMs: number): number | null {
   // Compared at SECOND resolution: the chart is fed `floor(t / 1000)` and the crosshair hands
   // that back multiplied out, so a bucket whose ms are not a round second would never match.
-  const v = indexOf(spec.points).get(Math.floor(tMs / 1000));
-  return v === undefined ? null : v;
+  const p = pointAt(spec, tMs);
+  return p?.v != null && Number.isFinite(p.v) ? p.v : null;
 }
 
 /**

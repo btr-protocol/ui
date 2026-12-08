@@ -7,6 +7,7 @@ import { useCallback, useId, useMemo, useRef, useState } from 'preact/hooks';
 import { cn } from '../lib/cn';
 import { Table } from '../ui/Table';
 import { numCol, textCol } from '../ui/tableCols';
+import { Swatch } from './ChartShell';
 import { MetricChart, type MetricPaneSpec, type MetricSeriesSpec } from './MetricChart';
 import { formatter, type MetricValueFormat } from './metricChartMath';
 import { extent } from './seriesMath';
@@ -96,7 +97,7 @@ export function ChartStack({ title, panes, controls, table, tableWidth = 'clamp(
           data={rows}
           initialSort={{ key: 'v', dir: 'desc' }}
           columns={[
-            { ...textCol<Row>('n', p.short ?? p.title, (r) => r.s.label), render: (r: Row) => (<span className="flex min-w-0 items-center gap-1.5"><span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-[2px]" style={{ background: r.s.color }} /><span className="block min-w-0 truncate text-fg-0" title={r.s.label}>{r.s.label}</span></span>) },
+            { ...textCol<Row>('n', p.short ?? p.title, (r) => r.s.label), render: (r: Row) => (<span className="flex min-w-0 items-center gap-1.5"><Swatch color={r.s.color} /><span className="block min-w-0 truncate text-fg-0" title={r.s.label}>{r.s.label}</span></span>) },
             { ...numCol<Row>('v', 'value', (r) => value(r.s), (v) => (v == null ? '' : fmt(v))), sortable: true },
           ]}
         />
