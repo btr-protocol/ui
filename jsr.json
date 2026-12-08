@@ -18,7 +18,6 @@
     "./ui/ChainSelect": "./src/ui/ChainSelect.tsx",
     "./ui/ChainSelectModal": "./src/ui/ChainSelectModal.tsx",
     "./ui/Checkbox": "./src/ui/Checkbox.tsx",
-    "./ui/ClickMenu": "./src/ui/ClickMenu.tsx",
     "./ui/CloseButton": "./src/ui/CloseButton.tsx",
     "./ui/CommandPalette": "./src/ui/CommandPalette.tsx",
     "./ui/ConfirmSheet": "./src/ui/ConfirmSheet.tsx",
