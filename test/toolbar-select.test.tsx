@@ -209,3 +209,27 @@ test('Panel pulled on screen', async () => {
     if (realWidth) Object.defineProperty(HTMLElement.prototype, 'offsetWidth', realWidth);
   }
 });
+
+test('Dropdown: glossary info sits on the desktop trigger, not in the sheet', () => {
+  const real = window.matchMedia;
+  const media = (matches: boolean) => ((q: string) => ({ matches, media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+  try {
+    window.matchMedia = media(false);
+    const d = mount(<Dropdown label="Timeframe" info={<span>glossary</span>} value="a" onChange={() => {}} items={items} />);
+    const trigger = d.host.querySelector('button')!;
+    expect(trigger.textContent).toContain('glossary');
+    expect(trigger.getAttribute('aria-label')).toBe('Timeframe: Alpha');
+    d.unmount();
+    // A custom trigger is role=button: the glossary follows it as a sibling, never nested inside.
+    const c = mount(<Dropdown label="Export" trigger={<span>icon</span>} info={<span>glossary</span>} value="" onChange={() => {}} items={items} />);
+    expect(c.host.querySelector('[role=button]')!.textContent).not.toContain('glossary');
+    expect(c.host.textContent).toContain('glossary');
+    c.unmount();
+    window.matchMedia = media(true);
+    const p = mount(<Dropdown label="Timeframe" info={<span>glossary</span>} value="a" onChange={() => {}} items={items} />);
+    expect(p.host.querySelector('button')!.textContent).not.toContain('glossary');
+    p.unmount();
+  } finally {
+    window.matchMedia = real;
+  }
+});

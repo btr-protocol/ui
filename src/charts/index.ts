@@ -35,3 +35,6 @@ export { Histogram, type HistogramProps, type HistogramMarker } from './Histogra
 export { Radar, type RadarProps, type RadarAxis, type RadarSeries } from './Radar';
 export { mean, std, quantile, returns, rolling, rollingReturn, rollingVol, rollingSharpe, histogram, normalPdf, resample, type Bins, type Period } from './seriesMath';
 export { MonthHeatmap } from './MonthHeatmap';
+export { ScalePick, ExportPick, SCALE_OPTIONS, type ExportFormat, type ExportPickProps } from './ChartTools';
+export { ChartReadout, type ChartReadoutProps } from './ChartReadout';
+export { readoutRows, type Readout, type ReadoutRow, type ReadoutInput } from './readout';

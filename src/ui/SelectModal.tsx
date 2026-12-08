@@ -71,11 +71,13 @@ interface Common<T extends string> {
 
 const toItem = <T extends string>(i: SelectModalItem<T>): SelectionItem => ({ id: i.value, label: i.label, caption: i.caption, note: i.note, badge: i.detail, icon: i.icon, disabled: i.disabled, data: i.data, group: i.group });
 
-/** THE picker trigger, the one outlined control for a modal select: a `Button` (flush toolbar cell inside a HeaderBar, via `InHeader`). */
-function PickerTrigger({ disabled, onClick, open, children }: { disabled?: boolean; onClick: () => void; open: boolean; children: ComponentChildren }) {
+/** THE picker trigger, the one outlined control for a modal select and for a plain button that opens its own modal (a scope chip):
+ *  a `Button` with a caret (flush toolbar cell inside a HeaderBar, via `InHeader`). `open` is set when a SelectionModal is wired to it;
+ *  `active` lights it (a narrowed scope); `icon` is the leading glyph. */
+export function PickerTrigger({ disabled, onClick, open, active, icon, ariaLabel, children }: { disabled?: boolean; onClick: () => void; open?: boolean; active?: boolean; icon?: ComponentChildren; ariaLabel?: string; children: ComponentChildren }) {
   const caret = <Icon name="caret-down" className="h-3.5 w-3.5 shrink-0 text-fg-3" />;
   return (
-    <Button type="button" size="sm" disabled={disabled} onClick={onClick} aria-haspopup="dialog" aria-expanded={open} rightIcon={caret}>
+    <Button type="button" size="sm" disabled={disabled} onClick={onClick} aria-haspopup="dialog" aria-expanded={open} aria-label={ariaLabel} tone={active ? 'primary' : undefined} leftIcon={icon} rightIcon={caret}>
       {children}
     </Button>
   );

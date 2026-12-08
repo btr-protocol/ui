@@ -18,6 +18,7 @@
     "./lib/notifications": "./src/lib/notifications.tsx",
     "./lib/*": "./src/lib/*.ts",
     "./charts/metricChartMath": "./src/charts/metricChartMath.ts",
+    "./charts/ChartTools": "./src/charts/ChartTools.tsx",
     "./charts/colors": "./src/charts/colors.ts",
     "./charts/uplot": "./src/charts/uplot/index.ts",
     "./styles": "./src/styles/index.css",

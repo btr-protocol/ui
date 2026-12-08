@@ -135,6 +135,7 @@
     "./lib/walletIcon": "./src/lib/walletIcon.ts",
     "./lib/zIndex": "./src/lib/zIndex.ts",
     "./charts/metricChartMath": "./src/charts/metricChartMath.ts",
+    "./charts/ChartTools": "./src/charts/ChartTools.tsx",
     "./tailwind.preset": "./src/styles/tailwind.preset.js",
     "./charts": "./src/charts/index.ts"
   },

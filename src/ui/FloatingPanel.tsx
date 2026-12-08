@@ -12,7 +12,7 @@ import { Portal } from './Portal';
 import { useDismiss } from './useDismiss';
 
 /** Width cap of any panel with no `maxWidth`: a reading line (`max-w-72`). */
-const READING_WIDTH = '18rem';
+export const READING_WIDTH = '18rem';
 
 export interface FloatingPanelProps {
   content: ComponentChildren;
