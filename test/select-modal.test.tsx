@@ -243,14 +243,22 @@ test('the close fallback never flushes onto the modal entry: a back that has not
   unmount();
 });
 
-test('Phone sheet: a long list fills the screen, a short one is a content-height bottom sheet', () => {
-  for (const [n, full] of [[15, true], [3, false]] as const) {
+test('Phone search sheet is full', () => {
+  // A short search list is top-anchored too: a content-height sheet would slide its field under the keyboard as the filter narrows.
+  for (const n of [15, 3]) {
     const list = Array.from({ length: n }, (_, i) => ({ value: `v${i}`, label: `Opt ${i}` }));
     const { host, unmount } = mount(<SelectModal routeKey={`fill-${n}`} label="Currency" items={list} value="v0" onChange={() => {}} />);
     click(trigger(host));
     const card = dialog()!;
-    expect(card.className).toContain(full ? 'max-sm:top-0' : 'max-sm:bottom-0');
-    expect(card.className).toContain(full ? 'max-sm:h-[calc(100*var(--dvh))]' : 'max-sm:max-h-[calc(90*var(--dvh))]');
+    expect(card.className).toContain('max-sm:top-0');
+    expect(card.className).toContain('max-sm:h-[calc(100*var(--dvh))]');
     unmount();
   }
+  // No search field (title header): the content-height bottom sheet.
+  const list = Array.from({ length: 3 }, (_, i) => ({ value: `v${i}`, label: `Opt ${i}` }));
+  const { host, unmount } = mount(<SelectModal routeKey="fill-title" label="Currency" searchable={false} items={list} value="v0" onChange={() => {}} />);
+  click(trigger(host));
+  expect(dialog()!.className).toContain('max-sm:bottom-0');
+  expect(dialog()!.className).toContain('max-sm:max-h-[calc(90*var(--dvh))]');
+  unmount();
 });

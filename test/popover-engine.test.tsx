@@ -203,16 +203,20 @@ test('panel child rule is :where', async () => {
   expect(css).toMatch(/\.floating-panel\s*\{[^}]*overflow-wrap:\s*anywhere/);
 });
 
-test('the anchor is content-sized: a flex row cannot stretch the gap origin', () => {
+test('InfoTip anchor: self-center', () => {
   // A stretched wrapper put the ⓘ's gap 10 px lower (measured from the row's bottom, not the glyph).
   const tip = mount(<InfoTip label="About metric views" content="tip">Term</InfoTip>);
   expect(tip.host.querySelector('span')!.className).toContain('self-center');
   tip.unmount();
-  const tooltip = mount(<Tooltip content="tip"><button>x</button></Tooltip>);
-  expect(tooltip.host.querySelector('span')!.className).toContain('self-center');
-  tooltip.unmount();
   // A sortable header (asChild) fills its cell: it keeps the stretch on purpose.
   const cell = mount(<FloatingPanel asChild mode="hover" content="tip">{() => <th>x</th>}</FloatingPanel>);
   expect(cell.host.querySelector('span')!.className).not.toContain('self-center');
   cell.unmount();
+});
+
+test('Tooltip anchor: no self-center', () => {
+  // Only the InfoTip trigger is content-sized: a plain Tooltip keeps the align of the row it sits in.
+  const tooltip = mount(<Tooltip content="tip"><button>x</button></Tooltip>);
+  expect(tooltip.host.querySelector('span')!.className).not.toContain('self-center');
+  tooltip.unmount();
 });

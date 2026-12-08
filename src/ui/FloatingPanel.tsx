@@ -427,9 +427,7 @@ export function FloatingPanel({
   return (
     <span
       ref={triggerRef}
-      // The anchor is the trigger's own box: a flex row would stretch a bare wrapper to the row's height and
-      // measure the gap from its edge, not the glyph (`self-center`: content-sized, centred in the row).
-      className={cn(asChild ? 'block w-full' : 'inline-block self-center', wrapClass)}
+      className={cn(asChild ? 'block w-full' : 'inline-block', wrapClass)}
       onPointerEnter={hovers ? onEnter : undefined}
       onPointerLeave={hovers ? onLeave : undefined}
       // A pointer that vanishes (finger lifted, stylus away) fires cancel and no leave.

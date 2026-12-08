@@ -269,7 +269,7 @@ test('Dropdown: glossary placement', () => {
   }
 });
 
-test('Icon-only cells: export trigger and expand cell share the TOOLBAR_ICON square', () => {
+test('Icon cells share TOOLBAR_ICON', () => {
   const { host, unmount } = mount(
     <div>
       <ExportPick filename="x" csv={() => ''} json={() => '{}'} canvases={() => []} />

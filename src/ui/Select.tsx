@@ -708,8 +708,6 @@ export function SelectionModal({
       onSearchKeyDown={view.keyDown}
       onBodyKeyDown={searchable ? undefined : rowKeys}
       onOpened={searchable ? undefined : focusRow}
-      // Phone: a long list (searchable) fills the screen; a short one is a content-height bottom sheet.
-      fill={searchable}
       size={size}
       headerRight={headerRight}
       bodyHeader={pinnedHeader}
