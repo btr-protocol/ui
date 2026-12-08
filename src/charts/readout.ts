@@ -4,7 +4,7 @@
  * A pane whose stacked parts add up gets a `Total` row after its rows: the signed sum (a diverging pane's net), a dash
  * when any part has no reading. Overlays and hidden parts are not parts. Pure: no DOM, no uPlot.
  */
-import { type HiddenTest, type MetricSeriesSpec, isStacked, latestActiveTime, legendReadout, ownValueAt, pointAt, restingValue } from './metricChartMath';
+import { type HiddenTest, type MetricSeriesSpec, isStacked, latestActiveTime, legendReadout, ownValueAt, pointAt, rangeEdges, restingValue } from './metricChartMath';
 
 export interface ReadoutRow {
   /** The series id, or `total:<pane>` for a pane's total row. */
@@ -44,11 +44,13 @@ export interface ReadoutInput {
 
 const finite = (v: number | null | undefined): number | null => (v != null && Number.isFinite(v) ? v : null);
 
-/** A range series' band at a bucket: lower to upper edge. Absent when an edge has no reading. */
+/** A range series' band at a bucket: lower to upper edge (the normalised edges, so an inverted point reads low-high). Absent when an edge has no reading. */
 function bandOf(s: MetricSeriesSpec, t: number, fmt: (v: number) => string): string | undefined {
   const p = pointAt(s, t);
-  const hi = finite(p?.v);
-  const lo = finite(p?.lo);
+  if (!p) return undefined;
+  const { hi: h, lo: l } = rangeEdges(p);
+  const hi = finite(h);
+  const lo = finite(l);
   return hi == null || lo == null ? undefined : `${legendReadout(lo, fmt)}-${legendReadout(hi, fmt)}`;
 }
 

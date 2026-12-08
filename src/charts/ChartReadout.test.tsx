@@ -29,11 +29,23 @@ test('no reading: empty', () => {
   expect(box(readoutOf(null, []))).toBe('');
 });
 
-test('the readout signal drives the box: a write re-renders it', () => {
+// SSR does not subscribe to signals: this only checks the box renders what the signal holds at render time. The
+// paint -> readout signal -> box wiring is driven for real in MetricChart.readout.test.tsx.
+test('the box renders what the readout signal holds at render time', () => {
   const r = signal<Readout | null>(readoutOf(S, [leg('a', 1)]));
   expect(render(<ChartReadout readout={r} />)).not.toContain('latest');
   r.value = readoutOf(null, [leg('a', 1)]);
   expect(render(<ChartReadout readout={r} />)).toContain('latest');
+});
+
+test('a long label truncates in a track that can shrink; the figure keeps its width', () => {
+  const one = box(readoutOf(S, [leg('a'.repeat(60), 1)]));
+  expect(one).toContain('auto-cols-[minmax(0,1fr)]');
+  expect(one).toMatch(/class="min-w-0 truncate[^"]*"/);
+  expect(one).toMatch(/class="ml-auto shrink-0[^"]*"/);
+  const two = box(readoutOf(S, legs(6)));
+  expect(two).toContain('auto-cols-[minmax(0,1fr)]');
+  expect(two).toContain('grid-flow-col');
 });
 
 test('seven cells: two columns, four rows (6 legs + total)', () => {

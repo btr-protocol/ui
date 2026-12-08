@@ -80,4 +80,9 @@ describe('readoutRows', () => {
     expect(read(band, null).rows[0]).toMatchObject({ value: 5, text: '5.00' });
     expect(read(band, null).rows[0]?.band).toBeUndefined();
   });
+
+  test('an inverted band reads low-high, as its fill does', () => {
+    const band = [ser('band', { type: 'range', points: [pt(S, 1, 5)] })];
+    expect(read(band, S).rows[0]).toMatchObject({ value: 1, band: '1.00-5.00' });
+  });
 });
