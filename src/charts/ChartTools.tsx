@@ -1,41 +1,37 @@
-/** The metrics chart header tools: the scale picker (linear, log, % change) and the export menu (CSV, JSON, PNG). */
+/** The metrics chart header tools: the scale picker (linear, log, % change) and the export menu (CSV, JSON, PNG). Both are the one Dropdown in its toolbar cell. */
 import type { DropdownItem } from '../lib/uiTypes';
 import { downloadText } from '../lib/download';
-import { Button } from '../ui/Button';
-import { Tooltip } from '../ui/FloatingPanel';
+import { Dropdown } from '../ui/Select';
 import { Icon } from '../ui/Icon';
-import { ClickMenu } from '../ui/ClickMenu';
 import type { ScaleMode } from './paneX';
 import { colors } from './uplot';
 
 export const SCALE_OPTIONS: DropdownItem<ScaleMode>[] = [
   { value: 0, label: 'Linear' },
   { value: 1, label: 'Log' },
-  { value: 2, label: '% change', tooltip: 'Change from the first visible point' },
+  { value: 2, label: '% change', tooltip: 'Change from the first visible bar' },
 ];
 
+/** THE scale picker: the swap toolbar and every metrics chart header. */
 export function ScalePick({ value, onChange }: { value: ScaleMode; onChange: (m: ScaleMode) => void }) {
   return (
-    <ClickMenu
+    <Dropdown
+      variant="toolbar"
+      label="Price scale"
+      items={SCALE_OPTIONS}
+      value={value}
+      onChange={(v) => onChange(v as ScaleMode)}
       side="bottom"
-      items={SCALE_OPTIONS.map((o) => ({ id: String(o.value), label: o.label, selected: o.value === value, onSelect: () => onChange(o.value) }))}
-      trigger={
-        <Tooltip content="Scale" side="bottom">
-          <Button type="button" size="sm" variant="ghost" aria-label="Scale">
-            {SCALE_OPTIONS.find((o) => o.value === value)?.label}
-          </Button>
-        </Tooltip>
-      }
     />
   );
 }
 
 export type ExportFormat = 'csv' | 'json' | 'png';
 
-const EXPORT_ITEMS: { format: ExportFormat; label: string; icon: string }[] = [
-  { format: 'csv', label: 'CSV', icon: 'file-text' },
-  { format: 'json', label: 'JSON', icon: 'code' },
-  { format: 'png', label: 'PNG', icon: 'image' },
+const EXPORT_ITEMS: DropdownItem<ExportFormat>[] = [
+  { value: 'csv', label: 'CSV', icon: 'file-text' },
+  { value: 'json', label: 'JSON', icon: 'code' },
+  { value: 'png', label: 'PNG', icon: 'image' },
 ];
 
 /** One PNG of the plots stacked top to bottom, each its whole canvas (plot and axes, no DOM chrome). */
@@ -68,7 +64,7 @@ export interface ExportPickProps {
   canvases: () => HTMLCanvasElement[];
 }
 
-/** An action menu: each row downloads now, and no row is a selected value. */
+/** An action menu: each row downloads now, and no row is a selected value (the value stays empty). */
 export function ExportPick({ filename, csv, json, canvases }: ExportPickProps) {
   const run = (format: ExportFormat) => {
     if (format === 'csv') downloadText(`${filename}.csv`, csv(), 'text/csv');
@@ -76,23 +72,14 @@ export function ExportPick({ filename, csv, json, canvases }: ExportPickProps) {
     else savePng(`${filename}.png`, canvases());
   };
   return (
-    <ClickMenu
+    <Dropdown
+      variant="toolbar"
+      label="Export"
+      items={EXPORT_ITEMS}
+      value={'' as ExportFormat}
+      onChange={(f) => run(f as ExportFormat)}
       side="bottom"
-      items={EXPORT_ITEMS.map((it) => ({
-        id: it.format,
-        label: (
-          <>
-            <Icon name={it.icon} className="h-3.5 w-3.5" />
-            {it.label}
-          </>
-        ),
-        onSelect: () => run(it.format),
-      }))}
-      trigger={
-        <Tooltip content="Export" side="bottom">
-          <Button type="button" size="sm" variant="ghost" title="Export" aria-label="Export" leftIcon={<Icon name="download" size={14} />} />
-        </Tooltip>
-      }
+      trigger={<Icon name="download" className="h-4 w-4" />}
     />
   );
 }

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { render } from 'preact-render-to-string';
-import { BatchBar, ClickMenu, ProgressSteps, StatusChip, StatusList } from '../src';
+import { BatchBar, ProgressSteps, StatusChip, StatusList } from '../src';
 
 test('ProgressSteps: a readable bar, filled segments, a shimmer per missing signature, clamping, one track beyond 12', () => {
   const html = render(<ProgressSteps done={2} total={3} />);
@@ -34,8 +34,7 @@ test('StatusChip tones and StatusList rows', () => {
   expect(html).toContain('Re-run');
 });
 
-test('ClickMenu renders its trigger; BatchBar renders summary, primary and menu in a status region', () => {
-  expect(render(<ClickMenu trigger={<button type="button">More</button>} items={[{ id: 'x', label: 'Clear' }]} />)).toContain('More');
+test('BatchBar renders summary, primary and menu in a status region', () => {
   const html = render(<BatchBar summary="3 actions" primary={<button type="button">Review</button>} menu={<span>menu</span>} />);
   expect(html).toContain('role="status"');
   expect(html).toContain('3 actions');

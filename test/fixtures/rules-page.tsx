@@ -1,6 +1,6 @@
 // Page for test/rules.browser.test.tsx: the button/menu/select rules in a real browser. ?v=group|menu|select|dropdown opens one.
 import { render } from 'preact';
-import { Button, ButtonGroup, ClickMenu, ConfirmSheet, Dropdown, Icon, SegmentedControl, SelectModal } from '../../src/ui';
+import { Button, ButtonGroup, ConfirmSheet, Dropdown, Icon, SegmentedControl, SelectModal } from '../../src/ui';
 
 const q = new URLSearchParams(location.search);
 const v = q.get('v');
@@ -36,7 +36,7 @@ function App() {
         <Button size="sm" id="fits" className="shrink-0">OK</Button>
       </div>
     );
-  if (v === 'dropdown' && sized) return <div className="p-4"><Dropdown size={sized} value="a" onChange={() => {}} items={items} /></div>;
+  if (v === 'dropdown' && sized) return <div className="p-4"><Dropdown label="Pick" size={sized} value="a" onChange={() => {}} items={items} /></div>;
   if (v === 'group')
     return (
       <div id="host" style={{ width: q.get('w') ? `${q.get('w')}px` : '100%' }} className="p-2">
@@ -49,10 +49,6 @@ function App() {
         </ButtonGroup>
       </div>
     );
-  if (v === 'menu')
-    return (
-      <div className="p-4"><ClickMenu side="bottom" trigger={<button type="button" id="trg">Menu</button>} items={[{ id: 'a', label: 'Server', selected: true }, { id: 'b', label: 'Server + browser', selected: false }, { id: 'c', label: 'Remove', tone: 'danger' }]} /></div>
-    );
   if (v === 'select')
     return (
       <div className="p-4">
@@ -61,7 +57,7 @@ function App() {
       </div>
     );
   return (
-    <div className="p-4"><Dropdown mode="multi" value={["a"]} onChange={() => {}} items={items} /></div>
+    <div className="p-4"><Dropdown label="Pick" mode="multi" value={["a"]} onChange={() => {}} items={items} /></div>
   );
 }
 render(<App />, document.body.appendChild(document.createElement('div')));

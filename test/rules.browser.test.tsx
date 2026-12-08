@@ -62,7 +62,7 @@ afterEach(async () => {
 }, 30000);
 
 
-type V = 'group' | 'menu' | 'select' | 'dropdown' | 'confirm' | 'sort' | 'strip' | 'flex';
+type V = 'group' | 'select' | 'dropdown' | 'confirm' | 'sort' | 'strip' | 'flex';
 async function open(v: V, o: { width?: number; light?: boolean; touch?: boolean; q?: string } = {}) {
   const ctx = await browser!.newContext({ viewport: { width: o.width ?? 1440, height: 900 }, ...(o.touch ? { hasTouch: true, isMobile: true } : {}), colorScheme: o.light ? 'light' : 'dark' });
   contexts.push(ctx);
@@ -155,43 +155,7 @@ t('Tab strip: a tab wider than the strip scrolls, its label is not ellipsized', 
   expect(m.cut).toBe(false);
 });
 
-t('ClickMenu: a highlighted row touches both panel edges; the focus ring stays inside the panel', async () => {
-  for (const light of [false, true]) {
-    const page = await open('menu', { light });
-    await page.click('#trg');
-    await page.locator('[role^=menuitem]').first().waitFor();
-    await page.locator('[role^=menuitem]').nth(1).hover();
-    const g = await page.evaluate(() => {
-      const panel = document.querySelector('.floating-panel') as HTMLElement;
-      const pr = panel.getBoundingClientRect();
-      const inL = pr.left + panel.clientLeft, inR = pr.right - panel.clientLeft;
-      const rows = [...document.querySelectorAll('[role^=menuitem]')].map((e) => e.getBoundingClientRect());
-      return { rows: rows.map((r) => ({ l: r.left - inL, r: inR - r.right })), top: rows[0]!.top - (pr.top + panel.clientTop), bottom: pr.bottom - panel.clientTop - rows.at(-1)!.bottom };
-    });
-    for (const r of g.rows) { expect(Math.abs(r.l)).toBeLessThan(0.5); expect(Math.abs(r.r)).toBeLessThan(0.5); }
-    expect(Math.abs(g.top)).toBeLessThan(0.5);
-    expect(Math.abs(g.bottom)).toBeLessThan(0.5);
-    // Keyboard focus on the first and the last row: the ring (outline) lies inside the panel, nothing of it is clipped.
-    for (const idx of [0, 2]) {
-      await page.keyboard.press(idx === 0 ? 'Home' : 'End'); // the menu's own roving: keyboard modality, so :focus-visible matches
-      const ring = await page.evaluate((i) => {
-        const el = document.querySelectorAll<HTMLElement>('[role^=menuitem]')[i]!;
-        if (document.activeElement !== el) throw new Error('focus is not on the expected row');
-        const cs = getComputedStyle(el);
-        const panel = document.querySelector('.floating-panel') as HTMLElement;
-        const r = el.getBoundingClientRect(), pr = panel.getBoundingClientRect();
-        const off = parseFloat(cs.outlineOffset), w = parseFloat(cs.outlineWidth);
-        return { x: [r.left, r.right, pr.left, pr.right, off, w], visible: cs.outlineStyle !== 'none' && w > 0, off, w, inside: r.left - off - w >= pr.left - 0.5 && r.right + off + w <= pr.right + 0.5 && r.top - off - w >= pr.top - 0.5 && r.bottom + off + w <= pr.bottom + 0.5 };
-      }, idx);
-      expect(ring.visible).toBe(true);
-      expect(ring.off).toBeLessThanOrEqual(-2);
-      expect(ring.inside, JSON.stringify(ring)).toBe(true);
-    }
-    await shot(page, `menu-1440-${light ? 'light' : 'dark'}`);
-  }
-});
-
-t('SelectedCheck: the same 16 px trailing mark in ClickMenu and Dropdown, exposed to AT', async () => {
+t('SelectedCheck: the same 16 px trailing mark in Dropdown, exposed to AT', async () => {
   const marks: { w: number; h: number; color: string; trailing: boolean; cls: string }[] = [];
   const read = (page: Page, rowSel: string) => page.locator(rowSel).evaluate((row) => {
     const c = row.querySelector('[data-selected-check]') as SVGElement;
@@ -199,15 +163,14 @@ t('SelectedCheck: the same 16 px trailing mark in ClickMenu and Dropdown, expose
     const rr = row.getBoundingClientRect();
     return { w: r.width, h: r.height, color: getComputedStyle(c).color, trailing: rr.right - r.right < 40 && r.left > rr.left + rr.width / 2, cls: c.getAttribute('class')!.split(' ').filter((x) => /^(h|w|text|shrink)/.test(x)).sort().join(' ') };
   });
-  let page = await open('menu');
-  await page.click('#trg');
-  marks.push(await read(page, '[role=menuitemradio][aria-checked=true]'));
   // Single-select modals carry no check (selected-row style only): checks are for multi rows.
-  page = await open('dropdown');
+  const page = await open('dropdown');
   await page.getByRole('button').first().click();
   marks.push(await read(page, '[data-dropdown-id] div:has(> [data-selected-check])'));
-  expect(marks.length).toBe(2);
-  for (const m of marks) { expect(m.w).toBe(16); expect(m.h).toBe(16); expect(m.trailing).toBe(true); expect(m).toEqual(marks[0]!); }
+  expect(marks.length).toBe(1);
+  expect(marks[0]!.w).toBe(16);
+  expect(marks[0]!.h).toBe(16);
+  expect(marks[0]!.trailing).toBe(true);
 });
 
 t('Dropdown: row heights do not depend on the check (xs / sm / default as on origin/main)', async () => {
@@ -272,10 +235,8 @@ test.skipIf(!process.env.SHOT_DIR)('renders for review (SHOT_DIR)', async () => 
     const tag = `${width}-dark`;
     let p = await open('group', { width, touch });
     await shot(p, `group-${tag}`);
-    p = await open('menu', { width, touch });
-    await p.click('#trg');
-    await p.locator('[role^=menuitem]').first().waitFor();
-    await p.locator('[role^=menuitem]').nth(1).hover();
+    p = await open('dropdown', { width, touch });
+    await p.getByRole('button').first().click();
     await shot(p, `menu-${tag}`);
     p = await open('select', { width, touch });
     await p.getByRole('button', { name: /Simulated/ }).click();

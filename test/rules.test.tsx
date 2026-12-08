@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { render } from 'preact-render-to-string';
-import { Button, ClickMenu, Dropdown, Icon, MultiSelectModal, SelectedCheck, SelectModal } from '../src';
+import { Button, Dropdown, Icon, MultiSelectModal, SelectedCheck, SelectModal } from '../src';
 import { click, mount, until, useDom } from './dom';
 
 useDom();
@@ -17,15 +17,6 @@ test('Button: label is nowrap and truncates; icon-only and primary carry the gro
   expect(icon).toContain('data-icon-only');
   expect(render(<Button variant="primary">Go</Button>)).toContain('data-primary');
   expect(render(<Button>Go</Button>)).not.toContain('data-primary');
-});
-
-test('ClickMenu: a selected item is a menuitemradio with the check, button and link alike; plain items stay menuitem', () => {
-  const { host, unmount } = mount(<ClickMenu trigger={<button type="button" id="trg">Menu</button>} items={[{ id: 'a', label: 'A', selected: true }, { id: 'b', label: 'B', href: '/b', selected: true }, { id: 'c', label: 'C', href: '/c', selected: false }, { id: 'd', label: 'D' }]} />);
-  click(host.querySelector('#trg')!);
-  const rows = [...document.querySelectorAll('[role^=menuitem]')];
-  expect(rows.map((r) => [r.tagName, r.getAttribute('role'), r.getAttribute('aria-checked')])).toEqual([['BUTTON', 'menuitemradio', 'true'], ['A', 'menuitemradio', 'true'], ['A', 'menuitemradio', 'false'], ['BUTTON', 'menuitem', null]]);
-  expect(rows.map((r) => r.querySelectorAll('[data-selected-check]').length)).toEqual([1, 1, 0, 0]);
-  unmount();
 });
 
 const opts = (n: number) => Array.from({ length: n }, (_, i) => ({ value: `v${i}`, label: `Opt ${i}` }));
@@ -59,7 +50,7 @@ test('SelectModal: single select has no check (selected-row style only), multi c
 
 test('Dropdown: check only in multi mode', () => {
   for (const [mode, n] of [['single', 0], ['multi', 1]] as const) {
-    const { host, unmount } = mount(<Dropdown mode={mode} value={mode === 'multi' ? ['a'] : 'a'} onChange={() => {}} items={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }]} />);
+    const { host, unmount } = mount(<Dropdown label="Pick" mode={mode} value={mode === 'multi' ? ['a'] : 'a'} onChange={() => {}} items={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }]} />);
     click(host.querySelector('button, [role=button]')!);
     expect(document.querySelectorAll('[data-dropdown-id] [data-selected-check]').length).toBe(n);
     unmount();

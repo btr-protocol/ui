@@ -12,7 +12,7 @@ import { CloseButton } from './CloseButton';
 import type { InputProps } from './Input';
 import { ScrollPane } from './ScrollPane';
 import { SearchInput } from './SearchInput';
-import { HEADER_TITLE, InHeader } from './toolbar';
+import { HEADER_TITLE, InHeader, InModal } from './toolbar';
 
 /** Body scroll lock is shared: refcounted, because swapping one dialog for another (search ->
  *  settings) unmounts the old one after the new one mounted, and a per-dialog save/restore would
@@ -276,6 +276,7 @@ export function BaseModal({
   return createPortal(
     // A portal leaves the DOM frame it was declared in: tables inside keep their own frame.
     <InFrame.Provider value={false}>
+      <InModal.Provider value>
       <div
         data-closing={closing || undefined}
         className="modal-scrim fixed inset-0 z-modal bg-scrim backdrop-blur-sm"
@@ -358,22 +359,26 @@ export function BaseModal({
               {headerRight}
               {/* Decorative rule; below `sm` its 17px is width the search field needs. */}
               {headerRight && <div className="w-px h-6 bg-border mx-2 max-sm:hidden" />}
-              {info && (
-                // 40px box like the close X: the ⓘ trigger fills it (hit box 40px, the glyph is 12px), InHeader keeps it a bare inline trigger.
-                <InHeader.Provider value>
-                  <span className="inline-flex size-10 shrink-0 items-center justify-center [&_button]:size-10 [&_button]:justify-center">{info}</span>
-                </InHeader.Provider>
-              )}
-              {showClose && (
-                // 40px box, icon kept on the px-3 edge; own box instead of the 44px ::after,
-                // which would poke past the card's right edge (scrollWidth +1).
-                <CloseButton
-                  onClick={() => onClose(false)}
-                  size={18}
-                  className="-mr-[11px] inline-flex size-10 items-center justify-center"
-                  notap
-                  aria-label={`Close ${title}`}
-                />
+              {/* The ⓘ and the close X are ONE button group: two flush 40px cells on a shared rule.
+                  The group's right edge is the card's padding (-11px), so the X glyph sits on it. */}
+              {(info || showClose) && (
+                <div className="-mr-[11px] flex items-center shrink-0 divide-x divide-border border-l border-border">
+                  {info && (
+                    <InHeader.Provider value>
+                      <span className="inline-flex size-10 shrink-0 items-center justify-center [&_button]:size-10 [&_button]:justify-center">{info}</span>
+                    </InHeader.Provider>
+                  )}
+                  {showClose && (
+                    // Own 40px box instead of the 44px ::after, which would poke past the card's right edge (scrollWidth +1).
+                    <CloseButton
+                      onClick={() => onClose(false)}
+                      size={18}
+                      className="inline-flex size-10 items-center justify-center"
+                      notap
+                      aria-label={`Close ${title}`}
+                    />
+                  )}
+                </div>
               )}
             </div>
           </div>
@@ -424,6 +429,7 @@ export function BaseModal({
             </div>
           ))}
       </div>
+      </InModal.Provider>
     </InFrame.Provider>,
     document.body,
   );
