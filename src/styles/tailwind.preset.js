@@ -210,8 +210,8 @@ export default {
           'overflow-wrap': 'anywhere',
         },
         // Nothing inside a panel is wider than the panel: a fixed-width child (`w-56`) shrinks to the
-        // panel instead of pushing past its edge.
-        '.floating-panel *': {
+        // panel. Zero specificity, so a child's own utility (`max-w-72`, `min-w-28`) still wins.
+        ':where(.floating-panel) *': {
           'min-width': '0',
           'max-width': '100%',
         },

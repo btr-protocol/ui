@@ -1,6 +1,15 @@
 import { expect, test } from 'bun:test';
-import { POPOVER_GAP, VIEWPORT_PAD, getArrowStyles, placePanel } from '../src/lib/positioning';
-import { FloatingPanel } from '../src/ui/FloatingPanel';
+import postcss from 'postcss';
+import tailwind from 'tailwindcss';
+import {
+  ARROW,
+  POPOVER_GAP,
+  VIEWPORT_PAD,
+  clampSpan,
+  getArrowStyles,
+  placePanel,
+} from '../src/lib/positioning';
+import { FloatingPanel, Popover } from '../src/ui/FloatingPanel';
 import { act, mount, useDom } from './dom';
 
 useDom();
@@ -81,4 +90,78 @@ test('controlled anchor places panel', async () => {
   expect(panel).not.toBeNull();
   expect(panel.style.top).toBe(`${anchor.bottom + POPOVER_GAP}px`);
   unmount();
+});
+
+test('clampSpan stays on screen', () => {
+  expect(clampSpan(390, 100, 400)).toBe(400 - 100 - VIEWPORT_PAD);
+  expect(clampSpan(-50, 100, 400)).toBe(VIEWPORT_PAD);
+  expect(clampSpan(100, 100, 400)).toBe(100);
+  expect(clampSpan(0, 500, 300)).toBe(VIEWPORT_PAD);
+});
+
+test('arrow stays within the gap', () => {
+  expect(ARROW / 2).toBeLessThanOrEqual(POPOVER_GAP);
+  expect(getArrowStyles('top').bottom).toBe(`${-ARROW / 2}px`);
+  expect(getArrowStyles('left').right).toBe(`${-ARROW / 2}px`);
+  expect(getArrowStyles('bottom').width).toBe(`${ARROW}px`);
+});
+
+test('render-prop child sees open', async () => {
+  const seen: boolean[] = [];
+  const { unmount } = mount(
+    <FloatingPanel open content={<span>tip</span>}>
+      {(o: boolean) => {
+        seen.push(o);
+        return <span>x</span>;
+      }}
+    </FloatingPanel>,
+  );
+  await act(async () => {});
+  expect(seen.at(-1)).toBe(true);
+  unmount();
+});
+
+test('interactive panel reading cap', async () => {
+  const anchor = rect(100, 100, 20, 20);
+  const { unmount } = mount(
+    <FloatingPanel interactive open anchor={anchor} content={<a href="/x">link</a>}>
+      <span>x</span>
+    </FloatingPanel>,
+  );
+  await act(async () => {});
+  const panel = document.querySelector('.floating-panel') as HTMLElement;
+  expect(panel.style.maxWidth).toContain('18rem');
+  unmount();
+});
+
+test('popover without matchMedia', async () => {
+  const saved = globalThis.matchMedia;
+  Object.assign(globalThis, { matchMedia: undefined });
+  try {
+    const { host, unmount } = mount(
+      <Popover content={<span>tip</span>}>
+        <button type="button">i</button>
+      </Popover>,
+    );
+    expect(host.querySelector('button')).not.toBeNull();
+    unmount();
+  } finally {
+    Object.assign(globalThis, { matchMedia: saved });
+  }
+});
+
+test('panel child rule is :where', async () => {
+  // The bare require keeps the untyped preset module out of the type graph.
+  const preset = require('../src/styles/tailwind.preset.js').default;
+  const { css } = await postcss([
+    tailwind({
+      presets: [preset],
+      corePlugins: { preflight: false },
+      content: [{ raw: '<div class="floating-panel"></div>', extension: 'html' }],
+    }),
+  ]).process('@tailwind components;@tailwind utilities;', { from: undefined });
+  // Zero specificity: a child's `max-w-72` beats the reset whatever the emitted order.
+  expect(css).toMatch(/:where\(\.floating-panel\) \* \{[^}]*max-width:\s*100%/);
+  expect(css).not.toContain('.floating-panel *');
+  expect(css).toMatch(/\.floating-panel\s*\{[^}]*overflow-wrap:\s*anywhere/);
 });

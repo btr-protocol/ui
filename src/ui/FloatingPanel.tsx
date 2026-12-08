@@ -11,6 +11,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Portal } from './Portal';
 import { useDismiss } from './useDismiss';
 
+/** Width cap of an interactive panel with no `maxWidth` (a reading line; `max-w-72`). */
+const READING_WIDTH = '18rem';
+
 export interface FloatingPanelProps {
   content: ComponentChildren;
   /** A function receives the open state, for a trigger that reports `aria-expanded`. */
@@ -44,7 +47,8 @@ export interface FloatingPanelProps {
   /** Controlled open: when given, the panel shows exactly while this is true (RowTip-style callers
    *  own dismissal). Omit for the built-in hover / click / focus behaviour. */
   open?: boolean;
-  /** Controlled anchor: placed against this rect instead of the trigger's. Caller keeps it current. */
+  /** Controlled anchor: placed against this rect instead of the trigger's. Pass a STABLE ref (memoised
+   *  or kept in state): a new rect object each render re-subscribes the scroll and resize listeners. */
   anchor?: DOMRect;
 }
 
@@ -76,7 +80,7 @@ export function FloatingPanel({
   const shown = open ?? visible;
   const [placed, setPlaced] = useState<Placement>({ left: 0, top: 0, side, arrow: 0 });
   const triggerRef = useRef<HTMLSpanElement>(null);
-  // State, not a ref: the Portal mounts one render after `visible`, and placement must re-run then.
+  // State, not a ref: the Portal mounts one render after `shown`, and placement must re-run then.
   const [panel, setPanel] = useState<HTMLDivElement | null>(null);
   const openTimer = useRef<number>();
   const hideTimer = useRef<number>();
@@ -408,7 +412,8 @@ export function FloatingPanel({
   };
 
   // Every panel wraps: a short one still sits on one line (shrink-to-fit), a long one wraps inside
-  // the viewport clamp below. `maxWidth` caps the width; 'auto' is the clamp alone.
+  // the viewport clamp. `maxWidth` caps the width; 'auto' caps an interactive panel at a reading
+  // line and leaves the rest to the viewport clamp.
   const panelClassName = cn(
     'floating-panel',
     flush && 'floating-flush',
@@ -416,6 +421,7 @@ export function FloatingPanel({
       cn('rounded-xs font-medium', interactive ? 'pointer-events-auto' : 'pointer-events-none'),
     !tooltipMode && 'pointer-events-auto',
   );
+  const width = maxWidth !== 'auto' ? maxWidth : interactive ? READING_WIDTH : undefined;
 
   return (
     <span
@@ -434,7 +440,7 @@ export function FloatingPanel({
       onKeyDown={hovers ? onKeyDown : undefined}
       onKeyUp={hovers ? onKeyUp : undefined}
     >
-      {typeof children === 'function' ? children(visible) : children}
+      {typeof children === 'function' ? children(shown) : children}
       {shown && content && (
         <Portal
           innerRef={setPanel}
@@ -446,7 +452,7 @@ export function FloatingPanel({
             maxHeight: placed.maxHeight,
             overflowY: placed.maxHeight ? 'auto' : undefined,
             // Never wider than the viewport less the pad, whatever the caller asked for.
-            maxWidth: maxWidth === 'auto' ? PANEL_FIT : `min(${maxWidth}, ${PANEL_FIT})`,
+            maxWidth: width ? `min(${width}, ${PANEL_FIT})` : PANEL_FIT,
           }}
         >
           {arrow && <div style={getArrowStyles(placed.side, true, placed.arrow)} />}
@@ -463,7 +469,7 @@ export function FloatingPanel({
   );
 }
 
-/** Terse label on hover: one line, no wrap unless a `maxWidth` asks for one. */
+/** Terse label on hover: sized to its text, up to the viewport clamp (or the `maxWidth` cap). */
 export function Tooltip({
   className,
   wrapClass,
@@ -478,6 +484,7 @@ export function Tooltip({
 
 /** Rich panel: hover where the primary pointer hovers (desktop), click on touch-first devices. */
 export function Popover(props: Omit<FloatingPanelProps, 'mode' | 'tooltipMode'>) {
-  const mobile = !matchMedia('(hover: hover) and (pointer: fine)').matches;
-  return <FloatingPanel mode={mobile ? 'click' : 'hover'} {...props} />;
+  // No matchMedia (SSR, bare engines): undefined !== false, so hover, the desktop default.
+  const touchFirst = globalThis.matchMedia?.('(hover: hover) and (pointer: fine)').matches === false;
+  return <FloatingPanel mode={touchFirst ? 'click' : 'hover'} {...props} />;
 }
