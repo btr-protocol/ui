@@ -99,3 +99,12 @@ test('a pointer hover without focus still clears on leave', () =>
     await page.mouse.move(OUT.x, OUT.y);
     expect(await state(page)).toEqual({ hover: null, focus: null, emph: false });
   }));
+
+test('a popover trigger in the row keeps its focus while the pointer moves into its open panel', () =>
+  run(async (page) => {
+    await page.click('#pop');
+    expect(await page.getAttribute('#pop', 'aria-expanded')).toBe('true');
+    const box = (await page.locator('#panel').boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    expect(await state(page)).toEqual({ hover: 'a', focus: 'pop', emph: true });
+  }));

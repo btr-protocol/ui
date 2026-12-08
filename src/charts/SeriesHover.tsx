@@ -52,6 +52,23 @@ export interface SeriesLink {
   rowProps(key: string, opts?: { focus?: boolean }): SeriesBindings & { 'data-key': string };
 }
 
+/** A popup a row's trigger opens (a popover panel, a menu, a dialog, a listbox): the pointer may move into it. */
+const POPUP = '[role=dialog],[role=menu],[role=listbox]';
+
+/**
+ * Whether a pointer leave keeps the focus inside the row: keyboard focus (`:focus-visible`), a trigger whose popup is
+ * open (`aria-expanded`), or the pointer moving into a popup. Where `:focus-visible` cannot be matched, keep the focus.
+ */
+function keepsFocus(focused: HTMLElement, to: Node | null): boolean {
+  if (focused.getAttribute('aria-expanded') === 'true') return true;
+  if (to instanceof Element && to.closest(POPUP)) return true;
+  try {
+    return focused.matches(':focus-visible');
+  } catch {
+    return true;
+  }
+}
+
 const same = (a: SeriesHoverState | null, b: SeriesHoverState) => a?.key === b.key && a.seriesId === b.seriesId && a.source === b.source;
 
 /** A new link: no hover, nothing hidden. */
@@ -81,12 +98,12 @@ export function createSeriesLink(): SeriesLink {
       if (e.pointerType === 'touch') return;
       set(null, source);
       // A mouse click focuses a tab stop (the row, or a toggle in it): that focus is the pointer's, so it ends when the
-      // pointer leaves the row. Keyboard focus (:focus-visible) stays; a move between the row's own parts keeps it.
+      // pointer leaves the row. Keyboard focus (:focus-visible) stays, as does a popover trigger's while its panel is open
+      // (the pointer went into it); a move between the row's own parts keeps it.
       const row = e.currentTarget.closest('[data-key]') ?? e.currentTarget;
-      const focused = document.activeElement;
-      if (focused && row.contains(focused) && !row.contains(e.relatedTarget as Node | null) && !focused.matches(':focus-visible')) {
-        (focused as HTMLElement).blur();
-      }
+      const focused = document.activeElement as HTMLElement | null;
+      const to = e.relatedTarget as Node | null;
+      if (focused && row.contains(focused) && !row.contains(to) && !keepsFocus(focused, to)) focused.blur();
     },
     onPointerUp: (e) => {
       if (e.pointerType === 'touch') set(selection, source, 'touch');
