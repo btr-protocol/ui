@@ -12,13 +12,11 @@ import { cn } from '../lib/cn';
 import { isStringIcon, isSvgPath, renderIcon } from '../lib/iconHelpers';
 import { PANEL_FIT, POPOVER_GAP, VIEWPORT_PAD, clampSpan } from '../lib/positioning';
 import { type ComponentChildren, Fragment } from 'preact';
-import { createPortal, forwardRef } from 'preact/compat';
-import type { HTMLAttributes, Ref } from 'preact/compat';
+import { createPortal } from 'preact/compat';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Tooltip } from './FloatingPanel';
 import { SelectedCheck } from './SelectedCheck';
 import { Icon } from './Icon';
-import { fieldSizing, inputVariants } from './Input';
 import { FormRow } from './Primitives';
 import { useDismiss } from './useDismiss';
 import { safeHref } from '../lib/safeHref';
@@ -28,44 +26,6 @@ import { InHeader, ToolbarItem } from './toolbar';
 
 export type { DropdownItem, SelectionItem } from '../lib/uiTypes';
 export type { SelectionGroup, SelectionLabels, SelectionSortColumn } from './selectionView';
-
-/** The two Input variants a picker can wear: prose (`default`) or hex/id (`address`, mono). */
-export type SelectVariant = 'default' | 'address';
-
-export interface SelectProps extends Omit<HTMLAttributes<HTMLSelectElement>, 'size'> {
-  variant?: SelectVariant;
-  size?: Size;
-  ref?: Ref<HTMLSelectElement>;
-  value?: string | number;
-  disabled?: boolean;
-}
-
-/**
- * A native `<select>` wearing `Input`'s chrome - same variants, same size scale, same border,
- * focus and `aria-invalid` treatment, because it renders literally the same class table.
- *
- * Native on purpose: no `appearance-none`, no custom popup, no keydown handler, so the platform
- * keeps the caret, typeahead, Home/End, Escape-cancels and the mobile picker for free. When a
- * menu needs icons, checks, multi-select or a portal, that is `Dropdown`, not this.
- */
-export const Select = forwardRef<HTMLSelectElement, SelectProps>(
-  ({ className, variant = 'default', size = 'default', children, ...props }, ref) => (
-    <select
-      className={inputVariants({
-        variant,
-        className: cn(
-          fieldSizing(variant, size),
-          'cursor-pointer',
-          typeof className === 'string' ? className : undefined,
-        ),
-      })}
-      ref={ref}
-      {...props}
-    >
-      {children}
-    </select>
-  ),
-);
 
 interface DropdownProps<T = string> {
   items: DropdownItem<T>[];

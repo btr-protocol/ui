@@ -59,7 +59,7 @@ export const inputVariants = cva('transition-colors font-medium font-title', {
 
 /** The size lane: the whole box when the field has one, the type scale alone when it does not,
  *  plus the compact numeric stepper. Emitted after the variant so `cn`'s merge settles it that
- *  way. Shared with `Select`, which is this same chrome on a `<select>`. */
+ *  way. */
 export const fieldSizing = (variant: InputVariant, size: Size | AmountSize) => {
   if (size === 'xl' || size === 'compact-xl') return AMOUNT_TEXT[size];
   if (variant === 'amount') return SIZE_TEXT[size];
