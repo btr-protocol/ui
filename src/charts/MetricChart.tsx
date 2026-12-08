@@ -923,7 +923,7 @@ function MetricChartView({
   };
   // The strip mounts with the full-size view or without a linked table: its figures are painted then too.
   const showLegend = full || !hideLegend;
-  useEffect(() => paint(hover.current), [shown, paneKey, showLegend]);
+  useEffect(() => paint(hover.current), [shown, paneKey, showLegend, hidden]);
   // One frame of the sync group carries every legend paint, hover emit, pick and emphasis redraw of its charts.
   const paintRef = useRef(paint);
   paintRef.current = paint;
