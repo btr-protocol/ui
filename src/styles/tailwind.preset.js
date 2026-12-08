@@ -206,6 +206,14 @@ export default {
           border: '1px solid var(--border-color)',
           'border-radius': 'var(--radius-sm)',
           'box-shadow': '0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)',
+          // Long words wrap instead of widening the panel (its width is clamped in FloatingPanel).
+          'overflow-wrap': 'anywhere',
+        },
+        // Nothing inside a panel is wider than the panel: a fixed-width child (`w-56`) shrinks to the
+        // panel instead of pushing past its edge.
+        '.floating-panel *': {
+          'min-width': '0',
+          'max-width': '100%',
         },
 
         // A panel of rows (menu): the rows own their padding so a highlighted row spans edge to edge.

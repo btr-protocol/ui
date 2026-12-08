@@ -10,6 +10,7 @@ import type { SortDir } from './Table';
 import { addNotification } from '../lib/notifications';
 import { cn } from '../lib/cn';
 import { isStringIcon, isSvgPath, renderIcon } from '../lib/iconHelpers';
+import { PANEL_FIT, POPOVER_GAP, VIEWPORT_PAD } from '../lib/positioning';
 import type { ComponentChildren } from 'preact';
 import { createPortal, forwardRef } from 'preact/compat';
 import type { HTMLAttributes, Ref } from 'preact/compat';
@@ -224,13 +225,13 @@ export function Dropdown<T = string>({
 
     let left = rect.left;
     const panelWidth = Math.max(minWidth, rect.width);
-    if (left + panelWidth > viewportWidth - 8) {
-      left = viewportWidth - panelWidth - 8;
+    if (left + panelWidth > viewportWidth - VIEWPORT_PAD) {
+      left = viewportWidth - panelWidth - VIEWPORT_PAD;
     }
-    if (left < 8) left = 8;
+    if (left < VIEWPORT_PAD) left = VIEWPORT_PAD;
 
     setPosition({
-      top: openUp ? rect.top : rect.bottom + 4,
+      top: openUp ? rect.top : rect.bottom + POPOVER_GAP,
       left,
       width: rect.width,
       openUp,
@@ -493,11 +494,11 @@ export function Dropdown<T = string>({
             tabIndex={-1}
             style={{
               top: position.openUp ? 'auto' : `${position.top}px`,
-              bottom: position.openUp ? `${window.innerHeight - position.top + 4}px` : 'auto',
+              bottom: position.openUp ? `${window.innerHeight - position.top + POPOVER_GAP}px` : 'auto',
               left: `${position.left}px`,
               minWidth: `${Math.max(position.minWidth || 120, position.width)}px`,
               // A menu sizes to its items: a footer caption must wrap, never widen the panel.
-              maxWidth: 'min(22rem, calc(100vw - 16px))',
+              maxWidth: `min(22rem, ${PANEL_FIT})`,
             }}
             onPointerDown={(e) => e.stopPropagation()}
           >

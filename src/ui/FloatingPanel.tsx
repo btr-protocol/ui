@@ -1,4 +1,10 @@
-import { type Placement, type Position, getArrowStyles, placePanel } from '../lib/positioning';
+import {
+  PANEL_FIT,
+  type Placement,
+  type Position,
+  getArrowStyles,
+  placePanel,
+} from '../lib/positioning';
 import { cn } from '../lib/cn';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -23,7 +29,7 @@ export interface FloatingPanelProps {
   ownsKeys?: boolean;
   arrow?: boolean;
   maxWidth?: string;
-  /** Terse label look: `rounded-xs`, one line unless `maxWidth` or `interactive` asks to wrap. */
+  /** Terse label look: `rounded-xs`, sized to its text up to the viewport clamp. */
   tooltipMode?: boolean;
   /** Panel carries links: stays hoverable past the trigger, clicks inside survive. */
   interactive?: boolean;
@@ -35,6 +41,11 @@ export interface FloatingPanelProps {
   longPressMs?: number;
   /** Classes on the trigger wrapper. */
   wrapClass?: string;
+  /** Controlled open: when given, the panel shows exactly while this is true (RowTip-style callers
+   *  own dismissal). Omit for the built-in hover / click / focus behaviour. */
+  open?: boolean;
+  /** Controlled anchor: placed against this rect instead of the trigger's. Caller keeps it current. */
+  anchor?: DOMRect;
 }
 
 /**
@@ -58,9 +69,12 @@ export function FloatingPanel({
   longPress = false,
   longPressMs = 450,
   wrapClass,
+  open,
+  anchor,
 }: FloatingPanelProps) {
   const [visible, setVisible] = useState(false);
-  const [placed, setPlaced] = useState<Placement>({ left: 0, top: 0, side });
+  const shown = open ?? visible;
+  const [placed, setPlaced] = useState<Placement>({ left: 0, top: 0, side, arrow: 0 });
   const triggerRef = useRef<HTMLSpanElement>(null);
   // State, not a ref: the Portal mounts one render after `visible`, and placement must re-run then.
   const [panel, setPanel] = useState<HTMLDivElement | null>(null);
@@ -172,20 +186,20 @@ export function FloatingPanel({
   // when the content resizes (a lazy body) and when the page scrolls or resizes under it.
   useLayoutEffect(() => {
     const trigger = triggerRef.current;
-    if (!visible || !panel || !trigger) return;
+    if (!shown || !panel || !trigger) return;
     let raf = 0;
     const place = () => {
       const next = placePanel(
-        trigger.getBoundingClientRect(),
+        anchor ?? trigger.getBoundingClientRect(),
         { w: panel.offsetWidth, h: Math.max(panel.offsetHeight, panel.scrollHeight) },
         side,
-        tooltipMode ? 8 : 10,
       );
       setPlaced((p) =>
         p.left === next.left &&
         p.top === next.top &&
         p.side === next.side &&
-        p.maxHeight === next.maxHeight
+        p.maxHeight === next.maxHeight &&
+        p.arrow === next.arrow
           ? p
           : next,
       );
@@ -212,7 +226,7 @@ export function FloatingPanel({
       ro.disconnect();
       stop();
     };
-  }, [visible, panel, side, tooltipMode]);
+  }, [shown, panel, side, anchor]);
 
   // `pointerType` is the only thing separating a hover from a TAP: touch synthesises pointerenter
   // and never a leave, so a tooltip opened that way stayed pinned with no gesture to dismiss it.
@@ -393,21 +407,13 @@ export function FloatingPanel({
     setVisible((v) => !v);
   };
 
-  // `maxWidth` asks to wrap AT that width; 'auto' means nowrap, except interactive panels (links,
-  // sentences), which wrap at a default width.
+  // Every panel wraps: a short one still sits on one line (shrink-to-fit), a long one wraps inside
+  // the viewport clamp below. `maxWidth` caps the width; 'auto' is the clamp alone.
   const panelClassName = cn(
     'floating-panel',
     flush && 'floating-flush',
     tooltipMode &&
-      cn(
-        'rounded-xs font-medium',
-        interactive
-          ? cn('pointer-events-auto whitespace-normal', maxWidth === 'auto' && 'max-w-72')
-          : cn(
-              'pointer-events-none',
-              maxWidth === 'auto' ? 'whitespace-nowrap' : 'whitespace-normal',
-            ),
-      ),
+      cn('rounded-xs font-medium', interactive ? 'pointer-events-auto' : 'pointer-events-none'),
     !tooltipMode && 'pointer-events-auto',
   );
 
@@ -429,7 +435,7 @@ export function FloatingPanel({
       onKeyUp={hovers ? onKeyUp : undefined}
     >
       {typeof children === 'function' ? children(visible) : children}
-      {visible && content && (
+      {shown && content && (
         <Portal
           innerRef={setPanel}
           id={panelId}
@@ -439,12 +445,11 @@ export function FloatingPanel({
             top: placed.top,
             maxHeight: placed.maxHeight,
             overflowY: placed.maxHeight ? 'auto' : undefined,
-            // Never wider than the screen, whatever the caller asked for.
-            maxWidth:
-              maxWidth === 'auto' ? 'calc(100vw - 1rem)' : `min(${maxWidth}, calc(100vw - 1rem))`,
+            // Never wider than the viewport less the pad, whatever the caller asked for.
+            maxWidth: maxWidth === 'auto' ? PANEL_FIT : `min(${maxWidth}, ${PANEL_FIT})`,
           }}
         >
-          {arrow && <div style={getArrowStyles(placed.side, true)} />}
+          {arrow && <div style={getArrowStyles(placed.side, true, placed.arrow)} />}
           <div
             onMouseEnter={interactive ? () => clearTimeout(hideTimer.current) : undefined}
             onMouseLeave={interactive ? scheduleHide : undefined}
@@ -471,8 +476,8 @@ export function Tooltip({
   return <FloatingPanel tooltipMode wrapClass={cn(wrapClass, className)} {...props} />;
 }
 
-/** Rich panel: hover on desktop, click on mobile UAs. */
+/** Rich panel: hover where the primary pointer hovers (desktop), click on touch-first devices. */
 export function Popover(props: Omit<FloatingPanelProps, 'mode' | 'tooltipMode'>) {
-  const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+  const mobile = !matchMedia('(hover: hover) and (pointer: fine)').matches;
   return <FloatingPanel mode={mobile ? 'click' : 'hover'} {...props} />;
 }

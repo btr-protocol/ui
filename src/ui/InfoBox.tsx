@@ -82,11 +82,9 @@ export function InfoTip({
       delay={100}
       side={side}
       maxWidth={maxWidth}
-      // `asChild` supplies its own hit area: no padded, negatively-margined wrapper to shift it.
-      wrapClass={cn(
-        inHeader || asChild ? 'inline-flex' : 'inline-flex p-2 -m-2 align-middle',
-        className,
-      )}
+      // The wrapper is the measured anchor: exactly the trigger, so the gap is POPOVER_GAP. The
+      // enlarged hit area lives on the button's ::before (below), not on the wrapper's padding.
+      wrapClass={cn(inHeader || asChild ? 'inline-flex' : 'inline-flex align-middle', className)}
       content={
         <InTip.Provider value={true}>
           <div className={TIP_BODY}>
@@ -104,7 +102,11 @@ export function InfoTip({
           <button
             type="button"
             // No `text-sm`: the trigger INHERITS its caller's type size.
-            className={cn('inline-flex cursor-help items-center gap-1 text-inherit transition-colors hover:text-fg-1', !glyph && LINK)}
+            // The ::before is an 8px touch/hover pad around the glyph; the button box stays the anchor.
+            className={cn(
+              "relative inline-flex cursor-help items-center gap-1 text-inherit transition-colors hover:text-fg-1 before:absolute before:-inset-2 before:content-['']",
+              !glyph && LINK,
+            )}
             aria-label={label}
             aria-expanded={open}
           >
