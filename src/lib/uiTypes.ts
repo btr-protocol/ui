@@ -37,10 +37,4 @@ export interface DropdownItem<T = string> {
   detail?: ComponentChildren;
   /** Control rendered immediately after the label (e.g. InfoTip), before the check. */
   trailing?: ComponentChildren;
-  /** Muted text right of the label on the same row (SelectModal `caption` parity). */
-  caption?: string;
-  /** Own wrapped line under the label (why a row is disabled, a warning). */
-  note?: string;
-  /** Section heading: consecutive rows with the same group sit under one heading. */
-  group?: string;
 }

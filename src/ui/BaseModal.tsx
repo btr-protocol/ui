@@ -12,7 +12,7 @@ import { CloseButton } from './CloseButton';
 import type { InputProps } from './Input';
 import { ScrollPane } from './ScrollPane';
 import { SearchInput } from './SearchInput';
-import { HEADER_TITLE, InHeader, InModal } from './toolbar';
+import { HEADER_TITLE, InHeader } from './toolbar';
 
 /** Body scroll lock is shared: refcounted, because swapping one dialog for another (search ->
  *  settings) unmounts the old one after the new one mounted, and a per-dialog save/restore would
@@ -276,7 +276,8 @@ export function BaseModal({
   return createPortal(
     // A portal leaves the DOM frame it was declared in: tables inside keep their own frame.
     <InFrame.Provider value={false}>
-      <InModal.Provider value>
+      {/* A modal portals out of whatever opened it (a HeaderBar's actions): its body is never a header cell. */}
+      <InHeader.Provider value={false}>
       <div
         data-closing={closing || undefined}
         className="modal-scrim fixed inset-0 z-modal bg-scrim backdrop-blur-sm"
@@ -343,6 +344,8 @@ export function BaseModal({
                   onKeyDown={handleInputKeyDown}
                   inputRef={inputRef}
                   stopPropagation
+                  // The modal's own close X sits beside it: the header search has no clear cross.
+                  clearable={false}
                   placeholder={placeholder || `${title}…`}
                   ariaLabel={title}
                   inputProps={inputProps as Partial<InputProps>}
@@ -429,7 +432,7 @@ export function BaseModal({
             </div>
           ))}
       </div>
-      </InModal.Provider>
+      </InHeader.Provider>
     </InFrame.Provider>,
     document.body,
   );

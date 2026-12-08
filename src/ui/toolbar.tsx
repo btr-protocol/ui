@@ -49,7 +49,7 @@ export const ToolbarItem = forwardRef<HTMLButtonElement, ToolbarItemProps>(funct
 
 /** A read-only header/toolbar cell (age, row count, link): the TOOLBAR_CELL box without the hover. */
 export function HeaderText({ className, title, children }: { className?: string; title?: string; children?: ComponentChildren }) {
-  return <span title={title} className={cn(TOOLBAR_CELL, 'cursor-default hover:!bg-transparent text-fg-3', className)}>{children}</span>;
+  return <ToolbarItem as="span" title={title} divider={false} className={cn('cursor-default hover:!bg-transparent text-fg-3', className)}>{children}</ToolbarItem>;
 }
 
 /** THE header expand control (a HeaderBar `actions` cell, table and chart alike): an anchor when

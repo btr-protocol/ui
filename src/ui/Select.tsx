@@ -24,7 +24,7 @@ import { useDismiss } from './useDismiss';
 import { safeHref } from '../lib/safeHref';
 import { usePhone } from '../lib/useMedia';
 import { useOpen } from '../lib/modalRoute';
-import { ToolbarItem } from './toolbar';
+import { InHeader, ToolbarItem } from './toolbar';
 
 export type { DropdownItem, SelectionItem } from '../lib/uiTypes';
 export type { SelectionGroup, SelectionLabels, SelectionSortColumn } from './selectionView';
@@ -317,11 +317,13 @@ export function Dropdown<T = string>({
 
   const shownLabel = getDisplayLabel();
   const itemSizeClasses = DROPDOWN_ITEM_SIZES[size] || DROPDOWN_ITEM_SIZES.default;
+  // The name carries the value ("Timeframe: 7d"). A custom trigger is its own markup, so it is named by the label alone.
+  const named = trigger ? label : `${label}: ${shownLabel}`;
   const toggleProps = {
     onClick: toggleOpen,
     'aria-haspopup': 'listbox' as const,
     'aria-expanded': isOpen,
-    'aria-label': label,
+    'aria-label': named,
   };
 
   const triggerElement =
@@ -338,7 +340,7 @@ export function Dropdown<T = string>({
         onClick={toggleOpen}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
-        aria-label={label}
+        aria-label={named}
         size={size}
         variant="secondary"
         leftIcon={leftIcon}
@@ -420,7 +422,8 @@ export function Dropdown<T = string>({
                   handleSelect(item.value, disabled);
                 }}
                 className={cn(
-                  'absolute inset-0 z-base',
+                  // The row is the panel's full width: the ring sits inside the row, or the panel's overflow clips it.
+                  'absolute inset-0 z-base focus-visible:outline-offset-[-2px]',
                   disabled ? 'cursor-not-allowed' : 'cursor-pointer',
                   item.href && 'no-underline',
                 )}
@@ -436,7 +439,6 @@ export function Dropdown<T = string>({
                 <span className={cn('truncate', selected && !disabled && 'text-primary font-medium')}>
                   {item.label}
                 </span>
-                {item.caption && <span className="min-w-0 truncate font-normal text-fg-2">{item.caption}</span>}
                 {item.detail != null && <span className="ml-auto shrink-0 pl-3 font-normal tabular-nums text-fg-2">{item.detail}</span>}
                 {item.trailing ? (
                   <div
@@ -462,25 +464,14 @@ export function Dropdown<T = string>({
             </div>
           );
 
-          const heading =
-            item.group !== undefined && item.group !== items[idx - 1]?.group ? (
-              <div className="px-3 pt-2 pb-1 text-xs font-medium text-fg-3">{item.group}</div>
-            ) : null;
-          const body = (
-            <div className="w-full">
-              {row}
-              {item.note && <div className="px-3 pb-2 text-xs font-normal text-fg-2">{item.note}</div>}
-            </div>
-          );
           return (
             <Fragment key={String(item.value)}>
-              {heading}
               {item.tooltip ? (
                 <Tooltip content={item.tooltip} side="left" asChild>
-                  {body}
+                  {row}
                 </Tooltip>
               ) : (
-                body
+                row
               )}
             </Fragment>
           );
@@ -524,7 +515,8 @@ export function Dropdown<T = string>({
             }}
             onPointerDown={(e) => e.stopPropagation()}
           >
-            {panelContent}
+            {/* The panel portals out of a HeaderBar: its footer buttons are not header cells. */}
+            <InHeader.Provider value={false}>{panelContent}</InHeader.Provider>
           </div>,
           document.body,
         )
