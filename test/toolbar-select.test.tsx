@@ -60,6 +60,29 @@ test('Sheet titled by label, routed', async () => {
   }
 });
 
+test('ExportPick: no rows, no download in any format', async () => {
+  const real = URL.createObjectURL;
+  let downloads = 0;
+  URL.createObjectURL = () => (downloads++, 'blob:x');
+  try {
+    // Keyboard, one ArrowDown from no highlight is the first row (CSV).
+    const pick = async (hasRows: boolean) => {
+      const { host, unmount } = mount(<ExportPick filename="x" csv={() => 'a\n'} json={() => '[]'} canvases={() => []} hasRows={() => hasRows} />);
+      click(host.querySelector('button')!);
+      await act(() => new Promise<void>((r) => setTimeout(r, 0)));
+      key(document, 'ArrowDown');
+      key(document, 'Enter');
+      unmount();
+    };
+    await pick(false);
+    expect(downloads).toBe(0);
+    await pick(true);
+    expect(downloads).toBe(1);
+  } finally {
+    URL.createObjectURL = real;
+  }
+});
+
 test('Toolbar cells share one size', () => {
   const { host, unmount } = mount(
     <div>

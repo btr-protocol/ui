@@ -1055,6 +1055,7 @@ function MetricChartView({
               csv={() => exportCsv(series)}
               json={() => JSON.stringify(exportRows(series), null, 2)}
               canvases={() => paneRefs.flatMap((p) => (p?.current?.u ? [p.current.u.ctx.canvas] : []))}
+              hasRows={() => exportRows(series).length > 0}
             />
           </>
         }

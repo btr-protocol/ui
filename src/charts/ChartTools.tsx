@@ -62,11 +62,14 @@ export interface ExportPickProps {
   json: () => string;
   /** The plots' canvases, top pane first. */
   canvases: () => HTMLCanvasElement[];
+  /** False when the chart has no rows: every format is a no-op. Default: always true. */
+  hasRows?: () => boolean;
 }
 
 /** An action menu: each row downloads now, and no row is a selected value (the value stays empty). */
-export function ExportPick({ filename, csv, json, canvases }: ExportPickProps) {
+export function ExportPick({ filename, csv, json, canvases, hasRows = () => true }: ExportPickProps) {
   const run = (format: ExportFormat) => {
+    if (!hasRows()) return;
     if (format === 'csv') downloadText(`${filename}.csv`, csv(), 'text/csv');
     else if (format === 'json') downloadText(`${filename}.json`, json(), 'application/json');
     else savePng(`${filename}.png`, canvases());

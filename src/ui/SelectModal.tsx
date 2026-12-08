@@ -58,6 +58,8 @@ interface Common<T extends string> {
   triggerIcon?: boolean;
   /** Content before the chosen label in the trigger (a status icon, "Simulated ·"): one button reads "prefix label". Single only. */
   triggerPrefix?: ComponentChildren;
+  /** Trigger body instead of the label (single: prefix, icon and label; multi: label + count): stacked chain marks, an icon + price. Replaces `triggerPrefix`/`triggerIcon`. */
+  triggerContent?: ComponentChildren;
   /** Search field in the modal (the header, placeholder = title). Default: on; `false` shows a title row instead. */
   searchable?: boolean;
   /** Sortable columns beside the pinned primary column, as the main app's chain modal (`Network / Chain ID`). */
@@ -73,27 +75,31 @@ const toItem = <T extends string>(i: SelectModalItem<T>): SelectionItem => ({ id
 
 /** THE picker trigger, the one outlined control for a modal select and for a plain button that opens its own modal (a scope chip):
  *  a `Button` with a caret (flush toolbar cell inside a HeaderBar, via `InHeader`). `open` is set when a SelectionModal is wired to it;
- *  `active` lights it (a narrowed scope); `icon` is the leading glyph. */
+ *  `active` lights it (a narrowed scope); `icon` is the leading glyph. The children truncate at `max-w-36` by default. */
 export function PickerTrigger({ disabled, onClick, open, active, icon, ariaLabel, children }: { disabled?: boolean; onClick: () => void; open?: boolean; active?: boolean; icon?: ComponentChildren; ariaLabel?: string; children: ComponentChildren }) {
   const caret = <Icon name="caret-down" className="h-3.5 w-3.5 shrink-0 text-fg-3" />;
   return (
     <Button type="button" size="sm" disabled={disabled} onClick={onClick} aria-haspopup="dialog" aria-expanded={open} aria-label={ariaLabel} tone={active ? 'primary' : undefined} leftIcon={icon} rightIcon={caret}>
-      {children}
+      <span className="min-w-0 max-w-36 truncate">{children}</span>
     </Button>
   );
 }
 
 /** Single choice: a trigger Button (label + current value) that opens the modal picker. THE selector of the design system: no dropdown popups. */
-export function SelectModal<T extends string>({ value, onChange, items, label, title, info, searchPlaceholder, routeKey, applyLabel, triggerLabel, triggerIcon = false, triggerPrefix, searchable, sortColumns, primaryColumnLabel, listHeader, groups, disabled }: Common<T> & { value: T | ''; onChange: (v: T) => void; disabled?: boolean }) {
+export function SelectModal<T extends string>({ value, onChange, items, label, title, info, searchPlaceholder, routeKey, applyLabel, triggerLabel, triggerIcon = false, triggerPrefix, triggerContent, searchable, sortColumns, primaryColumnLabel, listHeader, groups, disabled }: Common<T> & { value: T | ''; onChange: (v: T) => void; disabled?: boolean }) {
   const [open, setOpen] = useOpen(routeKey);
   const sel = useMemo(() => items.map(toItem), [items]);
   const cur = items.find((i) => i.value === value);
   return (
     <>
       <PickerTrigger disabled={disabled} onClick={() => setOpen(true)} open={open}>
-        {triggerPrefix}
-        {triggerIcon && cur?.icon && typeof cur.icon !== 'string' ? <span className="flex h-5 w-5 shrink-0 items-center justify-center [&>*]:h-5 [&>*]:w-5 [&>*]:text-2xs">{cur.icon}</span> : null}
-        <span className="min-w-0 max-w-[10rem] truncate">{triggerLabel ?? cur?.label ?? label}</span>
+        {triggerContent ?? (
+          <>
+            {triggerPrefix}
+            {triggerIcon && cur?.icon && typeof cur.icon !== 'string' ? <span className="flex h-5 w-5 shrink-0 items-center justify-center [&>*]:h-5 [&>*]:w-5 [&>*]:text-2xs">{cur.icon}</span> : null}
+            {triggerLabel ?? cur?.label ?? label}
+          </>
+        )}
       </PickerTrigger>
       <SelectionModal
         isOpen={open}
@@ -122,8 +128,6 @@ export function MultiSelectModal<T extends string>({ value, onChange, items, lab
   value: readonly T[];
   onChange: (v: T[]) => void;
   allLabel?: string;
-  /** Trigger body instead of the label + count (stacked chain marks, a scope summary). */
-  triggerContent?: ComponentChildren;
   presets?: readonly SelectionPreset[];
   disabled?: boolean;
   labels?: Parameters<typeof SelectionModal>[0]['labels'];

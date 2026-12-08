@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { ChainSelect, Expandable, InitialsGlyph, MultiSelectModal, SelectModal, WalletItemButton } from '../src';
+import { PickerTrigger } from '../src/ui/SelectModal';
 import { act, click, key, mount, until, useDom } from './dom';
 
 useDom();
@@ -66,6 +67,24 @@ test('MultiSelectModal: Select All picks only the filtered, enabled rows', async
   click(btn('Select All'));
   click(btn('Apply'));
   expect([...got[0]].sort()).toEqual(['b', 'c', 'e']); // e was already chosen outside the filter; a and d never
+  unmount();
+});
+
+test('PickerTrigger: the label truncates at max-w-36 by default', () => {
+  const { host, unmount } = mount(<PickerTrigger onClick={() => {}} ariaLabel="Scope">Ethereum mainnet and every pool on it</PickerTrigger>);
+  const label = host.querySelector('button > span')!;
+  expect(label.className).toContain('truncate');
+  expect(label.className).toContain('max-w-36');
+  expect(label.textContent).toBe('Ethereum mainnet and every pool on it');
+  unmount();
+});
+
+test('SelectModal: triggerContent replaces the prefix, icon and label (an icon + price trigger)', () => {
+  const { host, unmount } = mount(
+    <SelectModal routeKey="t-content" label="Price step" items={items} value="b" onChange={() => {}} triggerContent={<><i data-testid="ic" /><span>0.01</span></>} />,
+  );
+  expect(host.querySelector('[data-testid=ic]')).not.toBeNull();
+  expect(trigger(host).textContent).toBe('0.01');
   unmount();
 });
 
