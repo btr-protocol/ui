@@ -40,7 +40,9 @@ import { cva } from '../lib/cva';
 import { type ComponentChildren, Fragment } from 'preact';
 import type { HTMLAttributes, Ref } from 'preact/compat';
 import { forwardRef } from 'preact/compat';
+import { useContext } from 'preact/hooks';
 import { safeHref } from '../lib/safeHref';
+import { InHeader, TOOLBAR_CELL } from './toolbar';
 
 /** THREE shapes; `danger` and `active` are axes (`tone`, `active`), not shapes. */
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost';
@@ -76,7 +78,8 @@ const buttonVariants = cva(
           'border border-border bg-glass text-fg-1 hover:border-primary hover:bg-bg-primary',
         ghost: 'border border-transparent bg-transparent text-fg-2 hover:bg-bg-3 hover:text-fg-0',
       },
-      size: SIZE_HEIGHTS,
+      // `header`: a button in a HeaderBar takes the toolbar cell (TOOLBAR_CELL), no height of its own.
+      size: { ...SIZE_HEIGHTS, header: '' },
     },
     defaultVariants: {
       variant: 'secondary',
@@ -123,6 +126,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     const isDanger = tone === 'danger';
     const isPrimaryTone = tone === 'primary' && variant !== 'primary';
     const isActive = active ?? false;
+    const inHeader = useContext(InHeader);
 
     // Optimization: Pre-calculate icon-only state
     const isIconOnly = !children && (!!leftIcon || !!rightIcon);
@@ -139,20 +143,26 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       // down a table cannot carry a filled CTA's weight and still has to read as an action.
       isPrimaryTone && 'text-primary hover:bg-bg-primary hover:text-primary',
       isActive && 'bg-bg-primary text-primary hover:bg-bg-primary border-transparent',
-      SIZE_TEXT[size],
-      !isIconOnly && SIZE_GAPS[size],
-      isIconOnly
-        ? SIZE_ICON_WIDTHS[size]
+      inHeader
+        ? TOOLBAR_CELL
         : [
-            PADDING_X[size].base,
-            leftIcon && PADDING_X[size].left,
-            rightIcon && PADDING_X[size].right,
+            SIZE_TEXT[size],
+            !isIconOnly && SIZE_GAPS[size],
+            isIconOnly
+              ? SIZE_ICON_WIDTHS[size]
+              : [
+                  PADDING_X[size].base,
+                  leftIcon && PADDING_X[size].left,
+                  rightIcon && PADDING_X[size].right,
+                ],
           ],
+      // A header button is a flush cell: no box of its own, the primary keeps its filled CTA.
+      inHeader && variant !== 'primary' && 'border-transparent bg-transparent',
     );
 
     const classes = buttonVariants({
       variant,
-      size,
+      size: inHeader ? 'header' : size,
       className: cn(BORDER_RADIUS, dynamicClasses, className),
     });
 

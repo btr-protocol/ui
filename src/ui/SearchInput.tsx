@@ -1,6 +1,8 @@
 import type { JSX, Ref } from 'preact';
 import { useRef } from 'preact/hooks';
 import { cn } from '../lib/cn';
+import { useContext } from 'preact/hooks';
+import { InModal } from './toolbar';
 import { Tooltip } from './FloatingPanel';
 import { Icon } from './Icon';
 import { Input, type InputProps } from './Input';
@@ -24,10 +26,10 @@ export interface SearchInputProps {
   inputProps?: Partial<InputProps>;
 }
 
-/** Stretches to its row's full height (parent `items-stretch`, no padding), the left rule spans the
- *  header. Phones keep one row: the field folds to its glyph and opens on focus or with a query. */
+/** The header search is a toolbar cell: the same h-8 box (and 44px touch floor, `.toolbar-btn`) as every header control, and the
+ *  same text line. Phones keep one row: the field folds to its glyph and opens on focus or with a query. */
 const HEADER_SEARCH =
-  'self-stretch shrink-0 min-h-8 px-3 border-l border-border max-sm:w-10 max-sm:focus-within:w-40 max-sm:has-[input:not(:placeholder-shown)]:w-40 transition-[width]';
+  'flex items-center h-8 touch:min-h-[var(--ctl-m)] shrink-0 px-3 border-l border-border max-sm:w-10 max-sm:focus-within:w-40 max-sm:has-[input:not(:placeholder-shown)]:w-40 transition-[width]';
 
 /**
  * THE search input: one magnifier, one clear affordance, one set of metrics. Modal headers
@@ -48,6 +50,10 @@ export function SearchInput({
   const fallbackRef = useRef<HTMLInputElement>(null);
   const ref = (inputRef ?? fallbackRef) as Ref<HTMLInputElement>;
 
+  // A modal header search has no clear cross: the modal's own close X sits beside it and the two read alike.
+  const inModal = useContext(InModal);
+  const clearable = !!value && !inModal;
+
   const handle = (e: Event) => {
     if (stopPropagation) e.stopPropagation();
     onChange((e.target as HTMLInputElement).value);
@@ -64,7 +70,7 @@ export function SearchInput({
           variant === 'boxed' ? 'absolute left-3 pointer-events-none z-raised' : ''
         }`}
       />
-      <div className="relative flex-1 min-w-0">
+      <div className="relative flex flex-1 items-center min-w-0 self-stretch">
         <Input
           ref={ref}
           type="text"
@@ -79,12 +85,12 @@ export function SearchInput({
           aria-label={ariaLabel ?? placeholder}
           // `pr-7` only while the clear button exists: an always-reserved lane cut the
           // placeholder short and left an empty strip at the field's right edge.
-          className={`w-full touch:min-h-11 ${value ? 'pr-7' : 'pr-2'} ${variant === 'boxed' ? 'pl-9' : ''}`}
+          className={`w-full touch:min-h-11 ${clearable ? 'pr-7' : 'pr-2'} ${variant === 'boxed' ? 'pl-9' : ''} ${variant === 'header' ? 'leading-4' : ''}`}
           // Preact-flavoured intrinsic attrs (autocomplete, spellcheck) on a
           // compat-typed component: the DOM takes them, the two prop tables differ.
           {...(inputProps as InputProps)}
         />
-        {value && (
+        {clearable && (
           <Tooltip content="Clear" side="bottom">
             <button
               type="button"
