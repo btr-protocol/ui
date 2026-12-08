@@ -73,3 +73,13 @@ test('hidden rows are skipped', () => {
   expect(html).toContain('shown');
   expect(html).not.toContain('gone');
 });
+
+// The readout's time is ms (readout.ts); timeLabel takes seconds (lib/chart.ts). Real Dec 2026 buckets, not the 1970 fixtures above.
+const DEC = (day: number, hour = 0) => Date.UTC(2026, 11, day, hour);
+test('the box dates a bucket in its own UTC day and clock, at hover and at rest', () => {
+  const week: MetricSeriesSpec[] = [{ id: 'vol', label: 'Volume', type: 'area', color: '#abcdef', points: [DEC(2), DEC(6), DEC(8, 18)].map((t, i) => ({ t, v: (i + 1) * 100 })) }];
+  expect(box(readoutOf(DEC(6), week))).toContain('Dec 6, 00:00');
+  expect(box(readoutOf(DEC(6), week))).not.toContain('latest');
+  expect(box(readoutOf(null, week))).toContain('Dec 8, 18:00');
+  expect(box(readoutOf(null, week))).toContain('latest');
+});

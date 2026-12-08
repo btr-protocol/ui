@@ -45,7 +45,7 @@ export function ChartReadout({ readout }: ChartReadoutProps) {
   return (
     <div aria-hidden="true" className={cn('pointer-events-none absolute z-base rounded-sm bg-bg-1/80 px-1.5 py-0.5 font-numeric text-2xs leading-tight', ANCHOR, WIDTH)}>
       <div className="flex items-center gap-1.5 whitespace-nowrap text-fg-2 tabular-nums">
-        {timeLabel(r.time)}
+        {timeLabel(r.time / 1000)}
         {r.rest && <span>latest</span>}
       </div>
       <div

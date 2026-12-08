@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Fix: the `MetricChart` floating readout dated every bucket wrong (a 1970 or far-future date, e.g. "Apr 20, 00:00" for Dec 6). `ChartReadout` passed the readout's ms to `timeLabel`, which takes seconds; it now converts. The figures were already right. CONSUMER ACTION: none.
 - `ExportPick` is a no-op when the chart has no rows: CSV, JSON and PNG all return before any download (a header-only file was saved before). New optional `hasRows?: () => boolean` (default true); `MetricChart` passes `exportRows(series).length > 0`. CONSUMER ACTION: an `ExportPick` with its own empty state passes `hasRows`.
 - `PickerTrigger` (`ui/SelectModal`) truncates its label by default: children sit in `min-w-0 max-w-36 truncate`, so every picker and scope chip cuts a long label at 9 rem. `SelectModal`'s trigger label takes the same cut (was `max-w-[10rem]`). CONSUMER ACTION: delete the per-consumer `truncate max-w-36` span around a picker's label (front `ScopeButton.tsx:40`).
 - `SelectModal` takes `triggerContent` (moved to the shared `Common` props; `MultiSelectModal` keeps it): a trigger body in place of `triggerPrefix`, `triggerIcon` and the label, e.g. an icon + price. CONSUMER ACTION: none. A toolbar-cell picker with its own `SelectionModal` (front `DepthBookView.tsx` `BookPick`) is not a `SelectModal` trigger and keeps its cell.

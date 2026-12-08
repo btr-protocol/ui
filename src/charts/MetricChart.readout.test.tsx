@@ -53,3 +53,23 @@ test('a hover paints the box for the hovered bucket; leaving returns it to the l
   expect(rowsOf(host)).toEqual({ A: '$3', B: '$6', C: '$9', Total: '$18' });
   unmount();
 });
+
+// Real UTC buckets of one week (ms, as the data carries them): the box must date the hovered bucket, not a 1970 or
+// far-future one, and at rest name the latest bucket of the window.
+const DEC = (day: number, hour = 0) => Date.UTC(2026, 11, day, hour);
+const week: MetricSeriesSpec[] = [{ id: 'vol', label: 'Volume', type: 'area', color: '#3366ff', points: [DEC(2), DEC(6), DEC(8, 18)].map((t, i) => ({ t, v: (i + 1) * 100 })) }];
+test('the box dates the hovered bucket and, at rest, the latest bucket of the window', async () => {
+  const sync = 'readout-date';
+  const { host, unmount } = mount(<MetricChart id="readout-date" title="Readout date" syncId={sync} series={week} height={200} />);
+  await settle();
+  expect(box(host).textContent).toContain('Dec 8, 18:00');
+  expect(box(host).textContent).toContain('latest');
+  const u = uplotLib()!.sync(sync).plots[0]!;
+  u.over.dispatchEvent(new PointerEvent('pointerenter'));
+  u.setCursor({ left: u.valToPos(DEC(6) / 1000, 'x'), top: 10 });
+  await settle();
+  expect(box(host).textContent).toContain('Dec 6, 00:00');
+  expect(box(host).textContent).not.toContain('latest');
+  expect(rowsOf(host)).toEqual({ Volume: '$200' });
+  unmount();
+});
