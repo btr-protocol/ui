@@ -147,7 +147,7 @@ export default {
 
         // The toolbar cell (TOOLBAR_CELL, ui/toolbar.tsx): ONE height and padding for every toolbar, header and header search.
         '.toolbar-btn': {
-          height: '2rem',
+          height: 'var(--ctl-m)',
           'padding-left': '0.5rem',
           'padding-right': '0.5rem',
           display: 'flex',
@@ -163,7 +163,7 @@ export default {
         },
         // Touch (a finger, or a window narrower than lg) gets the 44px --ctl-m target: the same rule as the `touch` variant.
         '@media (pointer: coarse), (max-width: 1023.98px)': {
-          '.toolbar-btn': { 'min-height': 'var(--ctl-m)', 'min-width': 'var(--ctl-m)', 'justify-content': 'center' },
+          '.toolbar-btn': { 'min-width': 'var(--ctl-m)', 'justify-content': 'center' },
         },
         '@media (pointer: coarse)': {
           // `.tap-min` is the opt-in floor for any control smaller than --ctl-m on touch (glyphs keep size).

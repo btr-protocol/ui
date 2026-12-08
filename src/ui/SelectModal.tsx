@@ -72,7 +72,7 @@ interface Common<T extends string> {
 const toItem = <T extends string>(i: SelectModalItem<T>): SelectionItem => ({ id: i.value, label: i.label, caption: i.caption, note: i.note, badge: i.detail, icon: i.icon, disabled: i.disabled, data: i.data, group: i.group });
 
 /** THE picker trigger, the one outlined control for a modal select: a `Button` (flush toolbar cell inside a HeaderBar, via `InHeader`). */
-export function Trigger({ disabled, onClick, open, children }: { disabled?: boolean; onClick: () => void; open: boolean; children: ComponentChildren }) {
+function PickerTrigger({ disabled, onClick, open, children }: { disabled?: boolean; onClick: () => void; open: boolean; children: ComponentChildren }) {
   const caret = <Icon name="caret-down" className="h-3.5 w-3.5 shrink-0 text-fg-3" />;
   return (
     <Button type="button" size="sm" disabled={disabled} onClick={onClick} aria-haspopup="dialog" aria-expanded={open} rightIcon={caret}>
@@ -88,11 +88,11 @@ export function SelectModal<T extends string>({ value, onChange, items, label, t
   const cur = items.find((i) => i.value === value);
   return (
     <>
-      <Trigger disabled={disabled} onClick={() => setOpen(true)} open={open}>
+      <PickerTrigger disabled={disabled} onClick={() => setOpen(true)} open={open}>
         {triggerPrefix}
         {triggerIcon && cur?.icon && typeof cur.icon !== 'string' ? <span className="flex h-5 w-5 shrink-0 items-center justify-center [&>*]:h-5 [&>*]:w-5 [&>*]:text-2xs">{cur.icon}</span> : null}
         <span className="min-w-0 max-w-[10rem] truncate">{triggerLabel ?? cur?.label ?? label}</span>
-      </Trigger>
+      </PickerTrigger>
       <SelectionModal
         isOpen={open}
         onClose={() => setOpen(false)}
@@ -131,9 +131,9 @@ export function MultiSelectModal<T extends string>({ value, onChange, items, lab
   const all = items.length > 0 && value.length >= items.length;
   return (
     <>
-      <Trigger disabled={disabled} onClick={() => setOpen(true)} open={open}>
+      <PickerTrigger disabled={disabled} onClick={() => setOpen(true)} open={open}>
         {(triggerContent ?? triggerLabel) ? (triggerContent ?? <span>{triggerLabel}</span>) : <><span>{label}</span><span className="text-fg-2">{all ? allLabel : value.length}</span></>}
-      </Trigger>
+      </PickerTrigger>
       <SelectionModal
         isOpen={open}
         onClose={() => setOpen(false)}

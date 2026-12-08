@@ -101,9 +101,8 @@ export function PanelBody(
  */
 export function HeaderBar({ title, meta, search, actions }: { title?: ComponentChildren; meta?: ComponentChildren; search?: ComponentChildren; actions?: ComponentChildren }) {
   return (
-    // Below 480px the controls wrap to a second row and the title takes the full first row, untruncated.
-    <PanelHeader className={cn(HEADER_BAR, 'max-[479px]:flex-wrap')}>
-      <div className="flex flex-1 min-w-0 items-center px-3 py-1.5 has-[button]:py-0 max-[479px]:basis-full max-[479px]:py-2">{title ? <PanelTitle className="min-w-0 truncate leading-5 max-[479px]:overflow-visible max-[479px]:whitespace-normal">{title}</PanelTitle> : null}</div>
+    <PanelHeader className={HEADER_BAR}>
+      <div className="flex flex-1 min-w-0 items-center px-3 py-1.5 has-[button]:py-0">{title ? <PanelTitle className="min-w-0 truncate leading-5">{title}</PanelTitle> : null}</div>
       {meta ? (
         <InHeader.Provider value={true}>
           <div
