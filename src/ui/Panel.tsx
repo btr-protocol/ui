@@ -39,7 +39,7 @@ export function Panel({
       className={cn(
         // The radius owner clips: a header or table head paints its own background flush to the
         // frame, and without the clip its square box covers the 16px corner arcs. Menus and tips
-        // inside a Panel portal to the body (`FloatingPanel`, `Select`), so nothing needs to
+        // inside a Panel portal to the body (`FloatingPanel`, `Dropdown`), so nothing needs to
         // escape it.
         variant === 'default' &&
           'surface bg-bg-1 border border-border rounded-lg shadow-sm overflow-hidden',
