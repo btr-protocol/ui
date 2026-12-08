@@ -35,9 +35,11 @@ export interface SankeyProps {
   last?: string;
   /** Hover preview of a ribbon (fine pointers only), so a side table can follow it. */
   onHover?: (id: string | null) => void;
+  /** A ribbon id lit from outside (a side table's hovered row), OR'd with the pointer's own hover. */
+  hovered?: string | null;
   /** Tap/click/Enter toggles an item: a ribbon id or a node key ({@link sankeyNodeKey}). Empty
-   *  space does nothing. */
-  onToggle?: (id: string) => void;
+   *  space does nothing. A pointer click passes its event, so a caller can read ctrl/cmd. */
+  onToggle?: (id: string, e?: MouseEvent) => void;
   /** Escape. */
   onClear?: () => void;
   /** Selected ribbon ids and node keys; a non-empty set dims everything it does not touch. */
@@ -63,6 +65,7 @@ export function Sankey({
   heads,
   last,
   onHover,
+  hovered: held = null,
   onToggle,
   onClear,
   selected = NONE,
@@ -166,7 +169,7 @@ export function Sankey({
           {g.ribbons.map((r) => {
             const color = fill({ id: r.id, from: r.from, to: r.to, value: r.value });
             const on = touches(r);
-            const lit = hovered === r.id || walked === r.id;
+            const lit = held === r.id || hovered === r.id || walked === r.id;
             return (
               <g key={r.id}>
                 <path
@@ -199,7 +202,7 @@ export function Sankey({
                     setHover(null);
                     onHover?.(null);
                   }}
-                  onClick={() => onToggle?.(r.id)}
+                  onClick={(e) => onToggle?.(r.id, e)}
                 />
               </g>
             );
@@ -228,7 +231,7 @@ export function Sankey({
                   // Keyboard focus shows on the node itself (dashed stroke), never as a ring on the plot.
                   className="cursor-pointer text-fg-0 outline-none focus-visible:[stroke-dasharray:3_2] focus-visible:[stroke-width:2px] focus-visible:[stroke:currentColor]"
                   tabIndex={onToggle ? 0 : undefined}
-                  onClick={() => onToggle?.(key)}
+                  onClick={(e) => onToggle?.(key, e)}
                   onKeyDown={(e) => {
                     if (e.key !== 'Enter' && e.key !== ' ') return;
                     // The plot's own Enter toggles the walked ribbon: this one is the node's.
