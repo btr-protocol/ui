@@ -9,8 +9,8 @@ import {
   getArrowStyles,
   placePanel,
 } from '../src/lib/positioning';
-import { FloatingPanel, Popover } from '../src/ui/FloatingPanel';
-import { act, mount, useDom } from './dom';
+import { FloatingPanel, Popover, Tooltip } from '../src/ui/FloatingPanel';
+import { act, click, key, mount, useDom } from './dom';
 
 useDom();
 
@@ -132,6 +132,42 @@ test('interactive panel reading cap', async () => {
   const panel = document.querySelector('.floating-panel') as HTMLElement;
   expect(panel.style.maxWidth).toContain('18rem');
   unmount();
+});
+
+test('tooltip gets the reading cap and keeps wrapping', async () => {
+  const { unmount } = mount(
+    <Tooltip open anchor={rect(100, 100, 20, 20)} content={<span>a long terse label</span>}>
+      <span>x</span>
+    </Tooltip>,
+  );
+  await act(async () => {});
+  const panel = document.querySelector('.floating-panel') as HTMLElement;
+  expect(panel.style.maxWidth).toContain('18rem');
+  expect(panel.className).not.toContain('nowrap');
+  unmount();
+});
+
+test('controlled open: Escape is the caller\'s, not the panel\'s', async () => {
+  const seen: string[] = [];
+  const onBubble = (e: KeyboardEvent) => seen.push(e.key);
+  window.addEventListener('keydown', onBubble);
+  try {
+    const { host, unmount } = mount(
+      <FloatingPanel open mode="click" content={<span>tip</span>}>
+        <button type="button">i</button>
+      </FloatingPanel>,
+    );
+    await act(async () => {});
+    // A trigger click flips only the internal state; the panel shows while `open` is true.
+    click(host.querySelector('button')!);
+    key(document.body, 'Escape');
+    // Armed, the panel's window capture listener would eat Escape before this bubble listener.
+    expect(seen).toEqual(['Escape']);
+    expect(document.querySelector('.floating-panel')).not.toBeNull();
+    unmount();
+  } finally {
+    window.removeEventListener('keydown', onBubble);
+  }
 });
 
 test('popover without matchMedia', async () => {

@@ -11,7 +11,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Portal } from './Portal';
 import { useDismiss } from './useDismiss';
 
-/** Width cap of an interactive panel with no `maxWidth` (a reading line; `max-w-72`). */
+/** Width cap of any panel with no `maxWidth`: a reading line (`max-w-72`). */
 const READING_WIDTH = '18rem';
 
 export interface FloatingPanelProps {
@@ -78,6 +78,8 @@ export function FloatingPanel({
 }: FloatingPanelProps) {
   const [visible, setVisible] = useState(false);
   const shown = open ?? visible;
+  // Controlled: the caller owns dismissal, so the internal `visible` drives no listener here.
+  const controlled = open !== undefined;
   const [placed, setPlaced] = useState<Placement>({ left: 0, top: 0, side, arrow: 0 });
   const triggerRef = useRef<HTMLSpanElement>(null);
   // State, not a ref: the Portal mounts one render after `shown`, and placement must re-run then.
@@ -158,7 +160,7 @@ export function FloatingPanel({
   // The panel is portaled: it is inside for dismissal purposes, whichever instance owns it.
   const inBox = (t: Node) => !!triggerRef.current?.contains(t) || !!(t as Element).closest?.('.floating-panel');
   useDismiss(
-    visible && (mode !== 'hover' || interactive),
+    !controlled && visible && (mode !== 'hover' || interactive),
     () => setVisible(false),
     inBox,
   );
@@ -171,7 +173,7 @@ export function FloatingPanel({
   // closes it along with the modal. Focus goes back to the trigger only if it was inside the box.
   useEffect(() => {
     if (!visible) owned.current = false;
-    if (!visible || !(mode !== 'hover' || interactive)) return;
+    if (controlled || !visible || !(mode !== 'hover' || interactive)) return;
     const onEsc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       const at = document.activeElement;
@@ -184,7 +186,7 @@ export function FloatingPanel({
     };
     window.addEventListener('keydown', onEsc, true);
     return () => window.removeEventListener('keydown', onEsc, true);
-  }, [visible, mode, interactive, panel]);
+  }, [visible, mode, interactive, panel, controlled]);
 
   // Measure the rendered panel, then flip/shift it against the trigger (never over it). Re-runs
   // when the content resizes (a lazy body) and when the page scrolls or resizes under it.
@@ -306,7 +308,7 @@ export function FloatingPanel({
   };
   const isKey = (e: KeyboardEvent) => e.key === 'Enter' || e.key === ' ';
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && visible) setVisible(false);
+    if (e.key === 'Escape' && visible && !controlled) setVisible(false);
     if (!interactive || !content) return;
     // `ownsKeys` supplies the control: its Enter / Space activation belongs to it (a sortable
     // header sorts), so the panel is entered with ArrowDown / F2 instead. Escape (above) closes
@@ -408,12 +410,11 @@ export function FloatingPanel({
     owned.current = !visible;
     // A keyboard open of a closed box: focus follows into it once it is there.
     if (!visible && kbIntent.current && interactive) pending.current = 'up';
-    setVisible((v) => !v);
+    if (!controlled) setVisible((v) => !v);
   };
 
   // Every panel wraps: a short one still sits on one line (shrink-to-fit), a long one wraps inside
-  // the viewport clamp. `maxWidth` caps the width; 'auto' caps an interactive panel at a reading
-  // line and leaves the rest to the viewport clamp.
+  // the reading line (`READING_WIDTH`) or the viewport clamp. `maxWidth` overrides the cap.
   const panelClassName = cn(
     'floating-panel',
     flush && 'floating-flush',
@@ -421,7 +422,7 @@ export function FloatingPanel({
       cn('rounded-xs font-medium', interactive ? 'pointer-events-auto' : 'pointer-events-none'),
     !tooltipMode && 'pointer-events-auto',
   );
-  const width = maxWidth !== 'auto' ? maxWidth : interactive ? READING_WIDTH : undefined;
+  const width = maxWidth !== 'auto' ? maxWidth : READING_WIDTH;
 
   return (
     <span
@@ -452,7 +453,7 @@ export function FloatingPanel({
             maxHeight: placed.maxHeight,
             overflowY: placed.maxHeight ? 'auto' : undefined,
             // Never wider than the viewport less the pad, whatever the caller asked for.
-            maxWidth: width ? `min(${width}, ${PANEL_FIT})` : PANEL_FIT,
+            maxWidth: `min(${width}, ${PANEL_FIT})`,
           }}
         >
           {arrow && <div style={getArrowStyles(placed.side, true, placed.arrow)} />}
@@ -469,7 +470,7 @@ export function FloatingPanel({
   );
 }
 
-/** Terse label on hover: sized to its text, up to the viewport clamp (or the `maxWidth` cap). */
+/** Terse label on hover: sized to its text, up to the reading cap or `maxWidth`, and the viewport clamp. */
 export function Tooltip({
   className,
   wrapClass,
