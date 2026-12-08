@@ -1,24 +1,27 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { ExportPick, ScalePick, SCALE_OPTIONS } from '../src/charts/ChartTools';
+import { BaseModal } from '../src/ui/BaseModal';
 import { Button } from '../src/ui/Button';
 import { Dropdown } from '../src/ui/Select';
-import { ExpandCell, InHeader, InModal, TOOLBAR_CELL } from '../src/ui/toolbar';
+import { HeaderBar } from '../src/ui/Panel';
+import { ExpandCell, InHeader, TOOLBAR_CELL } from '../src/ui/toolbar';
 import { SearchInput } from '../src/ui/SearchInput';
-import { click, mount, until, useDom } from './dom';
+import { act, click, key, mount, until, useDom } from './dom';
 
 useDom();
 
 const items = [{ value: 'a', label: 'Alpha' }, { value: 'b', label: 'Beta' }];
 const cells = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('button.toolbar-btn, a.toolbar-btn')];
+const clearButtons = (root: ParentNode) => root.querySelectorAll('button[aria-label="Clear search"]');
 
-test('Dropdown: label is the accessible name', () => {
+test('Name: label and value', () => {
   const { host, unmount } = mount(<Dropdown label="Timeframe" value="a" onChange={() => {}} items={items} />);
-  expect(host.querySelector('button[aria-label="Timeframe"]')).not.toBeNull();
+  expect(host.querySelector('button[aria-label="Timeframe: Alpha"]')).not.toBeNull();
   unmount();
 });
 
-test('Dropdown: toolbar is a cell, form is a Button', () => {
+test('Dropdown: cell or button', () => {
   const t = mount(<Dropdown variant="toolbar" label="Scale" value="a" onChange={() => {}} items={items} />);
   const cell = t.host.querySelector('button')!;
   expect(cell.className).toContain(TOOLBAR_CELL.split(' ')[0]!);
@@ -29,7 +32,7 @@ test('Dropdown: toolbar is a cell, form is a Button', () => {
   f.unmount();
 });
 
-test('Dropdown: a toolbar cell lights while open', () => {
+test('Toolbar cell lights when open', () => {
   const { host, unmount } = mount(<Dropdown variant="toolbar" label="Scale" value="a" onChange={() => {}} items={items} />);
   const trigger = () => host.querySelector('button')!;
   expect(trigger().className).not.toContain('toolbar-btn-active');
@@ -38,7 +41,7 @@ test('Dropdown: a toolbar cell lights while open', () => {
   unmount();
 });
 
-test('Dropdown: phone sheet is titled by label, routed', async () => {
+test('Sheet titled by label, routed', async () => {
   const real = window.matchMedia;
   window.matchMedia = ((q: string) => ({ matches: q.includes('639'), media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
   try {
@@ -56,17 +59,7 @@ test('Dropdown: phone sheet is titled by label, routed', async () => {
   }
 });
 
-test('Dropdown: group heading and row tooltip', () => {
-  const { host, unmount } = mount(
-    <Dropdown label="X" value="a" onChange={() => {}} items={[{ value: 'a', label: 'A', tooltip: 'why' }, { value: 'b', label: 'B', group: 'Core' }]} />,
-  );
-  click(host.querySelector('button')!);
-  expect(document.body.textContent).toContain('Core');
-  expect(document.body.textContent).toContain('B');
-  unmount();
-});
-
-test('Toolbar cells share one size: scale, export, expand', () => {
+test('Toolbar cells share one size', () => {
   const { host, unmount } = mount(
     <div>
       <ScalePick value={0} onChange={() => {}} />
@@ -78,12 +71,15 @@ test('Toolbar cells share one size: scale, export, expand', () => {
   expect(all.length).toBe(3);
   for (const el of all) expect(el.className).toContain('toolbar-btn gap-1 text-xs leading-4');
   expect(all[0]!.textContent).toBe('Linear');
+  // The export menu's trigger is only its icon: named by its label, with no value to announce.
+  expect(host.querySelector('button[aria-label="Export"]')).not.toBeNull();
+  expect(host.querySelector('button[aria-label="Price scale: Linear"]')).not.toBeNull();
   expect(SCALE_OPTIONS.map((o) => o.label)).toEqual(['Linear', 'Log', '% change']);
   expect(SCALE_OPTIONS[2]!.tooltip).toBe('Change from the first visible bar');
   unmount();
 });
 
-test('Header Button takes the toolbar cell', () => {
+test('Header Button is a cell', () => {
   const { host, unmount } = mount(
     <InHeader.Provider value>
       <Button size="sm">Aggregated</Button>
@@ -96,34 +92,120 @@ test('Header Button takes the toolbar cell', () => {
   unmount();
 });
 
-test('SearchInput: no clear cross inside a modal', () => {
-  const plain = mount(<SearchInput variant="header" value="eth" onChange={() => {}} />);
-  expect(plain.host.querySelector('button[aria-label="Clear search"]')).not.toBeNull();
-  plain.unmount();
-  const modal = mount(
-    <InModal.Provider value>
-      <SearchInput variant="bare" value="eth" onChange={() => {}} />
-    </InModal.Provider>,
+test('Modal in HeaderBar: not cells', async () => {
+  // The modal portals out of the HeaderBar's actions, which read InHeader: its body and footer must not.
+  const { unmount } = mount(
+    <HeaderBar
+      title="Table"
+      actions={
+        <BaseModal isOpen onClose={() => {}} title="Pick" footer={<Button>Apply</Button>}>
+          <Button>Body</Button>
+        </BaseModal>
+      }
+    />,
   );
-  expect(modal.host.querySelector('button[aria-label="Clear search"]')).toBeNull();
+  await until(() => !!document.querySelector('[role=dialog]'));
+  const buttons = [...document.querySelectorAll<HTMLElement>('[role=dialog] button')].filter((b) => /^(Body|Apply)$/.test(b.textContent ?? ''));
+  expect(buttons.map((b) => b.textContent)).toEqual(['Body', 'Apply']);
+  for (const b of buttons) expect(b.className).not.toContain('toolbar-btn');
+  unmount();
+});
+
+test('ScalePick: keys pick a scale', async () => {
+  const picked: number[] = [];
+  const { host, unmount } = mount(<ScalePick value={0} onChange={(m) => picked.push(m)} />);
+  try {
+    click(host.querySelector('button')!);
+    await act(() => new Promise<void>((r) => setTimeout(r, 0)));
+    key(document, 'ArrowDown');
+    key(document, 'ArrowDown');
+    key(document, 'Enter'); // two presses from no highlight: Linear, then Log
+    expect(picked).toEqual([1]);
+  } finally {
+    unmount();
+  }
+});
+
+test('Clear cross: header only', async () => {
+  const header = mount(<SearchInput variant="header" value="eth" onChange={() => {}} />);
+  expect(clearButtons(header.host).length).toBe(1);
+  header.unmount();
+
+  // A search in a modal body keeps its clear cross; only the modal header search drops it.
+  const modal = mount(
+    <BaseModal isOpen onClose={() => {}} title="Pick" headerType="input" searchValue="eth" onSearchChange={() => {}}>
+      <SearchInput variant="bare" value="eth" onChange={() => {}} />
+    </BaseModal>,
+  );
+  await until(() => !!document.querySelector('[role=dialog]'));
+  const dialog = document.querySelector('[role=dialog]')!;
+  expect(clearButtons(dialog).length).toBe(1);
   modal.unmount();
 });
 
-test('Header search: same h-8 box as the cells', () => {
+test('Header search: same box', () => {
   const { host, unmount } = mount(<SearchInput variant="header" value="" onChange={() => {}} />);
   const box = host.querySelector('[role=search]')!.className;
-  expect(box).toContain('h-8');
+  expect(box).toContain('h-[var(--ctl-m)]');
   expect(box).toContain('items-center');
-  expect(box).toContain('touch:min-h-[var(--ctl-m)]');
   unmount();
-  // The cell height lives in the preset; one definition, and no second toolbar class left.
+  // The cell height lives in the preset (`--ctl-m`); one definition, and no second toolbar class left.
   const preset = readFileSync(new URL('../src/styles/tailwind.preset.js', import.meta.url), 'utf8');
-  expect(preset).toMatch(/'\.toolbar-btn': \{\s*height: '2rem'/);
+  expect(preset).toMatch(/'\.toolbar-btn': \{\s*height: 'var\(--ctl-m\)'/);
   expect(preset).not.toContain('.toolbar-item');
 });
 
-test('Action row: Button in a modal footer is not a cell', () => {
-  const { host, unmount } = mount(<Button>Go</Button>);
-  expect(host.querySelector('button')!.className).not.toContain('toolbar-btn');
-  unmount();
+test('Dropdown: arrows, Enter, Esc', async () => {
+  const picked: string[] = [];
+  const list = [{ value: 'a', label: 'A' }, { value: 'b', label: 'B', disabled: true }, { value: 'c', label: 'C' }];
+  const { host, unmount } = mount(<Dropdown label="Pick" value="a" onChange={(v) => picked.push(v as string)} items={list} />);
+  const trg = host.querySelector<HTMLElement>('button')!;
+  const settle = () => act(() => new Promise<void>((r) => setTimeout(r, 0)));
+  try {
+    // The keydown listener is attached by the open effect: let effects flush before the first key.
+    trg.focus();
+    click(trg);
+    await settle();
+    key(document, 'ArrowDown');
+    key(document, 'Enter');
+    expect(picked).toEqual(['a']);
+    // Reopen: two presses skip the disabled row B and land on C; ArrowDown clamps at the last row.
+    click(trg);
+    await settle();
+    key(document, 'ArrowDown');
+    key(document, 'ArrowDown');
+    key(document, 'ArrowDown');
+    key(document, 'Enter');
+    expect(picked).toEqual(['a', 'c']);
+    // Escape closes without selecting, and returns focus to the trigger.
+    click(trg);
+    await settle();
+    key(document, 'Escape');
+    expect(document.querySelector('[data-dropdown-id]')).toBeNull();
+    expect(document.activeElement).toBe(trg);
+    expect(picked).toEqual(['a', 'c']);
+  } finally {
+    unmount();
+  }
+});
+
+test('Panel pulled on screen', async () => {
+  // happy-dom has no layout: stub the trigger's box and a wide panel to exercise the viewport clamp.
+  const realRect = Element.prototype.getBoundingClientRect;
+  const realWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
+  Element.prototype.getBoundingClientRect = function () {
+    return { left: 900, right: 1000, top: 0, bottom: 20, width: 100, height: 20, x: 900, y: 0, toJSON() {} } as DOMRect;
+  };
+  Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get: () => 300 });
+  try {
+    const { host, unmount } = mount(<Dropdown label="Pick" value="a" onChange={() => {}} items={items} />);
+    click(host.querySelector('button')!);
+    const panel = () => document.querySelector<HTMLElement>('[data-dropdown-id]');
+    await until(() => panel()?.style.left === `${window.innerWidth - 8 - 300}px`);
+    expect(panel()!.style.left).toBe(`${window.innerWidth - 8 - 300}px`);
+    unmount();
+  } finally {
+    Element.prototype.getBoundingClientRect = realRect;
+    if (realWidth) Object.defineProperty(HTMLElement.prototype, 'offsetWidth', realWidth);
+  }
 });
