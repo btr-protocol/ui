@@ -91,6 +91,9 @@ export function Sankey({
   const hovered = hover != null && ids.includes(hover) ? hover : null;
   const walked =
     walk != null && ids.length > 0 ? ids[((walk % ids.length) + ids.length) % ids.length]! : null;
+  // A lit ribbon (the pointer's, a side table's, the keyboard's walk) fades every other ribbon, as a selection does.
+  const isLit = (id: string) => held === id || hovered === id || walked === id;
+  const focused = ids.some(isLit);
   const touches = (r: { id: string; from: string; to: string }) =>
     selected.has(r.id) ||
     selected.has(sankeyNodeKey(0, r.from)) ||
@@ -169,13 +172,14 @@ export function Sankey({
           {g.ribbons.map((r) => {
             const color = fill({ id: r.id, from: r.from, to: r.to, value: r.value });
             const on = touches(r);
-            const lit = held === r.id || hovered === r.id || walked === r.id;
+            const lit = isLit(r.id);
+            const dim = focused || (any && !on);
             return (
               <g key={r.id}>
                 <path
                   d={r.d}
                   fill={color}
-                  fillOpacity={lit ? MARK_FILL.hover : any && !on ? MARK_FILL.dim : MARK_FILL.idle}
+                  fillOpacity={lit ? MARK_FILL.hover : dim ? MARK_FILL.dim : MARK_FILL.idle}
                   stroke={selected.has(r.id) || walked === r.id ? 'currentColor' : undefined}
                   strokeWidth={selected.has(r.id) ? MARK_STROKE : walked === r.id ? 1 : undefined}
                   strokeDasharray={walked === r.id && !selected.has(r.id) ? '3 2' : undefined}

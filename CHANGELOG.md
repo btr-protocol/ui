@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Fix: `Sankey` fades the other ribbons under a lit one. A pointer hover, a `hovered` id from a side table or the keyboard walk now dims every other ribbon to `MARK_FILL.dim`, as a selection does (only the lit ribbon changed before). CONSUMER ACTION: none.
 - Fix: a virtual `Table`'s header no longer pads itself by the scrollbar width. The header row ends in a blank cell of that width, so it spans the full width (the bar and its rule run above the scrollbar) and its columns still line up with the body rows. CONSUMER ACTION: none.
 - `Sankey` takes `hovered?: string | null`, a ribbon id lit from outside (a side table's hovered row), OR'd with the pointer's own hover. `onToggle(id, e?)` gets the click's `MouseEvent`, so a caller reads ctrl/cmd. CONSUMER ACTION: none.
 - Icon-only toolbar cells are one square. `TOOLBAR_ICON` (`ui/toolbar`) sizes the `--ctl-m` box in border-box, so a cell's divider sits inside it: `ExpandCell` and `ExportPick` measured 32 and 33 px wide (the divider and the glyph's padding added to the box). CONSUMER ACTION: an icon-only `ToolbarItem` or `Dropdown` trigger you add passes `className={TOOLBAR_ICON}` (`ExpandCell` and `ExportPick` already do).
