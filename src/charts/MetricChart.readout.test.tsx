@@ -73,3 +73,29 @@ test('the box dates the hovered bucket and, at rest, the latest bucket of the wi
   expect(rowsOf(host)).toEqual({ Volume: '$200' });
   unmount();
 });
+
+// Seven unstacked legs at one bucket (values 1..7): past the cap the box keeps the five best by rank and says so.
+const many: MetricSeriesSpec[] = Array.from({ length: 7 }, (_, k) => ({ id: `l${k}`, label: `L${k}`, type: 'line', color: '#123456', points: [{ t: T, v: k + 1 }] }));
+test('past the cap: the top five, a caption, and a legend-focused series shown past it', async () => {
+  const { host, unmount } = mount(<MetricChart id="readout-cap" title="Readout cap" series={many} height={200} />);
+  await settle();
+  expect(box(host).textContent).toContain('Top 5');
+  expect(box(host).textContent).toContain('+2 more');
+  expect(Object.keys(rowsOf(host))).not.toContain('L0');
+  act(() => {
+    host.querySelector<HTMLButtonElement>('button[data-series="l0"]')!.dispatchEvent(new PointerEvent('pointerenter'));
+  });
+  await settle();
+  expect(Object.keys(rowsOf(host))).toContain('L0');
+  expect(box(host).textContent).toContain('+2 more');
+  unmount();
+});
+
+test('readoutRank worst: the lowest five, captioned Worst 5', async () => {
+  const { host, unmount } = mount(<MetricChart id="readout-worst" title="Readout worst" readoutRank="worst" series={many} height={200} />);
+  await settle();
+  expect(box(host).textContent).toContain('Worst 5');
+  expect(Object.keys(rowsOf(host))).toContain('L0');
+  expect(Object.keys(rowsOf(host))).not.toContain('L6');
+  unmount();
+});

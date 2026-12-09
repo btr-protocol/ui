@@ -1,26 +1,30 @@
 /**
- * The floating readout of a metrics chart: the bucket's date and every drawn series' figure (hidden ones skipped), top left
- * under the header. It reads the readout signal the chart's paint writes, so a cursor move re-renders this box alone, and it
- * never takes the pointer. Cells past one column flow into two; past the cap the last cell reads `+N more`, so nothing clips.
+ * The floating readout of a metrics chart: the bucket's date and the figures of its drawn series (hidden ones skipped), top
+ * left under the header. Past `READOUT_CAP` series it shows the cap best by `rank` (and the focused one), a `Worst 5` / `Top 5`
+ * caption and a `+N more` cell, so nothing clips. It reads the readout signal the chart's paint writes, so a cursor move
+ * re-renders this box alone, and it never takes the pointer.
  */
 import type { ReadonlySignal } from '@preact/signals';
 import { timeLabel } from '../lib/chart';
 import { cn } from '../lib/cn';
 import { Swatch } from './ChartShell';
-import type { Readout, ReadoutRow } from './readout';
+import { READOUT_CAP, type Readout, type ReadoutRank, type ReadoutRow, pickRows } from './readout';
 
 /** Cells past this flow into a second column. */
 const ONE_COLUMN_CELLS = 6;
-/** Two columns of seven: a 13-leg pane and its total fit; past this the last cell reads `+N more`. */
-const MAX_CELLS = 14;
 /** The box's anchor on the plot's top-left corner: `left-3` is the header title's gutter, `-ml-1.5` pulls the box's own `px-1.5` back so its text lines up under the title. */
 const ANCHOR = 'left-3 top-1 -ml-1.5';
 /** The box's width cap: 20 rem, and never wider than the plot less the gutter. */
 const WIDTH = 'max-w-[min(20rem,calc(100%-1.5rem))]';
+const NONE: ReadonlySet<string> = new Set();
 
 export interface ChartReadoutProps {
   /** The chart's readout (null before the first paint). */
   readout: ReadonlySignal<Readout | null>;
+  /** How truncated series rank (default `top`). */
+  rank?: ReadoutRank;
+  /** The series ids the reader is on (hovered or focused in the legend or a table): always shown. */
+  focus?: ReadonlySignal<ReadonlySet<string>>;
 }
 
 function Row({ row }: { row: ReadoutRow }) {
@@ -33,26 +37,26 @@ function Row({ row }: { row: ReadoutRow }) {
   );
 }
 
-export function ChartReadout({ readout }: ChartReadoutProps) {
+export function ChartReadout({ readout, rank = 'top', focus }: ChartReadoutProps) {
   const r = readout.value;
   if (r?.time == null) return null;
   const drawn = r.rows.filter((x) => !x.hidden);
   if (drawn.length === 0) return null;
-  const cut = drawn.length > MAX_CELLS ? MAX_CELLS - 1 : drawn.length;
-  const more = drawn.length - cut;
-  const cells = cut + (more > 0 ? 1 : 0);
+  const { rows, more } = pickRows(drawn, rank, focus?.value ?? NONE);
+  const cells = rows.length + (more > 0 ? 1 : 0);
   const twoColumns = cells > ONE_COLUMN_CELLS;
   return (
     <div aria-hidden="true" className={cn('pointer-events-none absolute z-base rounded-sm bg-bg-1/80 px-1.5 py-0.5 font-numeric text-2xs leading-tight', ANCHOR, WIDTH)}>
       <div className="flex items-center gap-1.5 whitespace-nowrap text-fg-2 tabular-nums">
         {timeLabel(r.time / 1000)}
         {r.rest && <span>latest</span>}
+        {more > 0 && <span className="ml-auto">{`${rank === 'top' ? 'Top' : 'Worst'} ${READOUT_CAP}`}</span>}
       </div>
       <div
         className={cn('mt-0.5 grid auto-cols-[minmax(0,1fr)] gap-x-3', twoColumns && 'grid-flow-col')}
         style={twoColumns ? { gridTemplateRows: `repeat(${Math.ceil(cells / 2)}, auto)` } : undefined}
       >
-        {drawn.slice(0, cut).map((row) => (
+        {rows.map((row) => (
           <Row key={row.id} row={row} />
         ))}
         {more > 0 && <span className="whitespace-nowrap text-fg-2">{`+${more} more`}</span>}

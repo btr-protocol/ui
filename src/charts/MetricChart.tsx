@@ -26,7 +26,7 @@ import { ChartReadout } from './ChartReadout';
 import { ChartShell } from './ChartShell';
 import { ExportPick, ScalePick } from './ChartTools';
 import { NO_VIEW, type ScaleMode, type XView, noteXWrite, pctBases, presentColumn, slid, viewX } from './paneX';
-import { type Readout, readoutRows } from './readout';
+import { type Readout, type ReadoutRank, readoutRows } from './readout';
 import {
   DASH,
   type Interact,
@@ -692,6 +692,8 @@ export interface MetricChartProps {
   hideLegend?: boolean;
   /** Row key -> series colour, published on each colour change so a table beside the chart can tint its labels. Empty on unmount. */
   onColors?: (colors: ReadonlyMap<string, string>) => void;
+  /** How the floating readout ranks its series past the cap: `worst` for a bad extreme (coverage, uptime), `top` otherwise. */
+  readoutRank?: ReadoutRank;
   className?: string;
 }
 
@@ -798,6 +800,7 @@ function MetricChartView({
   note,
   hideLegend = false,
   onColors,
+  readoutRank = 'top',
   className,
 }: MetricChartProps) {
   const narrow = usePhone();
@@ -903,6 +906,8 @@ function MetricChartView({
 
   // The readout is the one figure source: the legend prints each row's text, the floating box reads the signal.
   const readout = useSignal<Readout | null>(null);
+  // The series the reader is on (the emphasis set): the readout always shows them, past its cap too.
+  const focused = useSignal<ReadonlySet<string>>(NO_EMPH);
   const paint = (ms: number | null) => {
     const r = readoutRows({ series: shown, hidden, at: ms, fmtOf: (s) => seriesFmt(s, panes, spans, unit) });
     readout.value = r;
@@ -990,6 +995,7 @@ function MetricChartView({
         const cur = emph.current!;
         if (next.size === cur.size && [...next].every((id) => cur.has(id))) return;
         emph.current = next;
+        focused.value = next;
         groupFrame(frameKey, redrawTask);
       }),
     [link, stable, frameKey],
@@ -1165,7 +1171,7 @@ function MetricChartView({
             ))}
           </div>
         )}
-        {hasData && <ChartReadout readout={readout} />}
+        {hasData && <ChartReadout readout={readout} rank={readoutRank} focus={focused} />}
       </ChartShell>
     </div>
   );
