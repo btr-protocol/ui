@@ -116,7 +116,7 @@ export function pickRows(rows: readonly ReadoutRow[], rank: ReadoutRank, focus: 
     return x === y ? 0 : x < y ? 1 : -1;
   };
   const top = [...open].sort(cmp).slice(0, cap);
-  const focused = open.filter((r) => focus.has(r.id) && !top.includes(r));
-  const keep = new Set([...top.slice(0, Math.max(0, cap - focused.length)), ...focused]);
+  const must = open.filter((r) => focus.has(r.id));
+  const keep = new Set([...must, ...top.filter((r) => !must.includes(r)).slice(0, Math.max(0, cap - must.length))]);
   return { rows: rows.filter((r) => r.total || r.pinned || keep.has(r)), more: open.length - keep.size };
 }

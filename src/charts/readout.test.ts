@@ -141,4 +141,25 @@ describe('pickRows', () => {
     expect(r.rows.find((x) => x.id === 'zone')?.pinned).toBe(true);
     expect(r.rows.find((x) => x.id === 'leg')?.pinned).toBe(false);
   });
+
+  test('mixed focus: a focused row inside the top stays, one outside joins it', () => {
+    // Values [9,8,7,6,5,1,2]: top 5 is s0..s4; s4 is inside it, s6 is outside. Hovered s4 must not drop.
+    const vals = [9, 8, 7, 6, 5, 1, 2].map((v, i) => row(`s${i}`, v));
+    const r = pickRows(vals, 'top', new Set(['s4', 's6']));
+    expect(ids(r.rows)).toEqual(['s0', 's1', 's2', 's4', 's6']);
+    expect(r.more).toBe(2);
+  });
+
+  test('focus set beyond the cap: every focused row shows, nothing else', () => {
+    const r = pickRows(seven, 'top', new Set(['s0', 's1', 's2', 's3', 's4', 's5']));
+    expect(ids(r.rows)).toEqual(['s0', 's1', 's2', 's3', 's4', 's5']);
+    expect(r.more).toBe(1);
+  });
+
+  test('pinned row stays and the cap applies to the other series', () => {
+    const rows = [...seven, row('zone', -10, { pinned: true })];
+    const r = pickRows(rows, 'top', new Set(['s2']));
+    expect(ids(r.rows)).toEqual(['s1', 's2', 's3', 's5', 's6', 'zone']);
+    expect(r.more).toBe(2);
+  });
 });
