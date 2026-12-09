@@ -399,10 +399,18 @@ export function Dropdown<T = string>({
                     {renderIcon(item.icon, itemSizeClasses.icon)}
                   </span>
                 )}
-                <span className={cn('truncate', selected && !disabled && 'text-primary font-medium')}>
+                {/* The label is the priority: with a detail it never shrinks, the detail takes the rest and ellipsizes. */}
+                <span
+                  className={cn(
+                    item.detail != null ? 'shrink-0 whitespace-nowrap' : 'truncate',
+                    selected && !disabled && 'text-primary font-medium',
+                  )}
+                >
                   {item.label}
                 </span>
-                {item.detail != null && <span className="ml-auto shrink-0 pl-3 font-normal tabular-nums text-fg-2">{item.detail}</span>}
+                {item.detail != null && (
+                  <span className="min-w-0 flex-1 truncate pl-3 text-right font-normal tabular-nums text-fg-2">{item.detail}</span>
+                )}
                 {item.trailing ? (
                   <div
                     // Same active color as the label: the trailing ⓘ is part of the row's
@@ -472,8 +480,11 @@ export function Dropdown<T = string>({
                 ? `${window.innerHeight - position.top + POPOVER_GAP}px`
                 : 'auto',
               left: `${position.left}px`,
+              // Sized to its items (not to the space left of `left`, which squeezed the labels near the
+              // right edge); the layout effect above pulls it back inside the viewport.
+              width: 'max-content',
               minWidth: `${position.width}px`,
-              // A menu sizes to its items: a footer caption must wrap, never widen the panel.
+              // A menu sizes to its items: a caption ellipsizes, it never widens the panel past this.
               maxWidth: `min(22rem, ${PANEL_FIT})`,
             }}
             onPointerDown={(e) => e.stopPropagation()}
