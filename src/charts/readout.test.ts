@@ -152,8 +152,22 @@ describe('pickRows', () => {
 
   test('focus set beyond the cap: every focused row shows, nothing else', () => {
     const r = pickRows(seven, 'top', new Set(['s0', 's1', 's2', 's3', 's4', 's5']));
-    expect(ids(r.rows)).toEqual(['s0', 's1', 's2', 's3', 's4', 's5']);
-    expect(r.more).toBe(1);
+    expect(ids(r.rows)).toEqual(['s0', 's1', 's2', 's3', 's4', 's5', 's6']);
+    expect(r.more).toBe(0);
+  });
+
+  test('one series left out of seven shows whole, no +1 more', () => {
+    const r = pickRows(seven, 'top', new Set(['s0', 's1', 's2', 's3', 's4', 's5']));
+    expect(r.more).toBe(0);
+    expect(r.rows).toHaveLength(7);
+  });
+
+  test('a non-finite reading ranks last under top and deviation', () => {
+    const inf = seven.map((r, i) => (i === 3 ? row('s3', Infinity) : r));
+    expect(ids(pickRows(inf, 'top', NONE_FOCUS).rows)).not.toContain('s3');
+    expect(ids(pickRows(inf, 'deviation', NONE_FOCUS).rows)).not.toContain('s3');
+    const nan = seven.map((r, i) => (i === 3 ? row('s3', NaN) : r));
+    expect(ids(pickRows(nan, 'worst', NONE_FOCUS).rows)).not.toContain('s3');
   });
 
   test('pinned row stays and the cap applies to the other series', () => {

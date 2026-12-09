@@ -93,7 +93,8 @@ export function readoutRows({ series, hidden, at, fmtOf }: ReadoutInput): Readou
 }
 
 /** The sort key of a reading under a rank: larger ranks first, and a missing reading ranks last. */
-const keyOf = (rank: ReadoutRank, v: number | null): number => (v == null ? -Infinity : rank === 'top' ? v : rank === 'worst' ? -v : Math.abs(v));
+const keyOf = (rank: ReadoutRank, v: number | null): number =>
+  v == null || !Number.isFinite(v) ? -Infinity : rank === 'top' ? v : rank === 'worst' ? -v : Math.abs(v);
 
 export interface PickedRows {
   /** The rows the box prints, in declaration order. */
@@ -105,7 +106,8 @@ export interface PickedRows {
 /**
  * The rows a box prints. Totals and pinned rows always stay. The other series all show while there are at most `cap + 1`
  * (one leg over the cap is not worth a `+1 more`); past that the `cap` best by `rank` show, and the focused series (hovered
- * or focused in the legend or a table) always do, taking the weakest slot. Pure: no DOM.
+ * or focused in the legend or a table) always do, taking the weakest slot. A single series left out is not worth a `+1 more`
+ * either, so every row shows. Pure: no DOM.
  */
 export function pickRows(rows: readonly ReadoutRow[], rank: ReadoutRank, focus: ReadonlySet<string>, cap = READOUT_CAP): PickedRows {
   const open = rows.filter((r) => !r.total && !r.pinned);
@@ -118,5 +120,6 @@ export function pickRows(rows: readonly ReadoutRow[], rank: ReadoutRank, focus: 
   const top = [...open].sort(cmp).slice(0, cap);
   const must = open.filter((r) => focus.has(r.id));
   const keep = new Set([...must, ...top.filter((r) => !must.includes(r)).slice(0, Math.max(0, cap - must.length))]);
+  if (open.length - keep.size === 1) return { rows: [...rows], more: 0 };
   return { rows: rows.filter((r) => r.total || r.pinned || keep.has(r)), more: open.length - keep.size };
 }
