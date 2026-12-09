@@ -34,18 +34,37 @@ export function heatDomain(values: readonly (readonly (number | null | undefined
   return lo === hi ? { min: lo, max: lo + 1 } : { min: lo, max: hi };
 }
 
+/** Largest fill share: cells stay subdued. The text tones below clear 4.5:1 on every fill up to here (heatmap.test.ts). */
+export const HEAT_FILL_MAX = 0.4;
+/** Largest share of --fg-0 mixed into a cell's text token, reached at the top of the scale. */
+const HEAT_INK_MAX = 0.7;
+/** Text token per fill tone: the --fg-* tones already clear 4.5:1 on the tinted surfaces of their hue. */
+const INK_TOKEN: Record<string, string> = { '--green': '--fg-success', '--red': '--fg-error', '--orange': '--fg-primary' };
+
 /** Cell fill: share (0..1) of the tone mixed into the surface. Diverging: green above 0, red below; sequential: the brand colour. */
 export function heatTone(v: number | null | undefined, d: HeatDomain, diverging: boolean): { tone: string; share: number } | null {
   if (v == null || !Number.isFinite(v)) return null;
   if (diverging) {
     const m = Math.max(Math.abs(d.min), Math.abs(d.max)) || 1;
-    return { tone: v >= 0 ? '--green' : '--red', share: Math.min(1, Math.abs(v) / m) * 0.7 };
+    return { tone: v >= 0 ? '--green' : '--red', share: Math.min(1, Math.abs(v) / m) * HEAT_FILL_MAX };
   }
-  return { tone: '--orange', share: Math.min(1, Math.max(0, (v - d.min) / (d.max - d.min || 1))) * 0.7 };
+  return { tone: '--orange', share: Math.min(1, Math.max(0, (v - d.min) / (d.max - d.min || 1))) * HEAT_FILL_MAX };
 }
 
 export const heatFill = (t: { tone: string; share: number } | null): string | undefined =>
   t ? `color-mix(in srgb, var(${t.tone}) ${Math.round(t.share * 100)}%, var(--bg-1))` : undefined;
+
+/** Cell text colour, from the same scale as the fill: the tone's text token mixed toward --fg-0 by the scale position (the hotter the
+ *  cell, the more --fg-0 it takes: lighter on dark, darker on light). Zero and no data are muted (--fg-2). */
+export function heatInk(t: { tone: string; share: number } | null): string {
+  if (!t || t.share <= 0) return 'var(--fg-2)';
+  const ink = Math.round((1 - (t.share / HEAT_FILL_MAX) * HEAT_INK_MAX) * 100);
+  return `color-mix(in srgb, var(${INK_TOKEN[t.tone]}) ${ink}%, var(--fg-0))`;
+}
+
+/** Inline paint of one heat cell: the tinted fill and its matching text colour. No data = no paint. */
+export const heatStyle = (t: { tone: string; share: number } | null): { background: string; color: string } | undefined =>
+  t ? { background: heatFill(t) as string, color: heatInk(t) } : undefined;
 
 export interface Slice {
   id: string;

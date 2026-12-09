@@ -223,8 +223,8 @@ export interface TableColumn<Row> {
    *  orders of magnitude across legs - where the explanation has to sit where the number is read. */
   hint?: { label: string; content: ComponentChildren };
   render?: (row: Row) => JSX.Element | string | number | null;
-  /** Per-cell fill (a heatmap column): the cell's background, from the row's value. */
-  fill?: (row: Row) => string | undefined;
+  /** Per-cell paint (a heatmap column): the cell background and text colour, from the row value ('heatStyle'). */
+  fill?: (row: Row) => { background: string; color: string } | undefined;
   // value extractor for sort / search. defaults to row[key]
   getValue?: (row: Row) => string | number | null | undefined;
 }
@@ -464,7 +464,7 @@ function BodyCells<Row>({
             col.numeric && NUMERIC_CELL,
             col.className,
           )}
-          style={col.fill ? { background: col.fill(row) } : undefined}
+          style={col.fill ? col.fill(row) : undefined}
         >
           {col.render ? col.render(row) : (defaultValue(col, row) ?? '')}
         </td>

@@ -3,7 +3,7 @@
 import type { ComponentChildren } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import { cn } from '../lib/cn';
-import { type HeatDomain, heatDomain, heatFill, heatTone } from './heatmapMath';
+import { type HeatDomain, heatDomain, heatStyle, heatTone } from './heatmapMath';
 
 export interface HeatmapProps {
   rows: readonly string[];
@@ -133,11 +133,11 @@ export function Heatmap({
                       if (t) setHot({ r: ri, c: ci });
                     }}
                     className={cn(
-                      'flex items-center justify-center rounded-[2px] font-numeric tabular-nums text-fg-0 outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      'flex items-center justify-center rounded-[2px] font-numeric tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring',
                       !t && 'bg-bg-2',
                       on && 'ring-1 ring-fg-1',
                     )}
-                    style={{ height: `${cell}rem`, background: heatFill(t) }}
+                    style={{ height: `${cell}rem`, ...heatStyle(t) }}
                   >
                     {t && v != null && format && cell >= 2 ? format(v) : ''}
                   </span>
