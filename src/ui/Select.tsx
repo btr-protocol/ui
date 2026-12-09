@@ -400,9 +400,10 @@ export function Dropdown<T = string>({
                   </span>
                 )}
                 {/* The label is the priority: with a detail it never shrinks, the detail takes the rest and ellipsizes. */}
+                {/* A label wider than the panel ellipsizes at 70% of the row instead of overflowing past the panel edge. */}
                 <span
                   className={cn(
-                    item.detail != null ? 'shrink-0 whitespace-nowrap' : 'truncate',
+                    item.detail != null ? 'shrink-0 max-w-[70%] truncate' : 'truncate',
                     selected && !disabled && 'text-primary font-medium',
                   )}
                 >
@@ -484,7 +485,7 @@ export function Dropdown<T = string>({
               // right edge); the layout effect above pulls it back inside the viewport.
               width: 'max-content',
               minWidth: `${position.width}px`,
-              // A menu sizes to its items: a caption ellipsizes, it never widens the panel past this.
+              // A menu sizes to its items up to this cap: row labels and details ellipsize past it (footer content is the caller's).
               maxWidth: `min(22rem, ${PANEL_FIT})`,
             }}
             onPointerDown={(e) => e.stopPropagation()}
