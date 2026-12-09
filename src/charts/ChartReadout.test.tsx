@@ -106,3 +106,27 @@ test('the box dates a bucket in its own UTC day and clock, at hover and at rest'
   expect(box(readoutOf(null, week))).toContain('Dec 8, 18:00');
   expect(box(readoutOf(null, week))).toContain('latest');
 });
+
+test('a pinned row stays past the cap and the cap applies to the rest', () => {
+  const pinned: MetricSeriesSpec = { ...leg('zone', 0), pinned: true };
+  const html = render(<ChartReadout readout={signal<Readout | null>(readoutOf(S, [...legs(12), pinned]))} rank="top" />);
+  expect(html).toContain('zone<');
+  expect(html).toContain('s11<');
+  expect(html).not.toContain('s0<');
+  expect(html).toContain('+7 more');
+});
+
+test('the caption names the rank: Top, Worst, or Largest for deviation', () => {
+  const r = signal<Readout | null>(readoutOf(S, legs(8)));
+  expect(render(<ChartReadout readout={r} rank="top" />)).toContain('Top 5');
+  expect(render(<ChartReadout readout={r} rank="worst" />)).toContain('Worst 5');
+  const dev = render(<ChartReadout readout={r} rank="deviation" />);
+  expect(dev).toContain('Largest 5');
+  expect(dev).not.toContain('Worst 5');
+});
+
+test('the caption truncates in its track rather than overflowing a 390 px plot', () => {
+  const html = box(readoutOf(S, legs(8)));
+  expect(html).toMatch(/class="ml-auto min-w-0 truncate"/);
+  expect(html).not.toMatch(/class="ml-auto[^"]*whitespace-nowrap/);
+});
