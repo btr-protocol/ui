@@ -22,7 +22,18 @@ export interface ReadoutRow {
   /** Hidden in the chart: the legend still prints it, the box skips it, and it is out of its pane's total. */
   hidden: boolean;
   total?: boolean;
+  /** An aggregate or a zone (`MetricSeriesSpec.pinned`): the box always shows it, past the cap too. */
+  pinned?: boolean;
 }
+
+/**
+ * How a box ranks its series when it truncates: `top` the largest reading (volume, fees, TVL); `worst` the lowest, the bad
+ * extreme (coverage, uptime, markout, excess); `deviation` the largest absolute reading (inventory skew).
+ */
+export type ReadoutRank = 'top' | 'worst' | 'deviation';
+
+/** The series a box shows past the cap; a box with at most this many plus one shows them all. */
+export const READOUT_CAP = 5;
 
 export interface Readout {
   /** The bucket read (ms): the hovered one, else the latest bucket any series observed (null: nothing to read). */
@@ -66,7 +77,7 @@ export function readoutRows({ series, hidden, at, fmtOf }: ReadoutInput): Readou
     for (const s of inPane) {
       const v = read(s);
       const band = at != null && s.type === 'range' ? bandOf(s, at, fmtOf(s)) : undefined;
-      rows.push({ id: s.id, label: s.label, color: s.color, text: legendReadout(v, fmtOf(s)), band, value: v, pane, hidden: hidden(s) });
+      rows.push({ id: s.id, label: s.label, color: s.color, text: legendReadout(v, fmtOf(s)), band, value: v, pane, hidden: hidden(s), pinned: s.pinned === true });
     }
     const parts = inPane.filter((s) => isStacked(s) && s.overlay !== true && !hidden(s));
     const [head] = parts;
@@ -79,4 +90,33 @@ export function readoutRows({ series, hidden, at, fmtOf }: ReadoutInput): Readou
     rows.push({ id: `total:${pane}`, label: 'Total', text: legendReadout(sum, fmtOf(head)), value: sum, pane, hidden: false, total: true });
   }
   return { time, rest, rows };
+}
+
+/** The sort key of a reading under a rank: larger ranks first, and a missing reading ranks last. */
+const keyOf = (rank: ReadoutRank, v: number | null): number => (v == null ? -Infinity : rank === 'top' ? v : rank === 'worst' ? -v : Math.abs(v));
+
+export interface PickedRows {
+  /** The rows the box prints, in declaration order. */
+  rows: ReadoutRow[];
+  /** Series left out past the cap (`+N more`). */
+  more: number;
+}
+
+/**
+ * The rows a box prints. Totals and pinned rows always stay. The other series all show while there are at most `cap + 1`
+ * (one leg over the cap is not worth a `+1 more`); past that the `cap` best by `rank` show, and the focused series (hovered
+ * or focused in the legend or a table) always do, taking the weakest slot. Pure: no DOM.
+ */
+export function pickRows(rows: readonly ReadoutRow[], rank: ReadoutRank, focus: ReadonlySet<string>, cap = READOUT_CAP): PickedRows {
+  const open = rows.filter((r) => !r.total && !r.pinned);
+  if (open.length <= cap + 1) return { rows: [...rows], more: 0 };
+  const cmp = (a: ReadoutRow, b: ReadoutRow) => {
+    const x = keyOf(rank, a.value);
+    const y = keyOf(rank, b.value);
+    return x === y ? 0 : x < y ? 1 : -1;
+  };
+  const top = [...open].sort(cmp).slice(0, cap);
+  const focused = open.filter((r) => focus.has(r.id) && !top.includes(r));
+  const keep = new Set([...top.slice(0, Math.max(0, cap - focused.length)), ...focused]);
+  return { rows: rows.filter((r) => r.total || r.pinned || keep.has(r)), more: open.length - keep.size };
 }

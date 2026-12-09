@@ -55,16 +55,39 @@ test('seven cells: two columns, four rows (6 legs + total)', () => {
   expect(html).toContain('truncate');
 });
 
-test('13 legs and their total fit: two columns of seven, no cue', () => {
-  const html = box(readoutOf(S, legs(13)));
-  expect(html).toContain('repeat(7, auto)');
+test('six legs: no cue, no caption (one leg over the cap is shown whole)', () => {
+  const html = box(readoutOf(S, legs(6)));
   expect(html).not.toContain('more');
+  expect(html).not.toContain('Top 5');
+  expect(html).toContain('s5');
 });
 
-test('past 14 cells the last one reads +N more', () => {
-  const html = box(readoutOf(S, legs(20)));
+test('past the cap: the best five by rank, a caption and +N more', () => {
+  const html = box(readoutOf(S, legs(13)));
+  expect(html).toContain('Top 5');
   expect(html).toContain('+8 more');
-  expect(html).toContain('repeat(7, auto)');
+  expect(html).toContain('s12');
+  expect(html).not.toContain('s0<');
+  expect(html).toContain('repeat(4, auto)');
+});
+
+test('worst ranks the lowest readings and captions Worst 5', () => {
+  const html = render(<ChartReadout readout={signal<Readout | null>(readoutOf(S, legs(8)))} rank="worst" />);
+  expect(html).toContain('Worst 5');
+  expect(html).toContain('+3 more');
+  expect(html).toContain('s0<');
+  expect(html).not.toContain('s7<');
+});
+
+test('the focused series shows even outside the cap, and a Total stays pinned', () => {
+  const r = signal<Readout | null>(readoutOf(S, legs(10)));
+  const focus = signal<ReadonlySet<string>>(new Set(['s0']));
+  const html = render(<ChartReadout readout={r} rank="top" focus={focus} />);
+  expect(html).toContain('s0<');
+  expect(html).toContain('s9<');
+  expect(html).toContain('+5 more');
+  const withTotal = render(<ChartReadout readout={signal<Readout | null>(readoutOf(S, legs(10)))} rank="top" />);
+  expect(withTotal).toContain('Total');
 });
 
 test('hidden rows are skipped', () => {

@@ -37,4 +37,4 @@ export { mean, std, quantile, returns, rolling, rollingReturn, rollingVol, rolli
 export { MonthHeatmap } from './MonthHeatmap';
 export { ScalePick, ExportPick, SCALE_OPTIONS, type ExportFormat, type ExportPickProps } from './ChartTools';
 export { ChartReadout, type ChartReadoutProps } from './ChartReadout';
-export { readoutRows, type Readout, type ReadoutRow, type ReadoutInput } from './readout';
+export { readoutRows, pickRows, READOUT_CAP, type Readout, type ReadoutRow, type ReadoutInput, type ReadoutRank } from './readout';

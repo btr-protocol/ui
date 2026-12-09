@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { readoutRows } from './readout';
+import { pickRows, readoutRows, type ReadoutRow } from './readout';
 import { type HiddenTest, type MetricSeriesSpec, hiddenBy } from './metricChartMath';
 
 const S = 1000;
@@ -84,5 +84,61 @@ describe('readoutRows', () => {
   test('an inverted band reads low-high, as its fill does', () => {
     const band = [ser('band', { type: 'range', points: [pt(S, 1, 5)] })];
     expect(read(band, S).rows[0]).toMatchObject({ value: 1, band: '1.00-5.00' });
+  });
+});
+
+const row = (id: string, value: number | null, over: Partial<ReadoutRow> = {}): ReadoutRow => ({ id, label: id, text: String(value), value, pane: 0, hidden: false, ...over });
+const NONE_FOCUS: ReadonlySet<string> = new Set();
+describe('pickRows', () => {
+  const seven = [1, 5, 3, 7, 2, 6, 4].map((v, i) => row(`s${i}`, v));
+  const ids = (rows: ReadoutRow[]) => rows.map((r) => r.id);
+
+  test('at most cap + 1 series show whole, no more', () => {
+    const six = seven.slice(0, 6);
+    expect(pickRows(six, 'top', NONE_FOCUS)).toEqual({ rows: six, more: 0 });
+  });
+
+  test('top keeps the cap largest, in declaration order', () => {
+    const r = pickRows(seven, 'top', NONE_FOCUS);
+    expect(ids(r.rows)).toEqual(['s1', 's2', 's3', 's5', 's6']);
+    expect(r.more).toBe(2);
+  });
+
+  test('worst keeps the lowest readings (coverage, uptime, markout)', () => {
+    const r = pickRows(seven, 'worst', NONE_FOCUS);
+    expect(ids(r.rows)).toEqual(['s0', 's1', 's2', 's4', 's6']);
+    expect(r.more).toBe(2);
+  });
+
+  test('deviation keeps the largest absolute readings (skew), either sign', () => {
+    const signed = [3, -9, 1, -4, 8, 2, -7].map((v, i) => row(`s${i}`, v));
+    expect(ids(pickRows(signed, 'deviation', NONE_FOCUS).rows)).toEqual(['s0', 's1', 's3', 's4', 's6']);
+  });
+
+  test('a missing reading ranks last under every rank', () => {
+    const gap = seven.map((r, i) => (i === 3 ? row('s3', null) : r));
+    expect(ids(pickRows(gap, 'top', NONE_FOCUS).rows)).not.toContain('s3');
+    expect(ids(pickRows(gap, 'worst', NONE_FOCUS).rows)).not.toContain('s3');
+  });
+
+  test('the focused series shows past the cap and takes the weakest slot', () => {
+    const r = pickRows(seven, 'top', new Set(['s0']));
+    expect(ids(r.rows)).toContain('s0');
+    expect(r.rows.length).toBe(5);
+    expect(r.more).toBe(2);
+  });
+
+  test('totals and pinned rows never count toward the cap', () => {
+    const rows = [...seven, row('zone', -10, { pinned: true }), row('total:0', 99, { total: true })];
+    const r = pickRows(rows, 'worst', NONE_FOCUS);
+    expect(ids(r.rows)).toEqual(expect.arrayContaining(['zone', 'total:0']));
+    expect(r.rows.length).toBe(7);
+    expect(r.more).toBe(2);
+  });
+
+  test('a pinned spec flows into its readout row', () => {
+    const r = read([ser('zone', { pinned: true }), ser('leg')]);
+    expect(r.rows.find((x) => x.id === 'zone')?.pinned).toBe(true);
+    expect(r.rows.find((x) => x.id === 'leg')?.pinned).toBe(false);
   });
 });

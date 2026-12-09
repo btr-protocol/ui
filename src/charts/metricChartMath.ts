@@ -65,6 +65,8 @@ export interface MetricSeriesSpec {
   /** `false`: never picked by the pointer (a decorative zone or band drawn behind the data), so a hover inside it
    *  reaches the series beneath and never emphasises a series with no table row. Default true. */
   pick?: boolean;
+  /** An aggregate or a zone (a total, a toll band): its readout row is never truncated past the cap. */
+  pinned?: boolean;
   /** Last-value tag on the axis. Default on; off for bars whose tags would clutter. */
   tag?: boolean;
   /** Extra hover text for a bucket (ms): the figures behind the plotted value. */
