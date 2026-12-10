@@ -19,7 +19,7 @@ const ONE_COLUMN_CELLS = 6;
 const ANCHOR = 'left-3 top-1 -ml-1.5';
 /** The box's width cap: 20 rem, and never wider than the plot less the gutter. */
 const WIDTH = 'max-w-[min(20rem,calc(100%-1.5rem))]';
-/** A split box holds two columns: 30 rem, and never wider than the plot less the gutter. */
+/** A two-column split box: 30 rem, and never wider than the plot less the gutter. A single column keeps `WIDTH`. */
 const SPLIT_WIDTH = 'max-w-[min(30rem,calc(100%-1.5rem))]';
 const NONE: ReadonlySet<string> = new Set();
 /** The caption of a truncated box, by the rank it keeps: the largest readings, the lowest (worst) ones, or the largest absolute deviations. */
@@ -67,8 +67,7 @@ function FlatRows({ rows, more }: { rows: ReadoutRow[]; more: number }) {
 }
 
 /** Legs on the left (with their `+N more`), the global rows on the right; one column when either side is empty. */
-function SplitRows({ legs, globals }: { legs: { rows: ReadoutRow[]; more: number }; globals: ReadoutRow[] }) {
-  const twoColumns = legs.rows.length > 0 && globals.length > 0;
+function SplitRows({ legs, globals, twoColumns }: { legs: { rows: ReadoutRow[]; more: number }; globals: ReadoutRow[]; twoColumns: boolean }) {
   return (
     <div className={cn('mt-0.5 grid gap-x-3', twoColumns ? 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)]')}>
       {legs.rows.length > 0 && (
@@ -113,9 +112,11 @@ export function ChartReadout({ readout, rank = 'top', focus, split = false }: Ch
   if (split) {
     const picked = splitRows(drawn, rank, focused);
     const caption = picked.legs.more > 0 ? `${CAPTION[rank]} ${READOUT_LEG_CAP}` : undefined;
+    // Two columns only when both sides have rows; a one-column box keeps the single-column width.
+    const twoColumns = picked.legs.rows.length > 0 && picked.globals.length > 0;
     return (
-      <Box time={r.time} rest={r.rest} caption={caption} wide>
-        <SplitRows legs={picked.legs} globals={picked.globals} />
+      <Box time={r.time} rest={r.rest} caption={caption} wide={twoColumns}>
+        <SplitRows legs={picked.legs} globals={picked.globals} twoColumns={twoColumns} />
       </Box>
     );
   }

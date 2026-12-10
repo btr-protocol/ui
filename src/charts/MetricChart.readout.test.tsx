@@ -30,10 +30,10 @@ test('hiding a leg at rest repaints the box rows and the Total', async () => {
   act(() => host.querySelector<HTMLButtonElement>('button[data-series="b"]')!.click());
   await settle();
   const after = rowsOf(host);
-  // Hiding B adds the Selected row (the visible sum) beside the Total.
+  // The Total still sums all three legs; hiding B adds the Selected row, the visible sum (A + C).
   expect(Object.keys(after)).toEqual(['A', 'C', 'Total', 'Selected']);
-  expect(after.Total).not.toBe(before.Total);
-  expect(after.Selected).toBe(after.Total);
+  expect(after.Total).toBe(before.Total);
+  expect(after.Selected).toBe('$12');
   unmount();
 });
 

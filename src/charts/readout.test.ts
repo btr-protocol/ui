@@ -61,31 +61,48 @@ describe('readoutRows', () => {
     expect(r.rows.at(-1)).toMatchObject({ text: '-', value: null });
   });
 
-  test('hidden: flagged, out of the total, still printed for the legend', () => {
+  test('hidden: flagged, still in the Total, out of the Selected', () => {
     const r = read([ser('p', { stack: true, points: [pt(S, 1)] }), ser('q', { stack: true, points: [pt(S, 5)] }), ser('r', { stack: true, points: [pt(S, 2)] })], S, hiddenBy(new Set(['q'])));
     expect(r.rows.map((x) => x.id)).toEqual(['p', 'q', 'r', 'total:0', 'selected:0']);
     expect(r.rows.find((x) => x.id === 'q')).toMatchObject({ hidden: true, text: '5.00' });
-    expect(r.rows.find((x) => x.id === 'total:0')).toMatchObject({ value: 3 });
+    expect(r.rows.find((x) => x.id === 'total:0')).toMatchObject({ value: 8 });
+    expect(r.rows.find((x) => x.id === 'selected:0')).toMatchObject({ value: 3 });
   });
 
-  test('Selected: the visible parts summed, labelled exactly, only while a series is hidden', () => {
-    const parts = [ser('p', { pane: 0, points: [pt(S, 1)] }), ser('q', { points: [pt(S, 5)] }), ser('r', { points: [pt(S, 2)] })];
-    const hiddenQ = read(parts, S, hiddenBy(new Set(['q'])));
+  test('Selected: the visible legs summed, labelled exactly, only while a leg is hidden', () => {
+    const legs = [ser('p', { stack: true, points: [pt(S, 1)] }), ser('q', { stack: true, points: [pt(S, 5)] }), ser('r', { stack: true, points: [pt(S, 2)] })];
+    const hiddenQ = read(legs, S, hiddenBy(new Set(['q'])));
     expect(hiddenQ.rows.find((x) => x.selected)).toMatchObject({ id: 'selected:0', label: 'Selected', value: 3, text: '3.00', selected: true });
-    expect(hiddenQ.rows.find((x) => x.selected)?.label).toBe('Selected');
-    expect(read(parts, S).rows.some((x) => x.selected)).toBe(false);
+    expect(read(legs, S).rows.some((x) => x.selected)).toBe(false);
+  });
+
+  test('Selected: a single visible leg with nothing hidden gives no Selected', () => {
+    expect(read([ser('p', { stack: true })], S).rows.some((x) => x.selected)).toBe(false);
+  });
+
+  test('Selected: a hidden pinned zone or overlay does not trigger it', () => {
+    const legs = [ser('p', { stack: true }), ser('q', { stack: true })];
+    const zone = read([...legs, ser('zone', { pinned: true, points: [pt(S, 50)] })], S, hiddenBy(new Set(['zone'])));
+    expect(zone.rows.some((x) => x.selected)).toBe(false);
+    const overlay = read([...legs, ser('agg', { overlay: true, stack: true, points: [pt(S, 50)] })], S, hiddenBy(new Set(['agg'])));
+    expect(overlay.rows.some((x) => x.selected)).toBe(false);
   });
 
   test('Selected: an overlay or a pinned aggregate is not summed; a missing visible reading dashes it', () => {
-    const series = [ser('a', { points: [pt(S, 1)] }), ser('agg', { overlay: true, points: [pt(S, 99)] }), ser('zone', { pinned: true, points: [pt(S, 50)] }), ser('gone', { points: [pt(S, 4)] })];
+    const series = [
+      ser('a', { stack: true, points: [pt(S, 1)] }),
+      ser('agg', { overlay: true, stack: true, points: [pt(S, 99)] }),
+      ser('zone', { pinned: true, points: [pt(S, 50)] }),
+      ser('gone', { stack: true, points: [pt(S, 4)] }),
+    ];
     const r = read(series, S, hiddenBy(new Set(['gone'])));
     expect(r.rows.find((x) => x.selected)).toMatchObject({ value: 1, text: '1.00' });
-    const gap = read([ser('a', { points: [pt(S, null)] }), ser('b', { points: [pt(S, 2)] }), ser('c', { points: [pt(S, 3)] })], S, hiddenBy(new Set(['c'])));
+    const gap = read([ser('a', { stack: true, points: [pt(S, null)] }), ser('b', { stack: true, points: [pt(S, 2)] }), ser('c', { stack: true, points: [pt(S, 3)] })], S, hiddenBy(new Set(['c'])));
     expect(gap.rows.find((x) => x.selected)).toMatchObject({ value: null, text: '-' });
   });
 
-  test('Selected: absent when every series of the pane is hidden', () => {
-    const r = read([ser('a'), ser('b')], S, hiddenBy(new Set(['a', 'b'])));
+  test('Selected: absent when every leg of the pane is hidden', () => {
+    const r = read([ser('a', { stack: true }), ser('b', { stack: true })], S, hiddenBy(new Set(['a', 'b'])));
     expect(r.rows.some((x) => x.selected)).toBe(false);
   });
 

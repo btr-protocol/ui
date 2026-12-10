@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+- `MetricChart` floating readout splits into two columns: the worst three legs on the left (`Worst 3` by `readoutRank`, `+N more`), the pinned rows, each pane's Total and its Selected on the right. `ChartReadout` takes `split`; `MetricChart` passes it. A pane's Total now sums all its legs, hidden ones included. New `Selected` row: the visible legs summed, shown only while a leg of the pane is hidden. New `splitRows` and `READOUT_LEG_CAP` (3) from `charts`. CONSUMER ACTION: none; a `ChartReadout` without `split` keeps the flat `Top 5` grid.
+- `Table` pinned rows (`pinned`) now sit under the column header in one sticky block, in the order given, so a Total stays in view and a Selected row sits directly below it. Previously they rendered above the body and scrolled away. CONSUMER ACTION: pass the Total then its Selected in `pinned`, in that order.
+- `Table` scrollers take the header surface (`bg-3`) as their scrollbar track (`.table-scroll`); other scrollbars are unchanged. CONSUMER ACTION: none.
+- Fix: a header `Button` (a `Show all` chip) no longer draws a stray top or bottom edge in `HeaderBar`; only the left divider takes the border colour. CONSUMER ACTION: none.
+
 ## 0.17.0 - 2026-12-10
 - Peers on `@btr-protocol/sdk` `^0.9.1` (was `^0.6.0`; dev pinned to the v0.9.1 commit). CONSUMER ACTION: install sdk 0.9.1 or later 0.9.x.
 - JSR: `jsr.json` maps `@btr-protocol/sdk` to `jsr:@btr-protocol/sdk@^0.9.1` (the npm dev pin is a `github:` spec JSR rejects) and lists every module `package.json` exports by wildcard (adds `charts/colors`, `charts/uplot`, `lib/checksum`, `lib/popout`, `ui/Breadcrumb`, `ui/DrillButton`, `ui/toolbar`). CONSUMER ACTION: none.

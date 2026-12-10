@@ -1,9 +1,9 @@
 /**
  * The readout of a metrics chart: one reading per series at one bucket, in declaration (stack) order, panes top to bottom.
  * It is the only per-series figure source: the legend strip prints each row's `text`, the floating box prints its rows.
- * A pane whose stacked parts add up gets a `Total` row after its rows: the signed sum (a diverging pane's net), a dash
- * when any part has no reading. Overlays and hidden parts are not parts.
- * A pane with a hidden series also gets a `Selected` row after them: its visible series summed (no overlay, no pinned aggregate).
+ * A pane whose stacked legs add up gets a `Total` row after its rows: the signed sum of all its legs, hidden ones included (a
+ * diverging pane's net), a dash when any leg has no reading. Overlays and pinned aggregates are not legs.
+ * A pane with a hidden leg also gets a `Selected` row after them: its visible legs summed.
  * Pure: no DOM, no uPlot.
  */
 import { type HiddenTest, type MetricSeriesSpec, isStacked, latestActiveTime, legendReadout, ownValueAt, pointAt, rangeEdges, restingValue } from './metricChartMath';
@@ -21,7 +21,7 @@ export interface ReadoutRow {
   /** The reading (null: none). */
   value: number | null;
   pane: number;
-  /** Hidden in the chart: the legend still prints it, the box skips it, and it is out of its pane's total. */
+  /** Hidden in the chart: the legend still prints it and the box skips it; a pane's Total still counts it, its Selected leaves it out. */
   hidden: boolean;
   total?: boolean;
   /** A pane's sum of its visible parts, shown while a series of the pane is hidden (`selected:<pane>`). */
@@ -72,6 +72,13 @@ function bandOf(s: MetricSeriesSpec, t: number, fmt: (v: number) => string): str
   return hi == null || lo == null ? undefined : `${legendReadout(lo, fmt)}-${legendReadout(hi, fmt)}`;
 }
 
+/** The signed sum of a list's readings: a dash (null) when any has none, never a partial sum. */
+const sumOf = (list: readonly MetricSeriesSpec[], read: (s: MetricSeriesSpec) => number | null): number | null =>
+  list.reduce<number | null>((sum, s) => {
+    const v = read(s);
+    return sum == null || v == null ? null : sum + v;
+  }, 0);
+
 export function readoutRows({ series, hidden, at, fmtOf }: ReadoutInput): Readout {
   const rest = at == null;
   // The bucket is the legend's (every drawn series), so the strip and the box agree on it.
@@ -86,25 +93,19 @@ export function readoutRows({ series, hidden, at, fmtOf }: ReadoutInput): Readou
       const band = at != null && s.type === 'range' ? bandOf(s, at, fmtOf(s)) : undefined;
       rows.push({ id: s.id, label: s.label, color: s.color, text: legendReadout(v, fmtOf(s)), band, value: v, pane, hidden: hidden(s), pinned: s.pinned === true });
     }
-    const parts = inPane.filter((s) => isStacked(s) && s.overlay !== true && !hidden(s));
-    const [head] = parts;
-    if (head && parts.length >= 2) {
-      let sum: number | null = 0;
-      for (const s of parts) {
-        const v = read(s);
-        sum = sum == null || v == null ? null : sum + v;
-      }
+    // The pane's legs: stacked, and neither an overlay nor a pinned aggregate. Total sums all of them, hidden ones included.
+    const legs = inPane.filter((s) => isStacked(s) && s.overlay !== true && s.pinned !== true);
+    const [head] = legs;
+    if (head && legs.length >= 2) {
+      const sum = sumOf(legs, read);
       rows.push({ id: `total:${pane}`, label: 'Total', text: legendReadout(sum, fmtOf(head)), value: sum, pane, hidden: false, total: true });
     }
-    // Selected: the visible series of the pane summed (an overlay or a pinned aggregate is not a part), shown only while one of the pane's series is hidden.
-    const picked = inPane.filter((s) => !hidden(s) && s.overlay !== true && s.pinned !== true);
-    if (picked.length > 0 && inPane.some((s) => hidden(s))) {
-      let sum: number | null = 0;
-      for (const s of picked) {
-        const v = read(s);
-        sum = sum == null || v == null ? null : sum + v;
-      }
-      rows.push({ id: `selected:${pane}`, label: 'Selected', text: legendReadout(sum, fmtOf(picked[0]!)), value: sum, pane, hidden: false, selected: true });
+    // Selected: the visible legs summed, shown only while a leg of the pane is hidden (a hidden zone or overlay does not count).
+    const visible = legs.filter((s) => !hidden(s));
+    const [first] = visible;
+    if (first && legs.some((s) => hidden(s))) {
+      const sum = sumOf(visible, read);
+      rows.push({ id: `selected:${pane}`, label: 'Selected', text: legendReadout(sum, fmtOf(first)), value: sum, pane, hidden: false, selected: true });
     }
   }
   return { time, rest, rows };

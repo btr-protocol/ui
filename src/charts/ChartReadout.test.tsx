@@ -1,9 +1,12 @@
 import { expect, test } from 'bun:test';
+import { mount, useDom } from '../../test/dom';
 import { signal } from '@preact/signals';
 import { render } from 'preact-render-to-string';
 import { ChartReadout } from './ChartReadout';
 import { type MetricSeriesSpec, hiddenBy } from './metricChartMath';
 import { type Readout, readoutRows } from './readout';
+
+useDom();
 
 const S = 60_000;
 const leg = (id: string, v: number | null): MetricSeriesSpec => ({ id, label: id, type: 'area', color: '#abcdef', stack: true, points: [{ t: S, v }] });
@@ -133,18 +136,67 @@ test('the caption truncates in its track rather than overflowing a 390 px plot',
 
 const splitBox = (r: Readout, rank: 'top' | 'worst' = 'worst') => render(<ChartReadout readout={signal<Readout | null>(r)} rank={rank} split />);
 
-test('split: the worst three legs left with a Worst 3 caption, the pinned zone and Total right', () => {
-  const zone: MetricSeriesSpec = { ...leg('zone', -4), stack: false, pinned: true };
-  const html = splitBox(readoutOf(S, [...legs(8), zone]));
-  expect(html).toContain('Worst 3');
-  expect(html).toContain('+5 more');
-  expect(html).toContain('s0<');
-  expect(html).not.toContain('s3<');
-  expect(html).toContain('zone<');
-  expect(html).toContain('Total<');
-  expect(html).toContain('grid-cols-[minmax(0,1fr)_minmax(0,1fr)]');
-  // The right column opens after the left one: the zone prints after the last worst leg.
-  expect(html.indexOf('s2<')).toBeLessThan(html.indexOf('zone<'));
+// The two columns of a split box, read from the DOM: the grid's children, left then right.
+const columnsOf = (host: HTMLElement) => [...(host.querySelector<HTMLElement>('[class*="grid-cols-"]')?.children ?? [])].map((c) => c.textContent ?? '');
+const boxOf = (host: HTMLElement) => host.querySelector<HTMLElement>('[aria-hidden="true"]')!;
+
+test('split: the legs sit in the left column, the global rows (zone, Total) in the right', () => {
+  const zone: MetricSeriesSpec = { id: 'pool', label: 'Pool', type: 'area', color: '#777777', points: [{ t: S, v: 9 }], pinned: true };
+  const { host, unmount } = mount(<ChartReadout readout={signal<Readout | null>(readoutOf(S, [...legs(8), zone]))} rank="worst" split />);
+  const [left, right] = columnsOf(host);
+  expect(columnsOf(host)).toHaveLength(2);
+  expect(left).toContain('s0');
+  expect(left).toContain('s2');
+  expect(left).toContain('+5 more');
+  expect(left).not.toContain('Pool');
+  expect(left).not.toContain('Total');
+  expect(right).toContain('Pool');
+  expect(right).toContain('Total');
+  expect(right).not.toContain('s0');
+  expect(host.textContent).toContain('Worst 3');
+  unmount();
+});
+
+test('split: Selected absent when only a pinned zone is hidden', () => {
+  const zone: MetricSeriesSpec = { id: 'pool', label: 'Pool', type: 'area', color: '#777777', points: [{ t: S, v: 9 }], pinned: true };
+  const series = [leg('a', 1), leg('b', 2), zone];
+  const r = readoutRows({ series, hidden: (s) => s.id === 'pool', at: S, fmtOf: () => (v: number) => v.toFixed(1) });
+  const { host, unmount } = mount(<ChartReadout readout={signal<Readout | null>(r)} split />);
+  expect(host.textContent).not.toContain('Selected');
+  unmount();
+});
+
+test('split: Selected present in the right column when a leg is hidden', () => {
+  const series = [leg('a', 1), leg('b', 2), leg('c', 3)];
+  const r = readoutRows({ series, hidden: hiddenBy(new Set(['b'])), at: S, fmtOf: () => (v: number) => v.toFixed(1) });
+  const { host, unmount } = mount(<ChartReadout readout={signal<Readout | null>(r)} split />);
+  const [, right] = columnsOf(host);
+  expect(right).toContain('Selected');
+  expect(right).toContain('4.0');
+  expect(right).toContain('Total');
+  unmount();
+});
+
+test('split: a single visible leg with nothing hidden gives no Selected and a single column', () => {
+  const { host, unmount } = mount(<ChartReadout readout={signal<Readout | null>(readoutOf(S, [leg('a', 1)]))} split />);
+  expect(host.textContent).not.toContain('Selected');
+  expect(columnsOf(host)).toHaveLength(1);
+  expect(columnsOf(host)[0]).toContain('a');
+  expect(boxOf(host).className).toContain('max-w-[min(20rem');
+  unmount();
+});
+
+test('split: legs all hidden leaves the Total alone, one column at the single-column width', () => {
+  const series = [leg('a', 1), leg('b', 2)];
+  const r = readoutRows({ series, hidden: () => true, at: S, fmtOf: () => (v: number) => v.toFixed(1) });
+  const { host, unmount } = mount(<ChartReadout readout={signal<Readout | null>(r)} split />);
+  const cols = columnsOf(host);
+  expect(cols).toHaveLength(1);
+  expect(cols[0]).toContain('Total');
+  expect(cols[0]).not.toContain('Selected');
+  expect(host.querySelector('[class*="grid-cols-[minmax(0,1fr)_"]')).toBeNull();
+  expect(boxOf(host).className).toContain('max-w-[min(20rem');
+  unmount();
 });
 
 test('split: a Selected row sits on the right only while a series is hidden', () => {
