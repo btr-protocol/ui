@@ -235,18 +235,18 @@ t('SelectModal with sort columns: a row figure and its header label share the ri
   await shot(page, 'sort-1440');
 });
 
-t('SelectModal: search shows from 7 options; the prefix trigger is one button reading "Simulated · Server"', async () => {
+t('SelectModal: a short list opens on a row, a long one on the search; the prefix trigger is one button reading "Simulated · Server"', async () => {
   const page = await open('select');
   const trg = page.getByRole('button', { name: /Simulated/ });
   expect(await trg.count()).toBe(1);
   expect((await trg.textContent())!.replace(/\s+/g, '')).toBe('Simulated·Server');
   await trg.click();
   await dialogOpen(page);
-  expect(await page.locator('[role=dialog] input').count()).toBe(0);
+  await page.waitForFunction(() => document.activeElement?.closest('[role=dialog]') && document.activeElement.tagName !== 'INPUT');
   const page2 = await open('select');
   await page2.getByRole('button', { name: /Many/ }).click();
   await dialogOpen(page2);
-  await page2.locator('[role=dialog] input').waitFor();
+  await page2.waitForFunction(() => document.activeElement?.matches('[role=dialog] input'));
 });
 
 t('SelectModal without search: focus starts on the picked row, arrows move it, Enter picks', async () => {

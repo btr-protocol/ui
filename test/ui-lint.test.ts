@@ -89,6 +89,7 @@ test('Button wrappers (components that forward className / spread props into a B
 const RAW_BUTTON_OK: Record<string, string> = {
   'src/ui/Button.tsx': 'the definition',
   'src/ui/CloseButton.tsx': 'icon-only dismiss glyph with its own hit-area contract',
+  'src/ui/DrillButton.tsx': 'icon-only zoom chip, 28px visible on a 40/44px hit area',
   'src/ui/Feedback.tsx': 'notice-action is tinted by the notice tone (.notice-action); Toast dismiss is an icon',
   'src/ui/AddrActions.tsx': 'icon-only copy / explorer glyph buttons inline with text',
   'src/ui/Table.tsx': 'sortable header cell and row-expander: table chrome, not an action button',

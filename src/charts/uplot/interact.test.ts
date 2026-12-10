@@ -47,7 +47,7 @@ describe('value range fns', () => {
   test('zero-centred opens symmetric around zero', () => {
     const rule = (lo: number, hi: number, key: string) => fitRange(lo, hi, scaleRule([line([-4, 1])], { zeroCentred: true }, key));
     const [min, max] = interact().range(rule)(asU(fake()), -4, 1, 'y');
-    expect(min).toBeCloseTo(-max, 9);
+    expect(min).toBeCloseTo(-(max ?? Number.NaN), 9);
   });
 
   test('bounds clamp the value window, on the y scale only', () => {

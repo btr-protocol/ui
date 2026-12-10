@@ -29,7 +29,7 @@ let launching: Promise<import('playwright-core').Browser | undefined> | undefine
 async function setup() {
   if (!exe) return undefined;
   mkdirSync(cache, { recursive: true });
-  const built = await Bun.build({ entrypoints: [join(root, 'test/fixtures/account-page.tsx')], outdir: cache, naming: 'page.js', format: 'iife', target: 'browser', define: { 'import.meta.url': '"file:///kit/x.js"' } });
+  const built = await Bun.build({ entrypoints: [join(root, 'test/fixtures/account-page.tsx')], outdir: cache, naming: 'page.[ext]', format: 'iife', target: 'browser', define: { 'import.meta.url': '"file:///kit/x.js"' } });
   if (!built.success) throw new Error(built.logs.join('\n'));
   writeFileSync(join(cache, 'in.css'), `@import "${join(root, 'src/styles/index.css')}";`);
   writeFileSync(join(cache, 'tw.config.js'), `import preset from '${join(root, 'src/styles/tailwind.preset.js')}'; export default { presets: [preset], future: { hoverOnlyWhenSupported: true }, content: ['${root}/src/**/*.tsx', '${root}/test/fixtures/*.tsx'] };`);
