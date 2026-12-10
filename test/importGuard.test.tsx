@@ -5,7 +5,7 @@ import { ConnectModalHost, ImportFailure, WalletButton, configureImportGuard, co
 import { MetricChart } from '../src/charts/MetricChart';
 import { WALLET_MODAL_LABELS } from '../src';
 import { WalletModal } from '../src/wallet/WalletModal';
-import { getTDLC } from '../src/charts/tdlc';
+import { loadWc } from '../src/wallet/walletConnectShell';
 import { guardedImport } from '../src/lib/importGuard';
 import { act, mount, until, useDom } from './dom';
 
@@ -31,9 +31,9 @@ describe('guardedImport', () => {
     configureImportGuard((() => Promise.resolve(undefined)) as never);
     await expect(guardedImport(() => Promise.resolve(1))).rejects.toBeInstanceOf(ImportFailure);
   });
-  test('a real call site (charts getTDLC) rejects instead of resolving undefined', async () => {
+  test('a real call site (wallet loadWc) rejects instead of resolving undefined', async () => {
     configureImportGuard((() => Promise.resolve(undefined)) as never);
-    await expect(getTDLC()).rejects.toBeInstanceOf(ImportFailure);
+    await expect(loadWc()).rejects.toBeInstanceOf(ImportFailure);
   });
 });
 
@@ -135,7 +135,7 @@ describe('MetricChart chunk failure', () => {
     for (const k of ['clientWidth', 'clientHeight']) Object.defineProperty(HTMLElement.prototype, k, { configurable: true, get: () => 200 });
     return () => ['clientWidth', 'clientHeight'].forEach((k, i) => keep[i] ? Object.defineProperty(HTMLElement.prototype, k, keep[i] as PropertyDescriptor) : delete (HTMLElement.prototype as unknown as Record<string, unknown>)[k]);
   };
-  const props = { series: [{ id: 'a', label: 'A', type: 'line' as const, points: [{ time: 1, value: 1 }, { time: 2, value: 2 }] }] } as unknown as ComponentProps<typeof MetricChart>;
+  const props = { series: [{ id: 'a', label: 'A', type: 'line' as const, color: 'var(--fg-primary)', points: [{ t: 1, v: 1 }, { t: 2, v: 2 }] }] } satisfies ComponentProps<typeof MetricChart>;
   const panel = () => document.body.querySelector('[role=alert]');
   const reloadsIn = () => [...(registered[0]?.querySelectorAll('button') ?? [])].filter((b) => b.textContent === 'Reload');
 

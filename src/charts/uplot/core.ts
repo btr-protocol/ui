@@ -33,8 +33,9 @@ export interface Plot {
 /** Time ticks fall on UTC boundaries, matching the UTC labels (uPlot splits in local time by default). */
 const utc = (ts: number): Date => uplotLib()!.tzDate(new Date(ts * 1e3), 'Etc/UTC');
 
-/** Mounts a uPlot into `host` once the library has loaded and the host has a box; the handle is usable before that. */
-export function mountPlot(host: HTMLElement, opts: PlotOptions, data: PlotData): Plot {
+/** Mounts a uPlot into `host` once the library has loaded and the host has a box; the handle is usable before that.
+ *  `onFail` gets a library load failure (an `ImportFailure` from the app's guard) unless the plot was destroyed first. */
+export function mountPlot(host: HTMLElement, opts: PlotOptions, data: PlotData, onFail?: (e: Error) => void): Plot {
   let u: uPlot | null = null;
   let latest = data;
   let frame = 0;
@@ -53,7 +54,11 @@ export function mountPlot(host: HTMLElement, opts: PlotOptions, data: PlotData):
     if (dead) return;
     const U = uplotLib();
     if (!U) {
-      loadUPlot().then(create, (e: unknown) => console.error('[chart] uPlot did not load', e));
+      loadUPlot().then(create, (e: unknown) => {
+        if (dead) return;
+        if (onFail) onFail(e instanceof Error ? e : new Error(String(e)));
+        else console.error('[chart] uPlot did not load', e);
+      });
       return;
     }
     const w = host.clientWidth;
@@ -102,7 +107,7 @@ export function mountPlot(host: HTMLElement, opts: PlotOptions, data: PlotData):
  * Preact binding for `mountPlot`. The plot is rebuilt only when `shape` changes (series set, panes,
  * scale kind); `build` is read at that moment. A data change is pushed with `setData`, which keeps the x window.
  */
-export function usePlot(hostRef: RefObject<HTMLElement>, build: () => PlotOptions, data: PlotData, shape: unknown): RefObject<Plot | null> {
+export function usePlot(hostRef: RefObject<HTMLElement>, build: () => PlotOptions, data: PlotData, shape: unknown, onFail?: (e: Error) => void): RefObject<Plot | null> {
   const plot = useRef<Plot | null>(null);
   const latest = useRef(data);
   latest.current = data;
@@ -110,7 +115,7 @@ export function usePlot(hostRef: RefObject<HTMLElement>, build: () => PlotOption
   useLayoutEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-    const p = mountPlot(host, build(), latest.current);
+    const p = mountPlot(host, build(), latest.current, onFail);
     plot.current = p;
     return () => {
       plot.current = null;

@@ -19,6 +19,7 @@ import { usePhone } from '../lib/useMedia';
 import { Button } from '../ui/Button';
 import { PageState } from '../ui/Feedback';
 import { Tooltip } from '../ui/FloatingPanel';
+import { ImportFailureNotice } from '../ui/ImportFailureNotice';
 import { HeaderBar } from '../ui/Panel';
 import { DataSpinner } from '../ui/Spinner';
 import { ExpandCell } from '../ui/toolbar';
@@ -308,6 +309,8 @@ interface PaneProps {
   busy: Set<() => boolean>;
   /** A gesture of this pane has settled: the held hover is emitted. */
   onGestureEnd: () => void;
+  /** uPlot failed to load (a chunk a deploy deleted, offline): the chart shows the one failure notice. */
+  onLoadFail: (e: Error) => void;
 }
 
 /** What a pane's cursor hook reports. */
@@ -595,7 +598,7 @@ function Pane(props: PaneProps) {
     () => `${theme}|${props.narrow}|${props.showTime}|${props.syncId ?? ''}|${props.scale}|${JSON.stringify(props.group.pane)}|${seriesShape(props.group.specs)}`,
     [theme, props.narrow, props.showTime, props.syncId, props.scale, props.group.pane, props.group.specs],
   );
-  const plot = usePlot(host, build, data, shape);
+  const plot = usePlot(host, build, data, shape, props.onLoadFail);
 
   // Runs after usePlot's data push, which already wrote x: an identical window is not written twice.
   useLayoutEffect(() => {
@@ -810,6 +813,7 @@ function MetricChartView({
   const fsKey = id ?? (title ? chartKey(title) : '\0');
   const [full, setFull] = useModalRoute(fsKey);
   const [scale, setScale] = useState<ScaleMode>(0);
+  const [loadFailure, setLoadFailure] = useState<Error | null>(null);
   const paneRefs = useRef<(RefObject<Plot | null> | undefined)[]>([]).current;
   const inPopout = typeof window !== 'undefined' && window.name.startsWith('btr-metric-');
   const closeFull = () => (inPopout ? window.close() : setFull(false));
@@ -1167,11 +1171,17 @@ function MetricChartView({
                 onReset={onReset}
                 busy={busy}
                 onGestureEnd={onGestureEnd}
+                onLoadFail={setLoadFailure}
               />
             ))}
           </div>
         )}
-        {hasData && <ChartReadout readout={readout} rank={readoutRank} focus={focused} />}
+        {hasData && !loadFailure && <ChartReadout readout={readout} rank={readoutRank} focus={focused} />}
+        {hasData && loadFailure && (
+          <div className="absolute inset-0 z-label flex items-center justify-center p-4">
+            <ImportFailureNotice failure={loadFailure} className="w-full max-w-sm" />
+          </div>
+        )}
       </ChartShell>
     </div>
   );
