@@ -208,9 +208,9 @@ describe('Table row clicks', () => {
         onRowClick={(r, e) => seen.push(`${r.k}:${e.altKey}`)}
       />,
     );
-    // Pinned rows sit in the sticky tfoot after the body.
+    // Pinned rows sit in the sticky header group, after the column header row.
     const body = host.querySelector<HTMLElement>('tbody tr')!;
-    const pinned = host.querySelector<HTMLElement>('tfoot tr')!;
+    const pinned = [...host.querySelectorAll<HTMLElement>('thead tr')].at(-1)!;
     expect(body.className).toContain('cursor-pointer');
     act(() => void pinned.dispatchEvent(new MouseEvent('click', { bubbles: true, altKey: true })));
     act(() => body.click());

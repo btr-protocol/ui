@@ -758,6 +758,24 @@ export function Table<Row>({
     />
   ) : undefined;
 
+  // The pinned rows (a Total, then its Selected) are one sticky block under the column header, in the order given.
+  const pinnedRows = pinned?.map((row, idx) => (
+    <tr
+      key={rowKey(row, idx)}
+      {...rowProps?.(row)}
+      className={cn(
+        TABLE_ROW_BORDER,
+        'bg-bg-2 font-semibold',
+        rowProps && ROW_FOCUS,
+        onRowClick && 'cursor-pointer',
+        rowClassName?.(row),
+      )}
+      onClick={onRowClick && ((e) => onRowClick(row, e))}
+    >
+      <BodyCells columns={columns} row={row} compact={compact} />
+    </tr>
+  ));
+
   return (
     <div className={cn(compact ? 'flex flex-col min-h-0 h-full' : 'space-y-3', className)}>
       <Panel
@@ -918,7 +936,12 @@ export function Table<Row>({
               style={maxHeight ? { maxHeight } : undefined}
             >
               <table data-table={variant} {...tableRole} className={TABLE_BASE}>
-                <thead className={noHeader ? 'sr-only' : undefined}>{head}</thead>
+                {/* The header and the pinned rows are one sticky group: the Total stays directly under the column header. */}
+                <thead className={noHeader ? 'sr-only' : 'sticky top-0 z-raised'}>
+                  {head}
+                  {!noHeader && pinnedRows}
+                </thead>
+                {noHeader && pinned && pinned.length > 0 && <tbody className="sticky top-0 z-raised">{pinnedRows}</tbody>}
                 <tbody>
                   {sorted.length === 0 ? (
                     <tr>
@@ -950,27 +973,6 @@ export function Table<Row>({
                     })
                   )}
                 </tbody>
-                {pinned && pinned.length > 0 && (
-                  // Pinned rows (a Total) form a footer group: sticky bottom keeps them in view while the body scrolls.
-                  <tfoot className="sticky bottom-0 z-raised">
-                    {pinned.map((row, idx) => (
-                      <tr
-                        key={rowKey(row, idx)}
-                        {...rowProps?.(row)}
-                        className={cn(
-                          TABLE_ROW_BORDER,
-                          'bg-bg-2 font-semibold',
-                          rowProps && ROW_FOCUS,
-                          onRowClick && 'cursor-pointer',
-                          rowClassName?.(row),
-                        )}
-                        onClick={onRowClick && ((e) => onRowClick(row, e))}
-                      >
-                        <BodyCells columns={columns} row={row} compact={compact} />
-                      </tr>
-                    ))}
-                  </tfoot>
-                )}
               </table>
             </div>
           </div>
