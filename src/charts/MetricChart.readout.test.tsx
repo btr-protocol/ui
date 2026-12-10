@@ -30,8 +30,10 @@ test('hiding a leg at rest repaints the box rows and the Total', async () => {
   act(() => host.querySelector<HTMLButtonElement>('button[data-series="b"]')!.click());
   await settle();
   const after = rowsOf(host);
-  expect(Object.keys(after)).toEqual(['A', 'C', 'Total']);
+  // Hiding B adds the Selected row (the visible sum) beside the Total.
+  expect(Object.keys(after)).toEqual(['A', 'C', 'Total', 'Selected']);
   expect(after.Total).not.toBe(before.Total);
+  expect(after.Selected).toBe(after.Total);
   unmount();
 });
 
@@ -76,25 +78,25 @@ test('the box dates the hovered bucket and, at rest, the latest bucket of the wi
 
 // Seven unstacked legs at one bucket (values 1..7): past the cap the box keeps the five best by rank and says so.
 const many: MetricSeriesSpec[] = Array.from({ length: 7 }, (_, k) => ({ id: `l${k}`, label: `L${k}`, type: 'line', color: '#123456', points: [{ t: T, v: k + 1 }] }));
-test('past the cap: the top five, a caption, and a legend-focused series shown past it', async () => {
+test('past the cap: the top three legs, a caption, and a legend-focused series shown past it', async () => {
   const { host, unmount } = mount(<MetricChart id="readout-cap" title="Readout cap" series={many} height={200} />);
   await settle();
-  expect(box(host).textContent).toContain('Top 5');
-  expect(box(host).textContent).toContain('+2 more');
+  expect(box(host).textContent).toContain('Top 3');
+  expect(box(host).textContent).toContain('+4 more');
   expect(Object.keys(rowsOf(host))).not.toContain('L0');
   act(() => {
     host.querySelector<HTMLButtonElement>('button[data-series="l0"]')!.dispatchEvent(new PointerEvent('pointerenter'));
   });
   await settle();
   expect(Object.keys(rowsOf(host))).toContain('L0');
-  expect(box(host).textContent).toContain('+2 more');
+  expect(box(host).textContent).toContain('+4 more');
   unmount();
 });
 
-test('readoutRank worst: the lowest five, captioned Worst 5', async () => {
+test('readoutRank worst: the lowest three, captioned Worst 3', async () => {
   const { host, unmount } = mount(<MetricChart id="readout-worst" title="Readout worst" readoutRank="worst" series={many} height={200} />);
   await settle();
-  expect(box(host).textContent).toContain('Worst 5');
+  expect(box(host).textContent).toContain('Worst 3');
   expect(Object.keys(rowsOf(host))).toContain('L0');
   expect(Object.keys(rowsOf(host))).not.toContain('L6');
   unmount();

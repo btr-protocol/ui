@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { pickRows, readoutRows, type ReadoutRow } from './readout';
+import { isGlobal, pickRows, readoutRows, READOUT_LEG_CAP, splitRows, type ReadoutRow } from './readout';
 import { type HiddenTest, type MetricSeriesSpec, hiddenBy } from './metricChartMath';
 
 const S = 1000;
@@ -63,9 +63,30 @@ describe('readoutRows', () => {
 
   test('hidden: flagged, out of the total, still printed for the legend', () => {
     const r = read([ser('p', { stack: true, points: [pt(S, 1)] }), ser('q', { stack: true, points: [pt(S, 5)] }), ser('r', { stack: true, points: [pt(S, 2)] })], S, hiddenBy(new Set(['q'])));
-    expect(r.rows.map((x) => x.id)).toEqual(['p', 'q', 'r', 'total:0']);
+    expect(r.rows.map((x) => x.id)).toEqual(['p', 'q', 'r', 'total:0', 'selected:0']);
     expect(r.rows.find((x) => x.id === 'q')).toMatchObject({ hidden: true, text: '5.00' });
-    expect(r.rows.at(-1)).toMatchObject({ value: 3 });
+    expect(r.rows.find((x) => x.id === 'total:0')).toMatchObject({ value: 3 });
+  });
+
+  test('Selected: the visible parts summed, labelled exactly, only while a series is hidden', () => {
+    const parts = [ser('p', { pane: 0, points: [pt(S, 1)] }), ser('q', { points: [pt(S, 5)] }), ser('r', { points: [pt(S, 2)] })];
+    const hiddenQ = read(parts, S, hiddenBy(new Set(['q'])));
+    expect(hiddenQ.rows.find((x) => x.selected)).toMatchObject({ id: 'selected:0', label: 'Selected', value: 3, text: '3.00', selected: true });
+    expect(hiddenQ.rows.find((x) => x.selected)?.label).toBe('Selected');
+    expect(read(parts, S).rows.some((x) => x.selected)).toBe(false);
+  });
+
+  test('Selected: an overlay or a pinned aggregate is not summed; a missing visible reading dashes it', () => {
+    const series = [ser('a', { points: [pt(S, 1)] }), ser('agg', { overlay: true, points: [pt(S, 99)] }), ser('zone', { pinned: true, points: [pt(S, 50)] }), ser('gone', { points: [pt(S, 4)] })];
+    const r = read(series, S, hiddenBy(new Set(['gone'])));
+    expect(r.rows.find((x) => x.selected)).toMatchObject({ value: 1, text: '1.00' });
+    const gap = read([ser('a', { points: [pt(S, null)] }), ser('b', { points: [pt(S, 2)] }), ser('c', { points: [pt(S, 3)] })], S, hiddenBy(new Set(['c'])));
+    expect(gap.rows.find((x) => x.selected)).toMatchObject({ value: null, text: '-' });
+  });
+
+  test('Selected: absent when every series of the pane is hidden', () => {
+    const r = read([ser('a'), ser('b')], S, hiddenBy(new Set(['a', 'b'])));
+    expect(r.rows.some((x) => x.selected)).toBe(false);
   });
 
   test('no data: no time, dashed rows', () => {
@@ -134,6 +155,36 @@ describe('pickRows', () => {
     expect(ids(r.rows)).toEqual(expect.arrayContaining(['zone', 'total:0']));
     expect(r.rows.length).toBe(7);
     expect(r.more).toBe(2);
+  });
+
+  test('split: the worst legs on the left, globals (pinned, Total, Selected) on the right', () => {
+    const stacked = [ser('a', { stack: true, points: [pt(S, 1)] }), ser('b', { stack: true, points: [pt(S, 2)] }), ser('zone', { pinned: true, points: [pt(S, -10)] })];
+    const rows = read([...stacked, ser('c', { stack: true, points: [pt(S, 3)] }), ser('d', { stack: true, points: [pt(S, 4)] }), ser('e', { stack: true, points: [pt(S, 5)] })]).rows;
+    const s = splitRows(rows, 'worst', NONE_FOCUS);
+    expect(READOUT_LEG_CAP).toBe(3);
+    expect(s.legs.rows.map((x) => x.id)).toEqual(['a', 'b', 'c']);
+    expect(s.legs.more).toBe(2);
+    expect(s.globals.map((x) => x.id)).toEqual(['zone', 'total:0']);
+  });
+
+  test('split: legs never include a global row, and a global never counts toward the leg cap', () => {
+    const rows = [...seven, row('zone', -10, { pinned: true }), row('total:0', 99, { total: true }), row('selected:0', 7, { selected: true })];
+    const s = splitRows(rows, 'top', NONE_FOCUS);
+    expect(s.legs.rows.every((r) => !isGlobal(r))).toBe(true);
+    expect(s.legs.rows).toHaveLength(3);
+    expect(s.globals.map((r) => r.id)).toEqual(['zone', 'total:0', 'selected:0']);
+  });
+
+  test('split: four legs show whole (one over the leg cap is not a +1 more)', () => {
+    const four = seven.slice(0, 4);
+    expect(splitRows(four, 'top', NONE_FOCUS)).toEqual({ legs: { rows: four, more: 0 }, globals: [] });
+  });
+
+  test('isGlobal: pinned, total and selected rows; never a plain leg', () => {
+    expect(isGlobal(row('a', 1))).toBe(false);
+    expect(isGlobal(row('a', 1, { pinned: true }))).toBe(true);
+    expect(isGlobal(row('total:0', 1, { total: true }))).toBe(true);
+    expect(isGlobal(row('selected:0', 1, { selected: true }))).toBe(true);
   });
 
   test('a pinned spec flows into its readout row', () => {

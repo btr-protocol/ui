@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { signal } from '@preact/signals';
 import { render } from 'preact-render-to-string';
 import { ChartReadout } from './ChartReadout';
-import type { MetricSeriesSpec } from './metricChartMath';
+import { type MetricSeriesSpec, hiddenBy } from './metricChartMath';
 import { type Readout, readoutRows } from './readout';
 
 const S = 60_000;
@@ -129,4 +129,44 @@ test('the caption truncates in its track rather than overflowing a 390 px plot',
   const html = box(readoutOf(S, legs(8)));
   expect(html).toMatch(/class="ml-auto min-w-0 truncate"/);
   expect(html).not.toMatch(/class="ml-auto[^"]*whitespace-nowrap/);
+});
+
+const splitBox = (r: Readout, rank: 'top' | 'worst' = 'worst') => render(<ChartReadout readout={signal<Readout | null>(r)} rank={rank} split />);
+
+test('split: the worst three legs left with a Worst 3 caption, the pinned zone and Total right', () => {
+  const zone: MetricSeriesSpec = { ...leg('zone', -4), stack: false, pinned: true };
+  const html = splitBox(readoutOf(S, [...legs(8), zone]));
+  expect(html).toContain('Worst 3');
+  expect(html).toContain('+5 more');
+  expect(html).toContain('s0<');
+  expect(html).not.toContain('s3<');
+  expect(html).toContain('zone<');
+  expect(html).toContain('Total<');
+  expect(html).toContain('grid-cols-[minmax(0,1fr)_minmax(0,1fr)]');
+  // The right column opens after the left one: the zone prints after the last worst leg.
+  expect(html.indexOf('s2<')).toBeLessThan(html.indexOf('zone<'));
+});
+
+test('split: a Selected row sits on the right only while a series is hidden', () => {
+  const series = [leg('a', 1), leg('b', 2), leg('c', 3)];
+  const hiddenB = readoutRows({ series, hidden: hiddenBy(new Set(['b'])), at: S, fmtOf: () => (v: number) => v.toFixed(1) });
+  const html = splitBox(hiddenB, 'top');
+  expect(html).toContain('Selected<');
+  expect(html).toContain('4.0');
+  expect(html).not.toContain('b<');
+  expect(splitBox(readoutOf(S, series), 'top')).not.toContain('Selected');
+});
+
+test('split: no globals means one column, no split template', () => {
+  // Unstacked legs: no Total, so the box has no global rows.
+  const html = splitBox(readoutOf(S, [{ ...leg('a', 1), stack: false }, { ...leg('b', 2), stack: false }]), 'top');
+  expect(html).not.toContain('grid-cols-[minmax(0,1fr)_minmax(0,1fr)]');
+  expect(html).not.toContain('Worst 3');
+  expect(html).toContain('grid-cols-[minmax(0,1fr)]');
+});
+
+test('split: the flat default keeps the Top 5 grid, Total included', () => {
+  const html = box(readoutOf(S, legs(8)));
+  expect(html).toContain('Top 5');
+  expect(html).not.toContain('grid-cols-[minmax(0,1fr)_minmax(0,1fr)]');
 });

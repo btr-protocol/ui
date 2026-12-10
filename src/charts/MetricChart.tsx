@@ -1176,7 +1176,7 @@ function MetricChartView({
             ))}
           </div>
         )}
-        {hasData && !loadFailure && <ChartReadout readout={readout} rank={readoutRank} focus={focused} />}
+        {hasData && !loadFailure && <ChartReadout readout={readout} rank={readoutRank} focus={focused} split />}
         {hasData && loadFailure && (
           <div className="absolute inset-0 z-label flex items-center justify-center p-4">
             <ImportFailureNotice failure={loadFailure} className="w-full max-w-sm" />
