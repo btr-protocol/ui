@@ -1,10 +1,10 @@
 {
   "name": "@btr-protocol/ui",
-  "version": "0.17.0",
+  "version": "1.0.0",
   "license": "MIT",
   "imports": {
-    "@btr-protocol/sdk": "jsr:@btr-protocol/sdk@^0.9.1",
-    "@btr-protocol/sdk/": "jsr:/@btr-protocol/sdk@^0.9.1/"
+    "@btr-protocol/sdk": "jsr:@btr-protocol/sdk@^1.0.0",
+    "@btr-protocol/sdk/": "jsr:/@btr-protocol/sdk@^1.0.0/"
   },
   "exports": {
     ".": "./src/index.ts",

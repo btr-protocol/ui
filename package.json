@@ -1,6 +1,6 @@
 {
   "name": "@btr-protocol/ui",
-  "version": "0.17.0",
+  "version": "1.0.0",
   "license": "MIT",
   "type": "module",
   "description": "BTR shared UI kit: the btr.markets Preact components, layout shell, theme tokens and Tailwind preset. Source only, no build step.",
@@ -48,10 +48,10 @@
   },
   "peerDependencies": {
     "tailwindcss": "^3.4.0",
-    "@btr-protocol/sdk": "^0.9.1"
+    "@btr-protocol/sdk": "^1.0.0"
   },
   "devDependencies": {
-    "@btr-protocol/sdk": "github:btr-protocol/sdk#bc8811291a9fc83f36105217c9c3bbb92189a966",
+    "@btr-protocol/sdk": "github:btr-protocol/sdk#89f9de214e780f419f6dba587bfff22150822104",
     "@happy-dom/global-registrator": "^21.0.4",
     "@types/bun": "latest",
     "jsqr": "1.4.0",

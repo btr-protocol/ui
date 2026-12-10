@@ -4,11 +4,11 @@ The btr.markets UI kit: Preact components, the fixed-shell layout (Header, Foote
 
 ## Install
 
-```json
-{ "dependencies": { "@btr-protocol/ui": "github:btr-protocol/ui#<commit>" } }
+```sh
+bun add @btr-protocol/ui @btr-protocol/sdk   # npm; JSR: bunx jsr add @btr-protocol/ui
 ```
 
-Peers: `tailwindcss` 3 (preset). Runtime deps (`preact`, `@preact/signals`, `lucide-preact`, `@noble/hashes` for `checksumAddress` only) ship with the kit. Fonts (Mozilla Text, Geist Mono; SIL OFL 1.1, licences in `src/assets/fonts/`) ship with the kit.
+Peers: `@btr-protocol/sdk` 1.x, `tailwindcss` 3 (preset; npm only). Runtime deps (`preact`, `@preact/signals`, `lucide-preact`, `@noble/hashes` for `checksumAddress` only) ship with the kit. Fonts (Mozilla Text, Geist Mono; SIL OFL 1.1, licences in `src/assets/fonts/`) ship with the kit.
 
 ## Setup
 

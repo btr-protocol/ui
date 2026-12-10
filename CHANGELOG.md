@@ -1,6 +1,36 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 - 2026-12-10
+
+First stable release and the first registry release: no earlier version was published to npm or
+JSR (consumers pinned `github:btr-protocol/ui#<commit>`). The sections below 1.0.0 are the
+development history of those unpublished versions.
+
+### Stability
+
+- Semantic versioning from 1.0.0: breaking changes to the public surface (the `package.json` and
+  `jsr.json` exports, component props, CSS tokens and classes, the Tailwind preset) only in a
+  major release. Patch = fixes, minor = additive features.
+- Deprecated names stay through 1.x and go in 2.0: `useSeriesHover` (use `useSeriesLink` +
+  `useLinkedRows`), the ignored `lead` on `shortAddr`/`AddressDisplay`, the `PageHeader`/`PageShell`
+  alias of `controls`, and `connectErrorMessage` (use `connectError`).
+- Peers on `@btr-protocol/sdk` `^1.0.0` (was `^0.9.1`; dev pinned to the sdk v1.0.0 commit) and
+  `jsr.json` imports `jsr:@btr-protocol/sdk@^1.0.0`. CONSUMER ACTION: install sdk 1.0.0 or later 1.x.
+- Publishing is local from a clean tagged checkout (see RELEASING.md); nothing publishes from CI.
+
+### Highlights
+
+- One kit for every BTR app: the btr.markets layout shell (`Shell`, `Header`, `Footer`, `TabBar`,
+  `PageShell`), theme tokens, fonts and a Tailwind 3 preset; TypeScript source, no build step.
+- Controls: `Button`, `Dropdown` (the one select), `SelectModal`/`MultiSelectModal`, `Table`
+  (virtual body, pinned rows, day groups, expand), popovers on one placement engine, toasts.
+- One value state (`Cell`, `toCell`, `Figure`) and one CSS loader (`Loader`, `Skeleton`).
+- Charts: uPlot `MetricChart` with linked series, hover without re-rendering, a floating readout,
+  range bands, `Heatmap`, `Sankey`, scale and export tools.
+- Wallet connect modal (injected + WalletConnect), account guard and `WalletButton`.
+
+### Changes since 0.17.0
+
 - `MetricChart` floating readout splits into two columns: the worst three legs on the left (`Worst 3` by `readoutRank`, `+N more`), the pinned rows, each pane's Total and its Selected on the right. `ChartReadout` takes `split`; `MetricChart` passes it. A split box is 30rem wide only when both columns have rows; a legs-only or globals-only box is 20rem. A pane's Total now sums all its legs, hidden ones included. New `Selected` row: the visible legs summed, shown only while a leg of the pane is hidden. New `splitRows` and `READOUT_LEG_CAP` (3) from `charts`. CONSUMER ACTION: none; a `ChartReadout` without `split` keeps the flat `Top 5` grid.
 - `Table` pinned rows (`pinned`) now sit under the column header in one sticky block, in the order given, so a Total stays in view and a Selected row sits directly below it. Previously they were a sticky bottom footer, so a Total sat at the foot of the table, not under the header. CONSUMER ACTION: pass the Total then its Selected in `pinned`, in that order.
 - `Table` scrollers take the header surface (`bg-3`) as their scrollbar track (`.table-scroll`); other scrollbars are unchanged. CONSUMER ACTION: none.
