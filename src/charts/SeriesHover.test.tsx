@@ -208,10 +208,12 @@ describe('Table row clicks', () => {
         onRowClick={(r, e) => seen.push(`${r.k}:${e.altKey}`)}
       />,
     );
-    const rows = [...host.querySelectorAll('tbody tr')] as HTMLElement[];
-    expect(rows[0]!.className).toContain('cursor-pointer');
-    act(() => void rows[0]!.dispatchEvent(new MouseEvent('click', { bubbles: true, altKey: true })));
-    act(() => rows[1]!.click());
+    // Pinned rows sit in the sticky tfoot after the body.
+    const body = host.querySelector<HTMLElement>('tbody tr')!;
+    const pinned = host.querySelector<HTMLElement>('tfoot tr')!;
+    expect(body.className).toContain('cursor-pointer');
+    act(() => void pinned.dispatchEvent(new MouseEvent('click', { bubbles: true, altKey: true })));
+    act(() => body.click());
     expect(seen).toEqual(['total:true', 'a:false']);
     unmount();
   });

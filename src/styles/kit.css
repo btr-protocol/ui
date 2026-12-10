@@ -159,6 +159,16 @@ select[aria-invalid="true"]:focus {
     background: var(--scrollbar-track);
   }
 
+  /* Table scrollers: the track is the table header's surface (bg-3), not the page's track (bg-1). */
+  .table-scroll {
+    scrollbar-color: var(--scrollbar-thumb) var(--bg-3);
+  }
+
+  .table-scroll::-webkit-scrollbar-track,
+  .table-scroll::-webkit-scrollbar-corner {
+    background: var(--bg-3);
+  }
+
   /* Hide browser native increment/decrement controls on number inputs */
   input[type="number"]::-webkit-outer-spin-button,
   input[type="number"]::-webkit-inner-spin-button {

@@ -803,7 +803,7 @@ export function Table<Row>({
                 </div>
                 <div
                   ref={bodyRef}
-                  className="overflow-y-auto [scrollbar-gutter:stable]"
+                  className="table-scroll overflow-y-auto [scrollbar-gutter:stable]"
                   style={{ maxHeight: MAX_BODY_H }}
                   onScroll={(e) => {
                     const el = e.target as HTMLDivElement;
@@ -910,6 +910,7 @@ export function Table<Row>({
           <div className={desktop}>
             <div
               className={cn(
+                'table-scroll',
                 maxHeight && 'overflow-y-auto [scrollbar-gutter:stable]',
                 compact && 'flex-1 overflow-auto min-h-0',
                 scrollX && 'overflow-x-auto [&_table]:min-w-max [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap',
@@ -919,22 +920,6 @@ export function Table<Row>({
               <table data-table={variant} {...tableRole} className={TABLE_BASE}>
                 <thead className={noHeader ? 'sr-only' : undefined}>{head}</thead>
                 <tbody>
-                  {pinned?.map((row, idx) => (
-                    <tr
-                      key={rowKey(row, idx)}
-                      {...rowProps?.(row)}
-                      className={cn(
-                        TABLE_ROW_BORDER,
-                        'bg-bg-2 font-semibold',
-                        rowProps && ROW_FOCUS,
-                        onRowClick && 'cursor-pointer',
-                        rowClassName?.(row),
-                      )}
-                      onClick={onRowClick && ((e) => onRowClick(row, e))}
-                    >
-                      <BodyCells columns={columns} row={row} compact={compact} />
-                    </tr>
-                  ))}
                   {sorted.length === 0 ? (
                     <tr>
                       <td colSpan={columns.length} className="p-4">
@@ -965,6 +950,27 @@ export function Table<Row>({
                     })
                   )}
                 </tbody>
+                {pinned && pinned.length > 0 && (
+                  // Pinned rows (a Total) form a footer group: sticky bottom keeps them in view while the body scrolls.
+                  <tfoot className="sticky bottom-0 z-raised">
+                    {pinned.map((row, idx) => (
+                      <tr
+                        key={rowKey(row, idx)}
+                        {...rowProps?.(row)}
+                        className={cn(
+                          TABLE_ROW_BORDER,
+                          'bg-bg-2 font-semibold',
+                          rowProps && ROW_FOCUS,
+                          onRowClick && 'cursor-pointer',
+                          rowClassName?.(row),
+                        )}
+                        onClick={onRowClick && ((e) => onRowClick(row, e))}
+                      >
+                        <BodyCells columns={columns} row={row} compact={compact} />
+                      </tr>
+                    ))}
+                  </tfoot>
+                )}
               </table>
             </div>
           </div>
