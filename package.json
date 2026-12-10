@@ -43,6 +43,7 @@
     "typecheck": "tsc --noEmit",
     "test": "bun test",
     "check:copy": "bash scripts/check-copy.sh",
+    "ci": "bun install --frozen-lockfile && bun run check",
     "check": "bun run check:copy && bun run typecheck && bun test",
     "prepublishOnly": "bun run check"
   },
