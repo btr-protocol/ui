@@ -108,7 +108,8 @@ export function HeaderBar({ title, meta, search, actions }: { title?: ComponentC
           <div
             className={cn(
               'flex items-stretch min-w-0 shrink scroll-x text-xs text-fg-2',
-              '[&>*]:flex [&>*]:shrink-0 [&>*]:items-center [&>*]:border-border [&>*]:border-l',
+              // Only the left divider takes the border colour: a child's own transparent box (a ghost chip) stays invisible, so no stray edge.
+              '[&>*]:flex [&>*]:shrink-0 [&>*]:items-center [&>*]:border-l [&>*]:[border-left-color:var(--border-color)]',
             )}
           >
             {meta}
