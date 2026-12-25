@@ -51,12 +51,12 @@ export default {
         DEFAULT: 'var(--border-color)',
         primary: 'var(--border-color-primary)',
       },
-      // `ring-primary` is a focus/selection indicator too, so it takes the same 1.4.11 treatment
-      // as `ring-ring` below: the raw swatch is 2.18:1 on the light page.
+      // Focus/selection ring: --focus (>= 3:1 on every surface), never the raw --primary swatch (2.18:1 on the light page).
       ringColor: {
-        DEFAULT: 'var(--fg-primary)',
-        primary: 'var(--fg-primary)',
+        DEFAULT: 'var(--focus)',
+        primary: 'var(--focus)',
       },
+      boxShadow: { sm: 'var(--shadow-sm)' },
       // Coloured TEXT resolves to the --fg-* sentiment tokens, coloured FILL keeps the raw swatch.
       // Dark aliases --fg-* straight back to the swatch, so this is a no-op there; light darkens
       // them to clear 4.5:1. Mapping it here rather than renaming ~110 `text-primary`/`text-green`
@@ -88,12 +88,9 @@ export default {
         red: 'var(--red)',
         destructive: 'var(--red)',
         'red-solid': 'var(--red-solid)',
-        line: 'var(--line-ui)', // control boundary, 3:1
+        line: 'var(--line-ui)', // control boundary, >= 3:1
         border: 'var(--border-color)',
-        // The focus indicator, not a fill: raw --primary is 2.18:1 on the light page, under the
-        // 3:1 that WCAG 1.4.11 asks of a non-text indicator. --fg-primary aliases --primary in
-        // dark (no-op there) and darkens to 5.52:1 in light.
-        ring: 'var(--fg-primary)',
+        ring: 'var(--focus)',
         background: 'var(--bg-0)',
         card: 'var(--bg-1)',
 

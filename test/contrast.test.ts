@@ -52,26 +52,27 @@ function ratio(vars: Record<string, string>, fg: string, bg: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-for (const [name, vars] of Object.entries({ dark, light })) {
-  test(`${name}: body and muted text >= 4.5:1 on every surface`, () => {
-    for (const fg of ['--fg-0', '--fg-1', '--fg-2'])
-      for (const bg of ['--bg-0', '--bg-1', '--bg-2', '--bg-3'])
-        expect(ratio(vars, fg, bg), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+// WCAG AAA, unrounded: text >= 7, non-text (control borders, focus, series, brand mark) >= 3, on every surface it can sit on.
+const SURF = ['--bg-0', '--bg-1', '--bg-2', '--bg-3', '--bg-4'];
+const TINT = ['--bg-green', '--bg-red', '--bg-orange', '--bg-blue'];
+const TONE = ['--fg-success', '--fg-error', '--fg-warning', '--fg-info', '--fg-violet', '--fg-primary', '--fg-secondary'];
+const SERIES = Array.from({ length: 16 }, (_, i) => `--series-${i + 1}`);
+/** [min ratio, foregrounds, backgrounds] */
+const MATRIX: [number, string[], string[]][] = [
+  [7, ['--fg-0', '--fg-1', '--fg-2', '--fg-3-text', '--chart-text'], [...SURF, ...TINT]],
+  [7, TONE, [...SURF, '--bg-primary', '--bg-secondary', '--bg-negative']],
+  [7, ['--fg-success'], ['--bg-green']],
+  [7, ['--black'], ['--primary']],
+  [7, ['--white'], ['--red-solid']],
+  [7, ['--wallet-tile-fg'], ['--wallet-tile-bg']],
+  [3, ['--line-ui', '--focus', '--border-color-primary', '--fg-3'], [...SURF, ...TINT]],
+  [3, [...SERIES, '--brand-safe'], ['--bg-0', '--bg-1']],
+];
+for (const [name, vars] of Object.entries({ dark, light }))
+  test(`${name}: AAA contrast matrix`, () => {
+    for (const [min, fgs, bgs] of MATRIX)
+      for (const fg of fgs) for (const bg of bgs) expect(ratio(vars, fg, bg), `${fg} on ${bg}`).toBeGreaterThanOrEqual(min);
   });
-  test(`${name}: tone text >= 4.5:1 on surfaces and on its own tint`, () => {
-    const tints: Record<string, string> = { '--fg-success': '--bg-green', '--fg-error': '--bg-red', '--fg-secondary': '--bg-blue', '--fg-primary': '--bg-orange', '--fg-warning': '--bg-orange' };
-    for (const fg of ['--fg-success', '--fg-error', '--fg-warning', '--fg-primary', '--fg-secondary', '--fg-info'])
-      for (const bg of ['--bg-0', '--bg-1', '--bg-2']) expect(ratio(vars, fg, bg), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
-    for (const [fg, bg] of Object.entries(tints)) expect(ratio(vars, fg, bg), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
-  });
-  test(`${name}: series, brand mark and UI lines >= 3:1 on the canvas and raised surfaces`, () => {
-    for (const i of [1, 2, 3, 4, 5, 6])
-      for (const bg of ['--bg-0', '--bg-1']) expect(ratio(vars, `--series-${i}`, bg), `series-${i} on ${bg}`).toBeGreaterThanOrEqual(3);
-    expect(ratio(vars, '--line-ui', '--bg-0')).toBeGreaterThanOrEqual(3);
-    for (const bg of ['--bg-0', '--bg-1', '--bg-2']) expect(ratio(vars, '--line-ui', bg), `ProgressSteps missing segment (.progress-pending base, --line-ui) on ${bg}`).toBeGreaterThanOrEqual(3);
-    expect(ratio(vars, '--brand-safe', '--bg-0')).toBeGreaterThanOrEqual(3);
-  });
-}
 test('light canvas is a soft stone off-white (no glare), raised surfaces are lighter than the canvas', () => {
   expect(light['--paper']).toMatch(/^#(e[c-f]|f[0-4])/i);
   expect(light['--paper']).not.toMatch(/^#f(a|b|c|d|e|f)/i);

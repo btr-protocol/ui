@@ -104,7 +104,7 @@ select[aria-invalid="true"]:focus {
 @layer base {
   /* The one focus ring; a utility (`outline-none`, `focus-visible:ring-*`) still overrides it. */
   :focus-visible {
-    outline: 2px solid var(--fg-primary);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
 
