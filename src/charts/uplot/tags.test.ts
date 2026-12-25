@@ -1,7 +1,8 @@
-import { describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, test } from 'bun:test';
 import type uPlot from 'uplot';
 import { useDom } from '../../../test/dom';
 import { nudge, tags } from './tags';
+import { onThemeChange } from './theme';
 
 useDom();
 
@@ -37,12 +38,17 @@ describe('axis tag chips', () => {
     (tags({ fmt: String, lines: () => [{ value: 1, color, axisTag: true }], crosshair: false, hLine: false, valueChip: false, timeChip: false }).hooks!.draw as (u: uPlot) => void)(u);
     return { fills, texts };
   };
-  test.each(['#a85a00', '#e99339', '#2f6bd9'])('series colour %s is a stripe on a neutral chip; the text never takes it', (color) => {
-    const { fills, texts } = draw(color);
-    expect(fills).toHaveLength(2); // chip fill, then the stripe
-    expect(fills[0]).not.toBe(color);
-    expect(fills[1]).toBe(color);
-    expect(texts).toHaveLength(1);
-    expect(texts[0]).not.toBe(color);
-  });
+  // Distinct sentinel tokens per theme: the chip must paint --bg-1 / --fg-0 as the live theme resolves them.
+  const themes = { dark: { '--bg-1': '#101820', '--fg-0': '#f0f4f8' }, light: { '--bg-1': '#fafbfc', '--fg-0': '#0b1218' } };
+  beforeAll(() => void onThemeChange(() => {})); // arms the observer that drops the colour cache on a class switch
+  for (const [theme, tok] of Object.entries(themes))
+    test.each(['#a85a00', '#e99339', '#2f6bd9'])(`${theme}: series colour %s is a stripe on a --bg-1 chip; the text is --fg-0`, async (color) => {
+      const root = document.documentElement;
+      root.className = theme;
+      for (const [k, v] of Object.entries(tok)) root.style.setProperty(k, v);
+      await new Promise((r) => setTimeout(r)); // MutationObserver tick: theme cache dropped
+      const { fills, texts } = draw(color);
+      expect(fills).toEqual([tok['--bg-1'], color]); // chip fill, then the stripe
+      expect(texts).toEqual([tok['--fg-0']]);
+    });
 });

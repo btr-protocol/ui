@@ -17,15 +17,15 @@ let cache: ThemeColors | null = null;
 export const colors = (): ThemeColors => (cache ??= chartColors());
 
 const subs = new Set<() => void>();
-let observer: MutationObserver | null = null;
+let observed: HTMLElement | null = null;
 /** Calls `fn` after every theme switch, once the colour cache is dropped. Returns the unsubscribe. */
 export function onThemeChange(fn: () => void): () => void {
-  if (!observer && typeof MutationObserver !== 'undefined') {
-    observer = new MutationObserver(() => {
+  // Keyed on the root element: a swapped document (test harness, embedder) gets its own observer.
+  if (typeof MutationObserver !== 'undefined' && observed !== document.documentElement) {
+    new MutationObserver(() => {
       cache = null;
       for (const f of subs) f();
-    });
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    }).observe((observed = document.documentElement), { attributes: true, attributeFilter: ['class'] });
   }
   subs.add(fn);
   return () => {
