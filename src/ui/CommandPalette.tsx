@@ -115,7 +115,7 @@ export function CommandPalette({ items, placeholder = 'Jump to, add, export...' 
       }}
       footer={<span className="text-xs text-fg-2">↑↓ move · Enter run · Esc close · Ctrl/Cmd K toggles</span>}
     >
-      <ul id={`${uid}-list`} role="listbox" aria-label="Commands" className="m-0 max-h-[60dvh] list-none overflow-y-auto scroll-contain p-1">
+      <ul id={`${uid}-list`} role="listbox" aria-label="Commands" className="m-0 max-h-[60dvh] list-none overflow-y-auto p-1">
         {list.length === 0 && <li className="p-6 text-center text-sm text-fg-2">No match</li>}
         {list.map((it, i) => (
           <li key={it.id} id={`${uid}-opt-${i}`} role="option" aria-selected={i === at} onMouseEnter={() => setAt(i)} onClick={() => go(it)} className={cn('flex cursor-pointer items-center gap-3 rounded-sm px-3 py-1.5', i === at && 'bg-bg-3')}>

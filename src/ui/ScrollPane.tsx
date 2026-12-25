@@ -80,7 +80,7 @@ export function ScrollPane({
         onScroll={(e) => {
           if (headRef.current) headRef.current.scrollLeft = e.currentTarget.scrollLeft;
         }}
-        className={cn('min-h-0 flex-1 overflow-y-auto scroll-contain', scrollClassName)}
+        className={cn('min-h-0 flex-1 overflow-y-auto overscroll-contain', scrollClassName)}
       >
         {children}
       </div>

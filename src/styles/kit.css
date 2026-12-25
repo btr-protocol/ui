@@ -30,7 +30,7 @@
     border-radius: var(--radius-sm);
     border: 1px solid color-mix(in srgb, var(--nt) 28%, transparent);
     background: color-mix(in srgb, var(--nt) 10%, transparent);
-    color: var(--nt);
+    color: var(--fg-0);
     font: 500 0.875rem/1 var(--font-title);
     /* One line by construction: the label truncates (its span carries `truncate`), the button shrinks to its row. */
     white-space: nowrap;
@@ -474,9 +474,8 @@ html,
 body {
   overscroll-behavior: none;
 }
-/* Contain scroll only on the page's scroll owner and opt-in modal panes; embedded panes chain to their parent at the edges. */
-main,
-.scroll-contain {
+/* Contain scroll only on the page's scroll owner; overlay panes opt in with `overscroll-contain`, embedded panes chain to their parent at the edges. */
+main {
   overscroll-behavior: contain;
 }
 button,

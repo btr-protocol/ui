@@ -137,7 +137,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       // same control as its neighbour and only its colour family differs.
       isDanger &&
         (variant === 'primary'
-          ? 'border-red-solid bg-red-solid text-white hover:brightness-110'
+          ? 'border-red-solid bg-red-solid text-white hover:brightness-95'
           : 'border-red bg-glass text-red hover:bg-bg-red hover:border-red'),
       // The active nav item's colour and hover tint MINUS its resting fill: a row action repeated
       // down a table cannot carry a filled CTA's weight and still has to read as an action.

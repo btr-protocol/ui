@@ -21,7 +21,7 @@ export function Divider({ orientation = 'horizontal', className = '', label }: D
     return (
       <div className={cn('flex items-center gap-2 select-none', className)} role="separator">
         <div className="min-w-0 flex-1 border-t border-border" />
-        <span className="font-title text-2xs uppercase tracking-widest text-fg-3 opacity-50">
+        <span className="font-title text-2xs uppercase tracking-widest text-fg-3">
           {label}
         </span>
         <div className="min-w-0 flex-1 border-t border-border" />

@@ -6,7 +6,7 @@ test('ProgressSteps: a readable bar, filled segments, a shimmer per missing sign
   const html = render(<ProgressSteps done={2} total={3} />);
   expect(html).toContain('aria-label="2/3"');
   expect(html).toContain('h-2 w-24'); // one readable size, rows and cards alike
-  expect(html.match(/bg-green/g)).toHaveLength(2);
+  expect(html.match(/bg-\[var\(--fg-success\)\]/g)).toHaveLength(2);
   expect(html.match(/progress-pending/g)).toHaveLength(1);
   expect(html).toContain('text-sm');
   expect(render(<ProgressSteps done={9} total={3} />)).toContain('aria-label="3/3"');

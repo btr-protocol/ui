@@ -1110,7 +1110,7 @@ function MetricChartView({
                 }}
                 className={cn(
                   'inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-2xs leading-tight rounded-sm motion-safe:transition-opacity focus-visible:outline focus-visible:outline-ring',
-                  off && 'line-through opacity-40',
+                  off && 'line-through',
                 )}
               >
                 {s.label}

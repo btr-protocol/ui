@@ -54,7 +54,7 @@ export function Figure<T>({ cell, format, ch, className, placeholderClassName, l
     case 'stale':
       return (
         <span data-state="stale" className={cls()}>
-          <span className="opacity-60">{format(cell.v)}</span>
+          <span className="text-fg-2">{format(cell.v)}</span>
           <span className={cn('ml-1.5 bg-bg-3 px-1 text-2xs text-fg-2', BORDER_RADIUS)}>stale {ageLabel(cell.asOf)}</span>
         </span>
       );
