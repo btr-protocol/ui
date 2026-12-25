@@ -33,6 +33,7 @@ export function ScrollPane({
   scrollClassName,
   role,
   label,
+  horizontal,
 }: {
   /** Drawn above the scroller, never inside it. */
   header?: ComponentChildren;
@@ -45,6 +46,8 @@ export function ScrollPane({
   /** Landmark role of the whole pane (header + body), e.g. `table`, with its accessible name. */
   role?: import('preact').JSX.AriaRole;
   label?: string;
+  /** A pane that only pans sideways (a wide table in a short box): `overflow-y: hidden` and no overscroll containment, so a vertical swipe starting on it scrolls the page instead of latching on 1px of overflow. Default: a vertical pane that contains its scroll (modal bodies). */
+  horizontal?: boolean;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const headRef = useRef<HTMLDivElement>(null);
@@ -80,7 +83,7 @@ export function ScrollPane({
         onScroll={(e) => {
           if (headRef.current) headRef.current.scrollLeft = e.currentTarget.scrollLeft;
         }}
-        className={cn('min-h-0 flex-1 overflow-y-auto overscroll-contain', scrollClassName)}
+        className={cn('min-h-0 flex-1', horizontal ? 'overflow-x-auto overflow-y-hidden' : 'overflow-y-auto overscroll-contain', scrollClassName)}
       >
         {children}
       </div>

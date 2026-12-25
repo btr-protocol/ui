@@ -67,8 +67,8 @@ async function settled(page: import('playwright-core').Page) {
   }));
 }
 
-async function open(width: number, theme = 'dark') {
-  const page = await browser!.newPage({ viewport: { width, height: 900 } });
+async function open(width: number, theme = 'dark', hasTouch = false) {
+  const page = await browser!.newPage({ viewport: { width, height: 900 }, hasTouch });
   pages.push(page);
   await page.goto(`file://${join(cache, 'index.html')}`);
   if (theme === 'light') await page.evaluate(() => document.documentElement.classList.add('light'));
@@ -155,3 +155,29 @@ t('scrollbar gutter: header full width, columns align with the body', async () =
   m.headRight.forEach((r, i) => expect(Math.abs(r - m.rowRight[i]!)).toBeLessThan(0.5));
   expect(Math.abs(m.rowRight.at(-1)! - (m.bodyRight - m.sb))).toBeLessThan(0.5);
 });
+
+// Real touch gestures (CDP synthesizeScrollGesture, source = touch): a swipe that starts on a table must scroll the
+// outer vertical pane, never latch on the table's own overflow. `dy`/`dx` are content movement (finger up = positive dy).
+async function swipe(page: import('playwright-core').Page, sel: string, dx: number, dy: number) {
+  const b = (await page.locator(sel).boundingBox())!;
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.synthesizeScrollGesture', { x: b.x + b.width / 2, y: b.y + b.height / 2, xDistance: -dx, yDistance: -dy, gestureSourceType: 'touch', speed: 1000 });
+  await cdp.detach();
+}
+for (const sel of ['#tt', '#sp'])
+  t(`phone touch: a vertical swipe on ${sel} scrolls the outer pane, a horizontal one the table`, async () => {
+    const page = await open(390, 'dark', true);
+    await page.evaluate(() => document.getElementById('outer')!.scrollIntoView());
+    // No horizontal scroller of the table may be a vertical one too: with 1px of overflow it latches the gesture.
+    const trap = await page.evaluate((s) => [...document.querySelectorAll<HTMLElement>(`${s} *`)].filter((e) => { const c = getComputedStyle(e); return c.overflowX !== 'visible' && /auto|scroll/.test(c.overflowY); }).length, sel);
+    expect(trap).toBe(0);
+    const y0 = await page.evaluate(() => document.getElementById('outer')!.scrollTop);
+    await swipe(page, `${sel} tbody`, 0, 200);
+    const y = await page.evaluate(() => document.getElementById('outer')!.scrollTop) - y0;
+    expect(y).toBeGreaterThan(100);
+    const x = await page.evaluate((s) => Math.max(0, ...[...document.querySelectorAll<HTMLElement>(`${s} *`)].map((e) => e.scrollLeft)), sel);
+    expect(x).toBe(0);
+    await swipe(page, `${sel} tbody`, 120, 0);
+    const x2 = await page.evaluate((s) => Math.max(0, ...[...document.querySelectorAll<HTMLElement>(`${s} *`)].map((e) => e.scrollLeft)), sel);
+    expect(x2).toBeGreaterThan(40);
+  });
