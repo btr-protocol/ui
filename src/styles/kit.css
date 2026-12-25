@@ -474,9 +474,9 @@ html,
 body {
   overscroll-behavior: none;
 }
+/* Contain scroll only on the page's scroll owner and opt-in modal panes; embedded panes chain to their parent at the edges. */
 main,
-.overflow-y-auto,
-.overflow-auto {
+.scroll-contain {
   overscroll-behavior: contain;
 }
 button,

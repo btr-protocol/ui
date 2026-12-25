@@ -344,7 +344,7 @@ export function Dropdown<T = string>({
   const selectable = items.filter((i) => !i.disabled);
   const panelContent = (
     <>
-      <div className={cn(!sheet && 'max-h-64 overflow-y-auto')}>
+      <div className={cn(!sheet && 'max-h-64 overflow-y-auto scroll-contain')}>
         {items.map((item, idx) => {
           const selectableIdx = selectable.findIndex((i) => i.value === item.value);
           const isHighlighted = selectableIdx === highlightedIndex && !item.disabled;
