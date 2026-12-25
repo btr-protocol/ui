@@ -66,11 +66,12 @@ const SERIES = Array.from({ length: 16 }, (_, i) => `--series-${i + 1}`);
 /** [min ratio, foregrounds, backgrounds] */
 const MATRIX: [number, string[], string[]][] = [
   [7, TEXT, [...SURF, ...TINT]],
+  [7, ['--fg-0', '--chart-text'], ['--bg-1', '--bg-2']], // axis chip text (charts/uplot/tags.ts): neutral fill, never the series colour
   [7, ['--black'], ['--primary']],
   [7, ['--white'], ['--red-solid']],
   [7, ['--wallet-tile-fg'], ['--wallet-tile-bg']],
   [3, ['--line-ui', '--focus', '--border-color-primary', '--fg-3'], [...SURF, ...TINT]],
-  [3, [...SERIES, '--brand-safe'], ['--bg-0', '--bg-1']],
+  [3, [...SERIES, '--brand-safe', '--focus'], ['--bg-0', '--bg-1']], // chip stripe / rule colours (the raw --primary swatch is not one: 2.1:1 on light)
 ];
 for (const [name, vars] of Object.entries({ dark, light }))
   test(`${name}: AAA contrast matrix`, () => {

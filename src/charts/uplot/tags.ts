@@ -120,15 +120,22 @@ export function tags(o: TagsOpts): uPlot.Plugin {
   const timeChip = o.timeChip ?? true;
   const valueChip = o.valueChip ?? true;
 
-  const chip = (ctx: CanvasRenderingContext2D, text: string, x: number, y: number, fill: string, ink: string, pr: number, align: 'left' | 'center') => {
+  /** An opaque chip: neutral fill, `ink` text. A `stripe` colour (a series) is a 3px bar on its left edge, so the
+   *  colour carries identity (>= 3:1 as a graphic) and never the text (>= 7:1 on the neutral fill). */
+  const chip = (ctx: CanvasRenderingContext2D, text: string, x: number, y: number, fill: string, ink: string, pr: number, align: 'left' | 'center', stripe?: string) => {
     const pad = 3 * pr;
-    const w = textWidth(ctx, text) + pad * 2;
+    const bar = stripe ? 3 * pr : 0;
+    const w = textWidth(ctx, text) + pad * 2 + bar;
     const h = 14 * pr;
     const x0 = align === 'center' ? x - w / 2 : x;
     ctx.fillStyle = fill;
     ctx.fillRect(x0, y - h / 2, w, h);
+    if (stripe) {
+      ctx.fillStyle = stripe;
+      ctx.fillRect(x0, y - h / 2, bar, h);
+    }
     ctx.fillStyle = ink;
-    ctx.fillText(text, x0 + pad, y);
+    ctx.fillText(text, x0 + bar + pad, y);
   };
 
   const seg = (ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, color: string, width: number, style: LineStyle, pr: number) => {
@@ -166,7 +173,7 @@ export function tags(o: TagsOpts): uPlot.Plugin {
         ctx.fillText(l.caption, x, y - 8 * pr);
       }
       const tag = l.axisTag === true ? o.fmt(l.value) : l.axisTag || null;
-      if (tag) chip(ctx, tag, right + 2 * pr, y, l.color, c.bg1, pr, 'left');
+      if (tag) chip(ctx, tag, right + 2 * pr, y, c.bg1, c.fg0, pr, 'left', l.color);
     }
 
     for (const s of o.last ?? []) {
@@ -177,7 +184,7 @@ export function tags(o: TagsOpts): uPlot.Plugin {
       const y = u.valToPos(v, scale, true);
       if (!Number.isFinite(y) || y < top || y > bottom) continue;
       rule(ctx, left, right, y, s.color, 1, 'dashed', pr);
-      chip(ctx, o.fmt(v), right + 2 * pr, y, s.color, c.bg1, pr, 'left');
+      chip(ctx, o.fmt(v), right + 2 * pr, y, c.bg1, c.fg0, pr, 'left', s.color);
     }
     ctx.restore();
   };
@@ -229,7 +236,7 @@ export function tags(o: TagsOpts): uPlot.Plugin {
       if (i >= 0) {
         const items = o.bucket(u, i);
         const ys = nudge(items.map((it) => u.valToPos(it.value, scale, true)), 14 * pr, top, bottom);
-        items.forEach((it, k) => chip(ctx, it.text, right + 2 * pr, ys[k]!, it.color, c.bg1, pr, 'left'));
+        items.forEach((it, k) => chip(ctx, it.text, right + 2 * pr, ys[k]!, c.bg1, c.fg0, pr, 'left', it.color));
       }
     } else if (own && valueChip) chip(ctx, o.fmt(u.posToVal(u.cursor.top, scale)), right + 2 * pr, y, c.bg2, c.chartText, pr, 'left');
     ctx.restore();
