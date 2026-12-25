@@ -37,7 +37,8 @@ async function setup() {
   if (tw.exitCode) throw new Error(tw.stderr.toString());
   writeFileSync(join(cache, 'index.html'), '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="page.css"></head><body><script src="page.js"></script></body></html>');
   const { chromium: pw } = await import('playwright-core');
-  return pw.launch({ executablePath: exe });
+  // Classic scrollbars regardless of the OS pref (macOS flips overlay/classic with the last input device): the gutter test needs them.
+  return pw.launch({ executablePath: exe, args: ['--disable-features=OverlayScrollbar'] });
 }
 // Build + tailwind + Chromium launch take longer than bun's 5 s hook default.
 beforeAll(async () => {
