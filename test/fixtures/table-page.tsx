@@ -50,6 +50,11 @@ function Page() {
           virtual={{ rowHeight: 28, maxHeight: 200 }}
         />
       </div>
+      <div id="mp" style={{ width: 300, height: 120, display: 'flex', flexDirection: 'column' }}>
+        <ScrollPane header={<div id="mh" style={{ width: 900 }}><button type="button">Sort</button></div>}>
+          <div id="mb" style={{ width: 900, height: 80 }}>rows</div>
+        </ScrollPane>
+      </div>
       {/* Touch-scroll scenario: an outer vertical scroller holding a phone table and a ScrollPane-wrapped one. */}
       <div id="outer" style={{ height: 500, overflowY: 'auto' }}>
         <div style={{ height: 200 }} />

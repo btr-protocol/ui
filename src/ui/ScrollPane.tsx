@@ -1,6 +1,7 @@
 import { cn } from '../lib/cn';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { mirrorX } from '../lib/scroll';
 
 /**
  * A pinned header and the rows that scroll under it, as two SIBLINGS: the only structure in
@@ -52,6 +53,7 @@ export function ScrollPane({
   const scrollRef = useRef<HTMLDivElement>(null);
   const headRef = useRef<HTMLDivElement>(null);
   const [gutter, setGutter] = useState(0);
+  const mirror = useRef(mirrorX()).current;
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -68,10 +70,12 @@ export function ScrollPane({
   return (
     <div role={role} aria-label={label} className={cn('flex min-h-0 flex-1 flex-col', className)}>
       {header ? (
-        // `overflow-hidden` + the scroller's `scrollLeft` mirrored below: a grid wider than the pane
-        // scrolls its rows sideways, and a header that stayed put sat over the wrong columns.
+        // `overflow-hidden` + `scrollLeft` mirrored both ways: a grid wider than the pane scrolls its rows
+        // sideways, and a header that stayed put sat over the wrong columns; focusing a header control
+        // scrolls the header itself, and the rows must follow.
         <div
           ref={headRef}
+          onScroll={() => mirror(headRef.current, scrollRef.current)}
           className={cn('shrink-0 overflow-hidden', headerClassName)}
           style={{ paddingRight: gutter }}
         >
@@ -80,9 +84,7 @@ export function ScrollPane({
       ) : null}
       <div
         ref={scrollRef}
-        onScroll={(e) => {
-          if (headRef.current) headRef.current.scrollLeft = e.currentTarget.scrollLeft;
-        }}
+        onScroll={() => mirror(scrollRef.current, headRef.current, true)}
         className={cn('min-h-0 flex-1', horizontal ? 'overflow-x-auto overflow-y-hidden' : 'overflow-y-auto overscroll-contain', scrollClassName)}
       >
         {children}

@@ -135,6 +135,10 @@ t('Escape clears; changing the segment resets the query', async () => {
 t('scrollbar gutter: header full width, columns align with the body', async () => {
   const page = await open(1440);
   await page.addStyleTag({ content: '#g ::-webkit-scrollbar { width: 15px } #g ::-webkit-scrollbar-thumb { background: #888 }' });
+  // The classic scrollbar changes the body's width after mount: the table re-measures on the resize notification
+  // (frame 1), commits the widths a frame later (2) and the browser lays them out (3). Reading at once raced that
+  // (the old ~1/3 flake); four frames always cover it.
+  await page.evaluate(() => new Promise<void>((done) => { let n = 4; const f = () => (--n ? requestAnimationFrame(f) : done()); requestAnimationFrame(f); }));
   const m = await page.evaluate(() => {
     const body = document.querySelector<HTMLElement>('#g .overflow-y-auto')!;
     const [head, rows] = [...document.querySelectorAll<HTMLTableElement>('#g table')];
@@ -181,3 +185,24 @@ for (const sel of ['#tt', '#sp'])
     const x2 = await page.evaluate((s) => Math.max(0, ...[...document.querySelectorAll<HTMLElement>(`${s} *`)].map((e) => e.scrollLeft)), sel);
     expect(x2).toBeGreaterThan(40);
   });
+
+// Focusing a control in the clipped header scrolls the header itself: the rows must follow, and the rows still drive the header.
+t('ScrollPane: header scroll mirrors to the body and back, no feedback loop', async () => {
+  const page = await open(1440);
+  const frames = () => page.evaluate(() => new Promise<void>((d) => requestAnimationFrame(() => requestAnimationFrame(() => d()))));
+  await page.evaluate(() => { document.querySelector('#mh')!.parentElement!.scrollLeft = 120; });
+  await frames();
+  expect(await page.evaluate(() => document.querySelector('#mb')!.parentElement!.scrollLeft)).toBe(120);
+  await page.evaluate(() => { document.querySelector('#mb')!.parentElement!.scrollLeft = 40; });
+  await frames();
+  expect(await page.evaluate(() => document.querySelector('#mh')!.parentElement!.scrollLeft)).toBe(40);
+  expect(await page.evaluate(() => document.querySelector('#mb')!.parentElement!.scrollLeft)).toBe(40);
+});
+
+// The phone's sticky first column paints the row's own fill, not a fixed surface: header cell = its neighbours.
+t('phone: sticky first header cell has the header fill, first body cell the row fill', async () => {
+  const page = await open(390);
+  const bg = (sel: string) => page.evaluate((s) => getComputedStyle(document.querySelector(s)!).backgroundColor, sel);
+  expect(await bg('#tt th:first-child')).toBe(await bg('#tt th:nth-child(2)'));
+  expect(await bg('#tt tbody td:first-child')).not.toBe('rgba(0, 0, 0, 0)');
+});

@@ -92,7 +92,7 @@ describe('InfoTip with focusable content', () => {
     await page.waitForTimeout(150);
     expect(await panels(page)).toBe(0);
     await page.keyboard.press('Escape');
-    await page.waitForTimeout(100);
+    await page.waitForFunction(() => document.querySelector('#state')?.textContent === 'closed', undefined, { timeout: 5000 });
     expect(await state(page)).toBe('closed');
     await page.close();
   });
@@ -100,7 +100,7 @@ describe('InfoTip with focusable content', () => {
   test('with no box open Escape still closes the modal at once', async () => {
     const page = await open();
     await page.keyboard.press('Escape');
-    await page.waitForTimeout(100);
+    await page.waitForFunction(() => document.querySelector('#state')?.textContent === 'closed', undefined, { timeout: 5000 });
     expect(await state(page)).toBe('closed');
     await page.close();
   });
