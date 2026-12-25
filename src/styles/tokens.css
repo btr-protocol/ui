@@ -127,9 +127,7 @@
   --error: var(--red);
   --warning: var(--orange); /* every warning/caution state is the primary orange, app-wide */
 
-  /* Scrollbar - driven by ramp + alpha foregrounds so it themes itself. Thumb sits at
-       2.7-2.8:1 on the track in both themes: visible as chrome, below the 3:1 where it
-       would read as content. */
+  /* Scrollbar - driven by ramp + alpha foregrounds so it themes itself (thumb = --fg-3, >= 3:1 on the track). */
   --scrollbar-track: var(--bg-1);
   --scrollbar-thumb: var(--fg-3);
   --scrollbar-thumb-hover: var(--fg-2);
@@ -178,19 +176,16 @@
        identical in both themes; these --fg-* tokens are the only thing coloured TEXT and icons
        may use. Tailwind's text-* utilities are mapped onto these, so every existing
        `text-primary` / `text-success` / `text-red` call site resolves correctly per theme.
-       Dark was assumed to be able to keep the raw swatch on the strength of a bg-0 reading, but
-       "already >=4.3:1" was itself under the 4.5 floor and the ramp only falls from there. Each
-       token below now clears 4.5:1 down to bg-3 AND on its own --bg-* tint, the same contract
-       .light states. Orange and cyan are bright enough to keep the raw swatch; green, red and
-       blue are mixed toward --white by the SMALLEST amount that clears, mirroring how .light
-       mixes toward black, so the hue stays recognisable. */
-  --fg-success: color-mix(in srgb, var(--white) 60%, var(--green));
-  --fg-error: color-mix(in srgb, var(--white) 72%, var(--red));
-  --fg-warning: color-mix(in srgb, var(--white) 55%, var(--orange));
+       AAA: each token clears 7:1 on bg-0..bg-4, the glass and every --bg-* tint (test/contrast.test.ts).
+       Dark picks the most saturated light tone of each hue that still clears 7:1 on the pressed
+       surface (OKLCH, max chroma; pairwise OKLab dE between the tones >= 7), not a mix toward white. */
+  --fg-success: #77ea94;
+  --fg-error: #ffc4be;
+  --fg-warning: #ffc98b;
   --fg-info: color-mix(in srgb, var(--white) 6%, var(--cyan));
-  --fg-violet: color-mix(in srgb, var(--white) 65%, var(--violet));
+  --fg-violet: #f3c2ff;
   --fg-primary: var(--fg-warning); /* every warning/caution state is the primary orange, app-wide */
-  --fg-secondary: color-mix(in srgb, var(--white) 69%, var(--blue));
+  --fg-secondary: #acd8fe;
 
   /* Sentiment backgrounds */
   --bg-green: color-mix(in srgb, var(--green) 12%, var(--bg-1));
@@ -246,7 +241,7 @@
   --chart-crosshair: color-mix(in srgb, var(--ink) 35%, var(--paper)); /* Crosshair and cursor rules: quieter than the axis text. */
   --ink: #1f1f1c; /* near-black, never #000: 14.5:1 on canvas */
   --fg-0: var(--ink);
-  --fg-1: #3b3b36; /* 9.9:1 on canvas */
+  --fg-1: #2d2d29; /* secondary text, >= 7:1 on bg-0..bg-4 and ~1.35:1 steps from fg-2 */
   --fg-2: #41413b; /* muted text: >= 7:1 on bg-0..bg-4 */
   --fg-3: #73726b; /* chrome and control borders (via --line-ui), never text: >= 3:1 on bg-0..bg-4 */
 
@@ -257,7 +252,7 @@
   --bg-4: #dad9d1; /* active, pressed */
   --bg-5: #c9c8bf; /* strong border */
   --border-color: #d9d8d0; /* quiet 1px line: 1.35:1 on raised, 1.25:1 on canvas */
-  --focus: #613000; /* focus ring, primary hover border: 7.7:1 on canvas */
+  --focus: #a85a00; /* focus ring and resting primary border: >= 3:1 on bg-0..bg-4 and the tints */
   --shadow-float: 0 1px 2px rgb(31 31 28 / 6%), 0 6px 16px rgb(31 31 28 / 8%);
   --shadow-sm: 0 2px 8px rgb(31 31 28 / 6%); /* restrained warm lift for raised panels */
 

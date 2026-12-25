@@ -115,14 +115,14 @@ Designed, not mirrored from dark (Linear / Stripe / Mercury family). Dark separa
 | `--bg-1` (`--raised`) | `#f9f8f5` | panels, header, modals |
 | `--bg-2` / `--bg-3` / `--bg-4` | `#ebeae4` / `#e4e3dc` / `#dad9d1` | inset, hover, active |
 | `--border-color` / `--bg-5` | `#d9d8d0` / `#c9c8bf` | decorative divider / strong line |
-| `--fg-0` / `--fg-1` / `--fg-2` | `#1f1f1c` / `#3b3b36` / `#41413b` | text, secondary, muted (>= 7:1 on bg-0..4) |
+| `--fg-0` / `--fg-1` / `--fg-2` | `#1f1f1c` / `#2d2d29` / `#41413b` | text, secondary, muted (>= 7:1 on bg-0..4) |
 | `--fg-3` = `--line-ui` | `#73726b` | control borders, chrome (>= 3:1), never text |
-| `--focus` = `--border-color-primary` | `#613000` | focus ring, primary hover border (7.7:1) |
+| `--focus` = `--border-color-primary` | `#a85a00` | focus ring and resting primary border (>= 3.5:1 on bg-0..4 and tints) |
 | `--fg-primary` (orange text) | `#683300` | AAA on canvas and on `--bg-orange` |
 | `--fg-success/error/warning/info/secondary/violet` | `#064831 #791925 #643300 #104851 #173c89 #482481` | tone text, AAA on surfaces and its `--bg-*` tint |
 | `--series-1..16` | see tokens.css | chart series, >= 3:1 on bg-0/bg-1 |
 | `--brand-safe` | `#0a7a43` (dark: `#12ff80`) | Safe mark |
-| `--shadow-sm` / `--shadow-float` | `0 2px 8px` / `0 1px 2px, 0 6px 16px` at 6-8% warm ink | panels / popovers
+| `--shadow-sm` / `--shadow-float` | `0 2px 8px` / `0 1px 2px, 0 6px 16px` at 6-8% warm ink | panels / popovers |
 
 ## 0.6 wallet
 

@@ -56,10 +56,9 @@ export default {
         DEFAULT: 'var(--focus)',
         primary: 'var(--focus)',
       },
-      boxShadow: { sm: 'var(--shadow-sm)' },
+      boxShadow: { sm: 'var(--shadow-sm)', lg: 'var(--shadow-float)' }, // resting panel / floating overlay
       // Coloured TEXT resolves to the --fg-* sentiment tokens, coloured FILL keeps the raw swatch.
-      // Dark aliases --fg-* straight back to the swatch, so this is a no-op there; light darkens
-      // them to clear 4.5:1. Mapping it here rather than renaming ~110 `text-primary`/`text-green`
+      // Both themes define --fg-* as AAA (>= 7:1) tones apart from the swatches. Mapping it here rather than renaming ~110 `text-primary`/`text-green`
       // call sites keeps one behaviour change in one place.
       textColor: {
         primary: 'var(--fg-primary)',
@@ -69,8 +68,7 @@ export default {
         success: 'var(--fg-success)',
         error: 'var(--fg-error)',
         warning: 'var(--fg-warning)',
-        // `fg-3` is the BORDER rung of the ramp, not a text rung: 2.82:1 (dark) / 2.85:1 (light)
-        // on bg-0, under even the 3:1 large-text floor, so it cannot be text at any size. The
+        // `fg-3` is the BORDER rung of the ramp (>= 3:1, under the 7:1 text floor), not a text rung. The
         // ~124 `text-fg-3` call sites resolve to the muted TEXT rung instead; `bg-fg-3`,
         // `border-fg-3` and the scrollbar thumb still read the real --fg-3 from `colors` below.
         'fg-3': 'var(--fg-3-text)',
@@ -186,7 +184,7 @@ export default {
           'background-color': 'var(--bg-1)',
           border: '1px solid var(--border-color)',
           'border-radius': 'var(--radius-sm)',
-          'box-shadow': '0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)',
+          'box-shadow': 'var(--shadow-float)',
           // Long words wrap instead of widening the panel (its width is clamped in FloatingPanel).
           'overflow-wrap': 'anywhere',
         },

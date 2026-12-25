@@ -38,30 +38,34 @@ function resolve(v: string, vars: Record<string, string>): RGBA {
   if (rgb) return [+rgb[1], +rgb[2], +rgb[3], rgb[4] ? +rgb[4] / 100 : 1];
   const mix = v.match(/^color-mix\(in srgb,\s*(.+?)\s+([\d.]+)%,\s*(.+)\)$/);
   if (mix) {
-    const a = resolve(mix[1], vars), b = resolve(mix[3], vars), p = +mix[2] / 100;
-    return [a[0] * p + b[0] * (1 - p), a[1] * p + b[1] * (1 - p), a[2] * p + b[2] * (1 - p), 1];
+    // premultiplied alpha, as CSS does
+    const x = resolve(mix[1], vars), y = resolve(mix[3], vars), p = +mix[2] / 100;
+    const a = x[3] * p + y[3] * (1 - p);
+    const c = (i: number) => (x[i] * x[3] * p + y[i] * y[3] * (1 - p)) / a;
+    return [c(0), c(1), c(2), a];
   }
+  if (v === 'transparent') return [0, 0, 0, 0];
   throw new Error(`cannot resolve ${v}`);
 }
 const over = (c: RGBA, bg: number[]): number[] => [0, 1, 2].map((i) => c[i] * c[3] + bg[i] * (1 - c[3]));
 const lum = (c: number[]) => c.reduce((s, x, i) => { x /= 255; return s + (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4) * [0.2126, 0.7152, 0.0722][i]; }, 0);
+/** `bg` is a token, or `--glass@--bg-2` = a translucent token painted over another surface (default --bg-0). */
 function ratio(vars: Record<string, string>, fg: string, bg: string): number {
-  const b = over(resolve(`var(${bg})`, vars), [255, 255, 255]);
+  const [top, under = '--bg-0'] = bg.split('@');
+  const b = over(resolve(`var(${top})`, vars), over(resolve(`var(${under})`, vars), [255, 255, 255]));
   const f = over(resolve(`var(${fg})`, vars), b);
   const [hi, lo] = [lum(f), lum(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
 }
 
 // WCAG AAA, unrounded: text >= 7, non-text (control borders, focus, series, brand mark) >= 3, on every surface it can sit on.
-const SURF = ['--bg-0', '--bg-1', '--bg-2', '--bg-3', '--bg-4'];
+const SURF = ['--bg-0', '--bg-1', '--bg-2', '--bg-3', '--bg-4', '--glass', '--glass@--bg-2'];
 const TINT = ['--bg-green', '--bg-red', '--bg-orange', '--bg-blue'];
-const TONE = ['--fg-success', '--fg-error', '--fg-warning', '--fg-info', '--fg-violet', '--fg-primary', '--fg-secondary'];
+const TEXT = ['--fg-0', '--fg-1', '--fg-2', '--fg-3-text', '--chart-text', '--fg-success', '--fg-error', '--fg-warning', '--fg-info', '--fg-violet', '--fg-primary', '--fg-secondary'];
 const SERIES = Array.from({ length: 16 }, (_, i) => `--series-${i + 1}`);
 /** [min ratio, foregrounds, backgrounds] */
 const MATRIX: [number, string[], string[]][] = [
-  [7, ['--fg-0', '--fg-1', '--fg-2', '--fg-3-text', '--chart-text'], [...SURF, ...TINT]],
-  [7, TONE, [...SURF, '--bg-primary', '--bg-secondary', '--bg-negative']],
-  [7, ['--fg-success'], ['--bg-green']],
+  [7, TEXT, [...SURF, ...TINT]],
   [7, ['--black'], ['--primary']],
   [7, ['--white'], ['--red-solid']],
   [7, ['--wallet-tile-fg'], ['--wallet-tile-bg']],
