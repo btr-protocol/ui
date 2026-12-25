@@ -205,3 +205,17 @@ describe('text-only InfoTip keeps its plain toggle', () => {
     await page.close();
   });
 });
+
+test('hit pad is >= 44x44 around the trigger and does not move it (AAA 2.5.5)', async () => {
+  const page = await open();
+  const m = await page.evaluate(() => {
+    const b = document.querySelector('button[aria-label="Plain"]') as HTMLElement;
+    const r = b.getBoundingClientRect();
+    const a = getComputedStyle(b, '::after');
+    return { h: parseFloat(a.height), w: parseFloat(a.width), bh: r.height };
+  });
+  expect(m.h).toBeGreaterThanOrEqual(44);
+  expect(m.w).toBeGreaterThanOrEqual(44);
+  expect(m.bh).toBeLessThan(44);
+  await page.close();
+});

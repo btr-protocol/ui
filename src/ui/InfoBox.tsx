@@ -104,9 +104,9 @@ export function InfoTip({
           <button
             type="button"
             // No `text-sm`: the trigger INHERITS its caller's type size.
-            // The ::before is an 8px touch/hover pad around the glyph; the button box stays the anchor.
+            // `hit` pads the hit area to 44x44 around the glyph; the button box stays the anchor.
             className={cn(
-              `relative inline-flex cursor-help items-center gap-1 text-inherit transition-colors hover:text-fg-1 before:absolute before:-inset-2 before:content-['']`,
+              `relative inline-flex cursor-help items-center gap-1 text-inherit transition-colors hover:text-fg-1 hit`,
               !glyph && LINK,
             )}
             aria-label={label}

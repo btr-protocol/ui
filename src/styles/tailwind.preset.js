@@ -164,6 +164,20 @@ export default {
           // `.tap-min` is the opt-in floor for any control smaller than --ctl-m on touch (glyphs keep size).
           '.tap-min': { 'min-height': 'var(--ctl-m)', 'min-width': 'var(--ctl-m)', 'justify-content': 'center' },
         },
+        // `hit` = AAA 2.5.5 target size: a centred ::after grows the HIT AREA of a small `relative` control to >= 44px
+        // (box-wide/-tall when larger) with no layout change. `--hit-w` narrows the width floor where neighbours sit close.
+        // ::after on purpose: it replaces kit.css's coarse-only rule on the same control instead of stacking a second pad.
+        '.hit::after': {
+          content: '""',
+          position: 'absolute',
+          top: '50%',
+          left: '50%',
+          width: '100%',
+          height: '100%',
+          'min-width': 'var(--hit-w, 44px)',
+          'min-height': '44px',
+          transform: 'translate(-50%, -50%)',
+        },
         '.toolbar-btn-active': {
           'background-color': 'var(--bg-primary)',
           color: 'var(--fg-primary)',
