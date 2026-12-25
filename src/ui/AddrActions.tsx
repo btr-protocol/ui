@@ -8,7 +8,7 @@ import { useCopy } from '../lib/useCopy';
 import { Tooltip } from './FloatingPanel';
 import { Icon } from './Icon';
 
-// Hit area: 44 tall, but sideways only 1.5rem min (under half the row gap) so neighbours never overlap.
+// Hit area: fine pointer = glyph +2px sideways (gap 4px, no overlap); coarse = 44 tall, sideways only 1.5rem (under half the gap).
 const HIT = 'hit [--hit-w:1.5rem] relative hover:text-primary transition-colors';
 
 export function CopyAddressButton({

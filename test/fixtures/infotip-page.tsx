@@ -1,5 +1,6 @@
 // Page for test/infobox-keys.browser.test.tsx: a modal that closes on Escape (`useDismiss`, as the real ones do)
-// holding one InfoTip with a focusable body and one text-only InfoTip.
+// holding one InfoTip with a focusable body, a text-only one, two stacked 20px apart and an address copy/explorer pair.
+import { CopyAddressButton, ExplorerButton } from '../../src/ui/AddrActions';
 import { InfoTip } from '../../src/ui/InfoBox';
 import { useDismiss } from '../../src/ui/useDismiss';
 import { render } from 'preact';
@@ -29,6 +30,17 @@ function App() {
             }
           />
           <InfoTip label="Plain" content="just words" />
+          <div id="stack" style={{ display: 'flex', flexDirection: 'column' }}>
+            {['A', 'B'].map((l) => (
+              <div key={l} style={{ height: 20, display: 'flex', alignItems: 'center' }}>
+                <InfoTip label={`Stack ${l}`} content="x" />
+              </div>
+            ))}
+          </div>
+          <div id="addr" class="flex items-center gap-1">
+            <CopyAddressButton value="0xabc" />
+            <ExplorerButton href="https://example.com" />
+          </div>
         </div>
       )}
     </div>

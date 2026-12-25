@@ -206,16 +206,46 @@ describe('text-only InfoTip keeps its plain toggle', () => {
   });
 });
 
-test('hit pad is >= 44x44 around the trigger and does not move it (AAA 2.5.5)', async () => {
-  const page = await open();
-  const m = await page.evaluate(() => {
-    const b = document.querySelector('button[aria-label="Plain"]') as HTMLElement;
-    const r = b.getBoundingClientRect();
-    const a = getComputedStyle(b, '::after');
-    return { h: parseFloat(a.height), w: parseFloat(a.width), bh: r.height };
+// Same-element hits: a neighbour's pad must never steal the click at a control's own centre.
+const selfHits = (page: Page, sels: string[]) =>
+  page.evaluate((ss) => ss.map((s) => {
+    const el = document.querySelector(s)!;
+    const r = el.getBoundingClientRect();
+    return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === el;
+  }), sels);
+
+describe('hit pad (AAA 2.5.5)', () => {
+  test('fine pointer: stacked InfoTips 20px apart and copy/explorer each hit themselves', async () => {
+    const page = await open();
+    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(false);
+    const sels = ['button[aria-label="Stack A"]', 'button[aria-label="Stack B"]', 'button[aria-label="Copy address"]', 'button[aria-label^="View address"]'];
+    expect(await selfHits(page, sels)).toEqual([true, true, true, true]);
+    // The pad is a small one: it must not reach the neighbour's centre, and sideways it stays inside the 4px gap.
+    const g = await page.evaluate(() => {
+      const r = (s: string) => document.querySelector(s)!.getBoundingClientRect();
+      const a = r('button[aria-label="Copy address"]');
+      const b = r('button[aria-label^="View address"]');
+      const p = (s: string) => parseFloat(getComputedStyle(document.querySelector(s)!, '::after').width);
+      return { gap: b.left - a.right, w: p('button[aria-label="Copy address"]') - a.width };
+    });
+    expect(g.w / 2).toBeLessThanOrEqual(g.gap / 2);
+    await page.close();
   });
-  expect(m.h).toBeGreaterThanOrEqual(44);
-  expect(m.w).toBeGreaterThanOrEqual(44);
-  expect(m.bh).toBeLessThan(44);
-  await page.close();
+
+  test('coarse pointer: a lone InfoTip pads to >= 44x44 without moving', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 800, height: 600 }, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    await page.goto(`file://${join(cache, 'index.html')}`);
+    await page.waitForSelector('#modal');
+    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+    const m = await page.evaluate(() => {
+      const b = document.querySelector('button[aria-label="Plain"]') as HTMLElement;
+      const a = getComputedStyle(b, '::after');
+      return { h: parseFloat(a.height), w: parseFloat(a.width), bh: b.getBoundingClientRect().height };
+    });
+    expect(m.h).toBeGreaterThanOrEqual(44);
+    expect(m.w).toBeGreaterThanOrEqual(44);
+    expect(m.bh).toBeLessThan(44);
+    await ctx.close();
+  });
 });

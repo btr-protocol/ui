@@ -163,19 +163,18 @@ export default {
         '@media (pointer: coarse)': {
           // `.tap-min` is the opt-in floor for any control smaller than --ctl-m on touch (glyphs keep size).
           '.tap-min': { 'min-height': 'var(--ctl-m)', 'min-width': 'var(--ctl-m)', 'justify-content': 'center' },
+          '.hit::after': { width: '100%', height: '100%', 'min-width': 'var(--hit-w, 44px)', 'min-height': 'var(--hit-h, 44px)' },
         },
-        // `hit` = AAA 2.5.5 target size: a centred ::after grows the HIT AREA of a small `relative` control to >= 44px
-        // (box-wide/-tall when larger) with no layout change. `--hit-w` narrows the width floor where neighbours sit close.
-        // ::after on purpose: it replaces kit.css's coarse-only rule on the same control instead of stacking a second pad.
+        // `hit` = a centred ::after that grows the HIT AREA of a small `relative` control, no layout change. Fine pointer:
+        // box + 2px/8px per side (cannot overlap rows >= 20px apart). Coarse: >= 44px (AAA 2.5.5); `--hit-w`/`--hit-h`
+        // replace that 44px floor where the row pitch is smaller (caps the pad). Overrides kit.css's generic coarse pad.
         '.hit::after': {
           content: '""',
           position: 'absolute',
           top: '50%',
           left: '50%',
-          width: '100%',
-          height: '100%',
-          'min-width': 'var(--hit-w, 44px)',
-          'min-height': '44px',
+          width: 'calc(100% + 4px)',
+          height: 'calc(100% + 16px)',
           transform: 'translate(-50%, -50%)',
         },
         '.toolbar-btn-active': {

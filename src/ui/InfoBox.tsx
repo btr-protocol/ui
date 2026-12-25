@@ -83,7 +83,7 @@ export function InfoTip({
       side={side}
       maxWidth={maxWidth}
       // The wrapper is the measured anchor: exactly the trigger, so the gap is POPOVER_GAP. The
-      // enlarged hit area lives on the button's ::before (below), not on the wrapper's padding.
+      // enlarged hit area lives on the button's ::after (`hit`, below), not on the wrapper's padding.
       // `self-center`: in a stretching flex row (HeaderBar meta) the wrapper would otherwise take the row's
       // height and the gap would be measured from the row edge. Only the ⓘ / term trigger; other tooltips keep their align.
       wrapClass={cn(inHeader || asChild ? 'inline-flex' : 'inline-flex align-middle', !asChild && 'self-center', className)}
@@ -104,7 +104,7 @@ export function InfoTip({
           <button
             type="button"
             // No `text-sm`: the trigger INHERITS its caller's type size.
-            // `hit` pads the hit area to 44x44 around the glyph; the button box stays the anchor.
+            // `hit` pads the hit area (8px fine, 44px coarse) around the glyph; the button box stays the anchor.
             className={cn(
               `relative inline-flex cursor-help items-center gap-1 text-inherit transition-colors hover:text-fg-1 hit`,
               !glyph && LINK,
