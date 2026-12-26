@@ -196,7 +196,7 @@ export default {
           'font-weight': '500',
           color: 'var(--fg-1)',
           'background-color': 'var(--bg-1)',
-          border: '1px solid var(--border-color)',
+          border: '1px solid var(--line-ui)', // overlay boundary: 3:1 (1.4.11), unlike the decorative --border-color
           'border-radius': 'var(--radius-sm)',
           'box-shadow': 'var(--shadow-float)',
           // Long words wrap instead of widening the panel (its width is clamped in FloatingPanel).

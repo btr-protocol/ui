@@ -84,3 +84,10 @@ test('light canvas is a soft stone off-white (no glare), raised surfaces are lig
   const [c, r] = [resolve('var(--bg-0)', light), resolve('var(--bg-1)', light)];
   expect(lum(r.slice(0, 3))).toBeGreaterThan(lum(c.slice(0, 3)));
 });
+test('overlay surfaces (floating panel, select popover, modal card, footer sheet) draw the 3:1 --line-ui boundary, never --border-color', () => {
+  const src = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+  expect(src('styles/tailwind.preset.js')).toMatch(/'\.floating-panel': \{[^}]*border: '1px solid var\(--line-ui\)'/);
+  for (const [f, re] of [['ui/Select.tsx', /fixed z-dropdown[^"]*border border-line /], ['ui/BaseModal.tsx', /'surface fixed [^']*border border-line /], ['layout/Footer.tsx', /absolute bottom-full[^"]*border border-line /]] as const)
+    expect(src(f), f).toMatch(re);
+  for (const [name, vars] of Object.entries({ dark, light })) for (const s of SURF) expect(ratio(vars, '--line-ui', s), `${name} --line-ui on ${s}`).toBeGreaterThanOrEqual(3);
+});

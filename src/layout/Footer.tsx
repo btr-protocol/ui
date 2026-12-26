@@ -152,7 +152,7 @@ export function FooterAbout({ label, children }: { label: string; children: Comp
       >
         {label}
       </summary>
-      <div className="absolute bottom-full inset-x-0 mb-1 max-h-[60dvh] overflow-y-auto overscroll-contain space-y-2 rounded-md border border-border bg-bg-1 p-3 text-xs leading-snug text-fg-2 shadow-lg sm:left-auto sm:w-[36rem]">
+      <div className="absolute bottom-full inset-x-0 mb-1 max-h-[60dvh] overflow-y-auto overscroll-contain space-y-2 rounded-md border border-line bg-bg-1 p-3 text-xs leading-snug text-fg-2 shadow-lg sm:left-auto sm:w-[36rem]">
         {children}
       </div>
     </details>
