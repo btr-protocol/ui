@@ -29,7 +29,7 @@ export interface SearchInputProps {
 /** The header search is a toolbar cell: the same `--ctl-m` box (2rem, 2.75rem on touch: `.toolbar-btn`) as every header control, and the
  *  same text line. Phones keep one row: the field folds to its glyph and opens on focus or with a query. */
 const HEADER_SEARCH =
-  'flex items-center h-[var(--ctl-m)] shrink-0 px-3 border-l border-border max-sm:w-10 max-sm:focus-within:w-40 max-sm:has-[input:not(:placeholder-shown)]:w-40 transition-[width]';
+  'flex items-center h-[var(--ctl-m)] shrink-0 px-3 border-l border-border max-sm:w-11 max-sm:focus-within:w-40 max-sm:has-[input:not(:placeholder-shown)]:w-40 transition-[width]';
 
 /**
  * THE search input: one magnifier, one clear affordance, one set of metrics. Modal headers

@@ -25,7 +25,7 @@ export const TAG_RADIUS = 'rounded-xs' as const;
 // Size Scales
 // ============================================================================
 
-/** Heights ride --ctl-s/m/l (styles/constants.css): 24/32/40 on desktop and mobile. */
+/** Heights ride --ctl-s/m/l (styles/tokens.css): 24/32/40 on desktop, 32/44/48 on touch and below lg. */
 export const SIZE_HEIGHTS = {
   xs: 'h-[var(--ctl-s)]',
   sm: 'h-[var(--ctl-m)]',
