@@ -2,6 +2,7 @@
 import { render } from 'preact';
 import { Swatch } from '../../src/charts/ChartShell';
 import { AddressDisplay } from '../../src/ui/AddrActions';
+import { SearchInput } from '../../src/ui/SearchInput';
 import { Slider } from '../../src/ui/Slider';
 import { Switch } from '../../src/ui/Switch';
 import { Table } from '../../src/ui/Table';
@@ -17,11 +18,17 @@ render(
     <div id="plain"><Table columns={columns} data={rows} rowKey={(r) => r.id} searchable={false} title="Plain" /></div>
     <div id="virt"><Table columns={columns} data={rows} rowKey={(r) => r.id} searchable={false} title="Virtual" virtual={{ maxHeight: 300 }} /></div>
     <div id="addr"><Table columns={addrCols} data={rows} rowKey={(r) => r.id} searchable={false} title="Addresses" /></div>
-    <div id="linked">
-      <p data-key="one" data-dim className="text-sm text-fg-1"><Swatch color="#2f6bd9" />Dimmed row 1.00</p>
-      <p data-key="two" data-hidden className="text-sm text-fg-1"><Swatch color="#a85a00" />Hidden row 2.00</p>
-      <p data-key="three" className="text-sm text-fg-1"><Swatch color="#a85a00" />Plain row 3.00</p>
-    </div>
+    <table id="linked"><tbody>
+      <tr data-key="one" data-dim className="text-sm text-fg-1"><td><span className="inline-flex items-center gap-1"><Swatch color="#2f6bd9" />Dimmed row</span></td><td>1.00</td></tr>
+      <tr data-key="two" data-hidden className="text-sm text-fg-1"><td><span className="inline-flex items-center gap-1"><Swatch color="#a85a00" />Hidden row</span></td><td>2.00</td></tr>
+      <tr data-key="three" className="text-sm text-fg-1"><td><span className="inline-flex items-center gap-1"><Swatch color="#a85a00" />Plain row</span></td><td>3.00</td></tr>
+    </tbody></table>
+    <table id="nest"><tbody>
+      <tr data-key="outer" data-dim><td><Swatch color="#2f6bd9" /><table><tbody><tr data-key="inner" data-emph><td><Swatch color="#a85a00" /></td></tr></tbody></table></td></tr>
+    </tbody></table>
+    <table id="sel"><tbody><tr data-row aria-selected="true"><td><span id="sel-text" className="text-fg-3">selected</span></td></tr></tbody></table>
+    <button type="button" id="tb-active" className="toolbar-btn toolbar-btn-active">Active</button>
+    <div id="search"><SearchInput variant="header" value="" onChange={() => {}} /></div>
     <div id="fc" style={{ display: 'flex', gap: 24, alignItems: 'center', padding: 16 }}>
       <Switch id="sw-off" aria-label="off" checked={false} onCheckedChange={() => {}} />
       <Switch id="sw-on" aria-label="on" checked onCheckedChange={() => {}} />

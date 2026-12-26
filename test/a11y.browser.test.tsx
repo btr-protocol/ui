@@ -52,25 +52,28 @@ describe('copy / explorer glyphs in a touch table row', () => {
 
 describe('linked-row dimming (light + dark)', () => {
   for (const theme of ['light', 'dark'])
-    test(`${theme}: dim / hidden fade only the colour key; text keeps its colour, opacity 1, 7:1`, async () => {
+    test(`${theme}: dim / hidden fade only the colour key; text keeps its colour, 7:1; hidden strikes the name, not the figure`, async () => {
       const page = await kit.browser.newPage({ viewport: { width: 800, height: 600 } });
       await page.goto(kit.url[theme]!);
-      await page.waitForSelector('#linked p');
+      await page.waitForSelector('#linked tr');
       const m = await page.evaluate(() => {
         const rgb = (s: string) => s.match(/[\d.]+/g)!.slice(0, 3).map(Number);
-        const ps = [...document.querySelectorAll<HTMLElement>('#linked p')];
         const bg = rgb(getComputedStyle(document.body).backgroundColor);
-        return {
-          bg,
-          rows: ps.map((p) => ({ op: getComputedStyle(p).opacity, color: rgb(getComputedStyle(p).color), sw: getComputedStyle(p.querySelector('[data-sw]')!).opacity, deco: getComputedStyle(p).textDecorationLine })),
-        };
+        const rows = [...document.querySelectorAll<HTMLElement>('#linked tr')].map((tr) => {
+          const [name, fig] = [...tr.querySelectorAll('td')].map((td) => td.firstElementChild ?? td);
+          return { op: getComputedStyle(tr).opacity, color: rgb(getComputedStyle(name!).color), sw: getComputedStyle(tr.querySelector('[data-sw]')!).opacity, name: getComputedStyle(name!).textDecorationLine, fig: getComputedStyle(fig!).textDecorationLine };
+        });
+        const sw = (id: string) => [...document.querySelectorAll(`#nest ${id}`)].map((e) => getComputedStyle(e).opacity);
+        return { bg, rows, outer: getComputedStyle(document.querySelector('#nest [data-key=outer] > td > [data-sw]')!).opacity, inner: getComputedStyle(document.querySelector('#nest [data-key=inner] [data-sw]')!).opacity, sw: sw('[data-sw]') };
       });
       const [dim, hid, plain] = m.rows;
       expect([dim!.op, hid!.op, plain!.op]).toEqual(['1', '1', '1']);
       expect([dim!.sw, hid!.sw, plain!.sw]).toEqual(['0.35', '0.35', '1']);
-      expect(hid!.deco).toBe('line-through');
+      expect([hid!.name, hid!.fig, dim!.name, plain!.name]).toEqual(['line-through', 'none', 'none', 'none']);
       expect(dim!.color).toEqual(plain!.color);
       expect(ratio(dim!.color, m.bg)).toBeGreaterThanOrEqual(7);
+      // A nested emphasised row restores its own swatch while its dimmed parent keeps the fade.
+      expect([m.outer, m.inner]).toEqual(['0.35', '1']);
       await page.close();
     });
 });
@@ -96,5 +99,33 @@ describe('forced colours', () => {
     expect(m.track.outline).toBe('solid');
     expect(m.on.bg).not.toBe(m.off.bg); // on-state is distinguishable
     await page.close();
+  });
+
+  test('selected row and active toolbar button read as Highlight; toned text inside follows the row', async () => {
+    const page = await kit.browser.newPage({ viewport: { width: 800, height: 600 }, forcedColors: 'active' });
+    await page.goto(kit.url.light!);
+    await page.waitForSelector('#sel-text');
+    const m = await page.evaluate(() => {
+      const c = (el: Element) => getComputedStyle(el);
+      const row = document.querySelector('#sel tr')!;
+      return { canvas: c(document.body).backgroundColor, rowBg: c(row).backgroundColor, rowColor: c(row).color, text: c(document.querySelector('#sel-text')!).color, active: c(document.querySelector('#tb-active')!).backgroundColor };
+    });
+    expect(m.rowBg).not.toBe(m.canvas);
+    expect(m.text).toBe(m.rowColor);
+    expect(m.active).not.toBe(m.canvas);
+    await page.close();
+  });
+});
+
+describe('folded header search on a phone', () => {
+  test('the control is >= 44x44 on touch', async () => {
+    const ctx = await kit.browser.newContext({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    await page.goto(kit.url.light!);
+    await page.waitForSelector('#search [role=search]');
+    const r = await page.evaluate(() => { const b = document.querySelector('#search [role=search]')!.getBoundingClientRect(); return [b.width, b.height]; });
+    expect(r[0]).toBeGreaterThanOrEqual(44);
+    expect(r[1]).toBeGreaterThanOrEqual(44);
+    await ctx.close();
   });
 });

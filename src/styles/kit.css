@@ -554,23 +554,30 @@ textarea {
 /*
  * Chart <-> table link marks (charts/SeriesHover `useLinkedRows`, MetricChart legend), written as attributes so a
  * hover repaints no component. The emphasised row lights up; the others fade ONLY their colour keys (`data-sw`: swatch,
- * dot, bar), because faded text fails AAA 7:1; a hidden series' row stays listed, its figures readable, struck through.
- * The fade is a short opacity step, none under reduced motion.
+ * dot, bar), because faded text fails AAA 7:1; a hidden series' row stays listed, its figures readable, its name struck
+ * (first cell). `--sw-op` is set per row and inherited, so a nested row owns its swatches. The fade is a short opacity
+ * step, none under reduced motion.
  */
 @layer components {
   [data-sw] {
+    opacity: var(--sw-op, 1);
     transition: opacity 80ms linear;
   }
-  :is([data-key], [data-series])[data-dim] [data-sw],
-  [data-key][data-hidden]:not([data-emph]) [data-sw],
-  [data-series][aria-pressed="false"] [data-sw] {
-    opacity: 0.35;
+  :is([data-key], [data-series]) {
+    --sw-op: 1;
+  }
+  :is([data-key], [data-series])[data-dim],
+  [data-key][data-hidden]:not([data-emph]),
+  [data-series][aria-pressed="false"] {
+    --sw-op: 0.35;
   }
   :is([data-key], [data-series])[data-emph] {
+    --sw-op: 1;
     background-color: var(--bg-3);
     color: var(--fg-0);
   }
-  [data-key][data-hidden]:not([data-emph]) {
+  [data-key][data-hidden]:not([data-emph]) > :first-child,
+  [data-key][data-hidden]:not([data-emph]) > :first-child * {
     text-decoration: line-through;
   }
   @media (prefers-reduced-motion: reduce) {
@@ -588,10 +595,16 @@ textarea {
     background-color: CanvasText;
   }
   [role='switch']:checked,
-  [data-row][aria-selected='true'] {
+  [data-row]:is([aria-selected='true'], [aria-current='true']),
+  .toolbar-btn-active {
     forced-color-adjust: none;
     background-color: Highlight;
     color: HighlightText;
+  }
+  /* `forced-color-adjust` is inherited: toned text inside keeps its author colour unless told to follow the row. */
+  [data-row]:is([aria-selected='true'], [aria-current='true']) *,
+  .toolbar-btn-active * {
+    color: inherit;
   }
   .slider-hit,
   .progress-pending {
