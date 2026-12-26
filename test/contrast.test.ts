@@ -91,3 +91,14 @@ test('overlay surfaces (floating panel, select popover, modal card, footer sheet
     expect(src(f), f).toMatch(re);
   for (const [name, vars] of Object.entries({ dark, light })) for (const s of SURF) expect(ratio(vars, '--line-ui', s), `${name} --line-ui on ${s}`).toBeGreaterThanOrEqual(3);
 });
+test('every text-* utility the preset overrides is AAA on bg-0..bg-4 (both themes), and no raw fill colour can fall through as text', async () => {
+  // @ts-expect-error plain JS preset, no declaration file
+  const { default: preset } = (await import('../src/styles/tailwind.preset.js')) as { default: { theme: { extend: unknown } } };
+  const ext = preset.theme.extend as { textColor: Record<string, string>; colors: Record<string, string> };
+  for (const [key, v] of Object.entries(ext.textColor)) {
+    const tok = v.match(/^var\((--[\w-]+)\)$/)![1]!;
+    for (const [name, vars] of Object.entries({ dark, light })) for (const bg of SURF.slice(0, 5)) expect(ratio(vars, tok, bg), `${name} text-${key} (${tok}) on ${bg}`).toBeGreaterThanOrEqual(7);
+  }
+  // The swatch colours that read as text somewhere (sentiment / brand / OEV) must each be remapped to an fg-* token.
+  for (const k of ['primary', 'secondary', 'oev', 'green', 'red', 'destructive']) expect(ext.textColor, `text-${k}`).toHaveProperty(k);
+});

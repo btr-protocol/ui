@@ -63,6 +63,7 @@ export default {
       textColor: {
         primary: 'var(--fg-primary)',
         secondary: 'var(--fg-secondary)',
+        oev: 'var(--fg-secondary)', // the OEV band blue is a fill; as text it is the AAA blue (raw --blue is 3.5:1 on light)
         green: 'var(--fg-success)',
         red: 'var(--fg-error)',
         success: 'var(--fg-success)',
