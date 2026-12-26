@@ -114,7 +114,7 @@ export function Slider({
         >
           {/* Track fill */}
           <div
-            className="absolute top-0 left-0 h-full bg-primary rounded-full transition-all duration-75"
+            className="fc-fill absolute top-0 left-0 h-full bg-primary rounded-full transition-all duration-75"
             style={{ width: `${currentPosition * 100}%` }}
           />
 
@@ -124,7 +124,7 @@ export function Slider({
               className={cn(
                 // Border, not fill, carries the thumb: --white on the compressed light track is
                 // only 1.21:1, so the disc alone would dissolve into it.
-                'absolute top-1/2 w-3 h-3 coarse:w-5 coarse:h-5 bg-ring border border-line rounded-full transform -translate-y-1/2 -translate-x-1/2 transition-all duration-75 z-raised shadow-lg',
+                'fc-fill absolute top-1/2 w-3 h-3 coarse:w-5 coarse:h-5 bg-ring border border-line rounded-full transform -translate-y-1/2 -translate-x-1/2 transition-all duration-75 z-raised shadow-lg',
                 isDragging && 'scale-110',
                 !disabled && 'hover:scale-105',
                 disabled && 'cursor-not-allowed',

@@ -51,7 +51,7 @@ const Switch: FunctionalComponent<SwitchProps> = ({
         className={cn(
           'pointer-events-none absolute left-0.5 coarse:left-1 block h-4 w-4 coarse:h-5 coarse:w-5 rounded-full',
           'transition-all translate-x-0 peer-checked:translate-x-4 coarse:peer-checked:translate-x-6',
-          'bg-line peer-checked:bg-ring',
+          'fc-fill bg-line peer-checked:bg-ring',
           disabled && 'opacity-50',
         )}
       />

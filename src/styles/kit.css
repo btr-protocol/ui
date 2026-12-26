@@ -579,3 +579,31 @@ textarea {
     }
   }
 }
+
+/* Forced colours (Windows high contrast): author fills are swapped for Canvas, which erases anything drawn by a fill alone.
+   `fc-fill` marks those parts (switch / slider thumb, slider and progress fill); the on-switch and selected row take Highlight. */
+@media (forced-colors: active) {
+  .fc-fill {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
+  [role='switch']:checked,
+  [data-row][aria-selected='true'] {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+  .slider-hit,
+  .progress-pending {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+}
+
+/* More contrast: decorative hairlines take the control-boundary token, which itself steps up to the 7:1 text ramp. */
+@media (prefers-contrast: more) {
+  :root:root {
+    --line-ui: var(--fg-2);
+    --border-color: var(--line-ui);
+  }
+}
