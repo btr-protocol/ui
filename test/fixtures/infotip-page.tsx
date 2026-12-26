@@ -30,6 +30,9 @@ function App() {
             }
           />
           <InfoTip label="Plain" content="just words" />
+          <InfoTip label="Tall" content="x">
+            <span style={{ display: 'block', height: 40, width: 60 }}>two lines</span>
+          </InfoTip>
           <div id="stack" style={{ display: 'flex', flexDirection: 'column' }}>
             {['A', 'B'].map((l) => (
               <div key={l} style={{ height: 20, display: 'flex', alignItems: 'center' }}>

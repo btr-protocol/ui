@@ -104,7 +104,7 @@ export function InfoTip({
           <button
             type="button"
             // No `text-sm`: the trigger INHERITS its caller's type size.
-            // `hit` pads the hit area (8px fine, 44px coarse) around the glyph; the button box stays the anchor.
+            // `hit` pads the hit area (2px fine, 44px coarse) around the glyph; the button box stays the anchor.
             className={cn(
               `relative inline-flex cursor-help items-center gap-1 text-inherit transition-colors hover:text-fg-1 hit`,
               !glyph && LINK,

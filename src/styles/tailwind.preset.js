@@ -160,22 +160,23 @@ export default {
         '@media (pointer: coarse), (max-width: 1023.98px)': {
           '.toolbar-btn': { 'min-width': 'var(--ctl-m)', 'justify-content': 'center' },
         },
-        '@media (pointer: coarse)': {
-          // `.tap-min` is the opt-in floor for any control smaller than --ctl-m on touch (glyphs keep size).
-          '.tap-min': { 'min-height': 'var(--ctl-m)', 'min-width': 'var(--ctl-m)', 'justify-content': 'center' },
-          '.hit::after': { width: '100%', height: '100%', 'min-width': 'var(--hit-w, 44px)', 'min-height': 'var(--hit-h, 44px)' },
-        },
         // `hit` = a centred ::after that grows the HIT AREA of a small `relative` control, no layout change. Fine pointer:
-        // box + 2px/8px per side (cannot overlap rows >= 20px apart). Coarse: >= 44px (AAA 2.5.5); `--hit-w`/`--hit-h`
-        // replace that 44px floor where the row pitch is smaller (caps the pad). Overrides kit.css's generic coarse pad.
+        // box + 2px per side both ways (never reaches a neighbour >= 4px away). Coarse: >= 44px (AAA 2.5.5); `--hit-w`
+        // replaces the 44px width floor where the row pitch is tighter. Overrides kit.css's generic coarse pad.
         '.hit::after': {
           content: '""',
           position: 'absolute',
           top: '50%',
           left: '50%',
           width: 'calc(100% + 4px)',
-          height: 'calc(100% + 16px)',
+          height: 'calc(100% + 4px)',
           transform: 'translate(-50%, -50%)',
+        },
+        // AFTER the base rule: same specificity, so source order decides.
+        '@media (pointer: coarse)': {
+          // `.tap-min` is the opt-in floor for any control smaller than --ctl-m on touch (glyphs keep size).
+          '.tap-min': { 'min-height': 'var(--ctl-m)', 'min-width': 'var(--ctl-m)', 'justify-content': 'center' },
+          '.hit::after': { width: '100%', height: '100%', 'min-width': 'var(--hit-w, 44px)', 'min-height': '44px' },
         },
         '.toolbar-btn-active': {
           'background-color': 'var(--bg-primary)',

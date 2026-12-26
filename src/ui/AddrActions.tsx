@@ -8,7 +8,8 @@ import { useCopy } from '../lib/useCopy';
 import { Tooltip } from './FloatingPanel';
 import { Icon } from './Icon';
 
-// Hit area: fine pointer = glyph +2px sideways (gap 4px, no overlap); coarse = 44 tall, sideways only 1.5rem (under half the gap).
+// Hit area: fine pointer = glyph +2px per side (gap 4px, no overlap); coarse = 44 tall, 1.5rem wide: the glyphs are inline
+// in a text run (WCAG 2.5.5 Inline exception) and the callers' 12px gap cannot fit two 44px-wide pads.
 const HIT = 'hit [--hit-w:1.5rem] relative hover:text-primary transition-colors';
 
 export function CopyAddressButton({
