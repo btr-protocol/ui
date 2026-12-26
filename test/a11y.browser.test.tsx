@@ -30,6 +30,26 @@ describe('touch table rows (pointer: coarse)', () => {
     });
 });
 
+describe('copy / explorer glyphs in a touch table row', () => {
+  test('each is a >= 44x44 box; centre and 20px left/right probes hit the own button, never the neighbour', async () => {
+    const ctx = await kit.browser.newContext({ viewport: { width: 800, height: 900 }, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    await page.goto(kit.url.light!);
+    await page.waitForSelector('#addr button[aria-label="Copy address"]');
+    const m = await page.evaluate(() => {
+      const row = document.querySelector('#addr tbody tr')!;
+      const pair = [row.querySelector<HTMLElement>('button[aria-label="Copy address"]')!, row.querySelector<HTMLElement>('button[aria-label^="View address"]')!];
+      const r = pair.map((b) => b.getBoundingClientRect());
+      const probes = pair.map((b, i) => [-20, 0, 20].map((dx) => document.elementFromPoint(r[i]!.x + r[i]!.width / 2 + dx, r[i]!.y + r[i]!.height / 2) === b));
+      return { w: r.map((x) => x.width), h: r.map((x) => x.height), gap: r[1]!.left - r[0]!.right, probes };
+    });
+    for (const v of [...m.w, ...m.h]) expect(v).toBeGreaterThanOrEqual(44);
+    expect(m.gap).toBeGreaterThanOrEqual(0);
+    expect(m.probes).toEqual([[true, true, true], [true, true, true]]);
+    await ctx.close();
+  });
+});
+
 describe('linked-row dimming (light + dark)', () => {
   for (const theme of ['light', 'dark'])
     test(`${theme}: dim / hidden fade only the colour key; text keeps its colour, opacity 1, 7:1`, async () => {

@@ -161,8 +161,7 @@ export default {
           '.toolbar-btn': { 'min-width': 'var(--ctl-m)', 'justify-content': 'center' },
         },
         // `hit` = a centred ::after that grows the HIT AREA of a small `relative` control, no layout change. Fine pointer:
-        // box + 2px per side both ways (never reaches a neighbour >= 4px away). Coarse: >= 44px (AAA 2.5.5); `--hit-w`
-        // replaces the 44px width floor where the row pitch is tighter. Overrides kit.css's generic coarse pad.
+        // box + 2px per side both ways (never reaches a neighbour >= 4px away). Coarse: >= 44px (AAA 2.5.5), overriding kit.css's generic coarse pad.
         '.hit::after': {
           content: '""',
           position: 'absolute',
@@ -176,7 +175,7 @@ export default {
         '@media (pointer: coarse)': {
           // `.tap-min` is the opt-in floor for any control smaller than --ctl-m on touch (glyphs keep size).
           '.tap-min': { 'min-height': 'var(--ctl-m)', 'min-width': 'var(--ctl-m)', 'justify-content': 'center' },
-          '.hit::after': { width: '100%', height: '100%', 'min-width': 'var(--hit-w, 44px)', 'min-height': '44px' },
+          '.hit::after': { width: '100%', height: '100%', 'min-width': '44px', 'min-height': '44px' },
         },
         '.toolbar-btn-active': {
           'background-color': 'var(--bg-primary)',
