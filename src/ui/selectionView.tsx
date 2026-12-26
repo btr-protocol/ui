@@ -253,7 +253,7 @@ export function useSelectionView(p: SelectionViewProps) {
     const inner = (
       <>
         {g.icon && <span className="flex h-5 w-5 shrink-0 items-center justify-center">{g.icon}</span>}
-        <span className="min-w-0 truncate font-medium text-fg-1">{g.label}</span>
+        <span className={cn('min-w-0 truncate', live.length ? 'font-medium text-fg-1' : 'text-fg-2')}>{g.label}</span>
         {g.note ? <span className="min-w-0 truncate text-fg-3">{L.noteSep}{g.note}</span> : live.length > 0 && <span className="ml-auto shrink-0 tabular-nums text-fg-3">{n}/{live.length}</span>}
       </>
     );
@@ -263,7 +263,7 @@ export function useSelectionView(p: SelectionViewProps) {
         {inner}
       </button>
     ) : (
-      <div id={headId(g.id)} data-group={g.id} className={cn(cls, !live.length && 'opacity-60')}>
+      <div id={headId(g.id)} data-group={g.id} className={cls}>
         {inner}
       </div>
     );
