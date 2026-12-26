@@ -169,7 +169,7 @@ export function tags(o: TagsOpts): uPlot.Plugin {
       if (l.caption) {
         const w = textWidth(ctx, l.caption);
         const x = l.captionSide === 'right' ? right - w - 4 * pr : left + 4 * pr;
-        ctx.fillStyle = l.color;
+        ctx.fillStyle = c.chartText; // neutral: series colours fail 7:1 as text; the rule above carries the colour
         ctx.fillText(l.caption, x, y - 8 * pr);
       }
       const tag = l.axisTag === true ? o.fmt(l.value) : l.axisTag || null;

@@ -108,6 +108,10 @@ test('legend and table share one key space: a legend solo shows in the table, a 
   const altClick = (el: HTMLElement) => act(() => void el.dispatchEvent(new MouseEvent('click', { altKey: true, bubbles: true, cancelable: true })));
 
   // Legend solo on x1: the table shows X only, in its toggles and its row marks.
+  // Legend text is neutral (series colours fail 7:1 as text); the colour is the swatch.
+  expect(legend('x1').style.color).toBe('');
+  expect(legend('x1').classList.contains('text-fg-1')).toBe(true);
+  expect(legend('x1').querySelector<HTMLElement>('[data-sw]')!.style.background).not.toBe('');
   altClick(legend('x1'));
   expect([...link!.hidden.value].sort()).toEqual(['Y', 'z']);
   expect(shown()).toEqual(['x1']);

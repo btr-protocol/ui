@@ -547,14 +547,17 @@ textarea {
 
 /*
  * Chart <-> table link marks (charts/SeriesHover `useLinkedRows`, MetricChart legend), written as attributes so a
- * hover repaints no component. The emphasised row lights up, the others fade; a hidden series' row stays listed,
- * dimmed, its figures readable. The fade is a short opacity step, none under reduced motion.
+ * hover repaints no component. The emphasised row lights up; the others fade ONLY their colour keys (`data-sw`: swatch,
+ * dot, bar), because faded text fails AAA 7:1; a hidden series' row stays listed, its figures readable, struck through.
+ * The fade is a short opacity step, none under reduced motion.
  */
 @layer components {
-  :is([data-key], [data-series]) {
+  [data-sw] {
     transition: opacity 80ms linear;
   }
-  :is([data-key], [data-series])[data-dim] {
+  :is([data-key], [data-series])[data-dim] [data-sw],
+  [data-key][data-hidden]:not([data-emph]) [data-sw],
+  [data-series][aria-pressed="false"] [data-sw] {
     opacity: 0.35;
   }
   :is([data-key], [data-series])[data-emph] {
@@ -562,10 +565,10 @@ textarea {
     color: var(--fg-0);
   }
   [data-key][data-hidden]:not([data-emph]) {
-    opacity: 0.4;
+    text-decoration: line-through;
   }
   @media (prefers-reduced-motion: reduce) {
-    :is([data-key], [data-series]) {
+    [data-sw] {
       transition: none;
     }
   }

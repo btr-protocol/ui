@@ -24,7 +24,7 @@ import { HeaderBar } from '../ui/Panel';
 import { DataSpinner } from '../ui/Spinner';
 import { ExpandCell } from '../ui/toolbar';
 import { ChartReadout } from './ChartReadout';
-import { ChartShell } from './ChartShell';
+import { ChartShell, Swatch } from './ChartShell';
 import { ExportPick, ScalePick } from './ChartTools';
 import { NO_VIEW, type ScaleMode, type XView, noteXWrite, pctBases, presentColumn, slid, viewX } from './paneX';
 import { type Readout, type ReadoutRank, readoutRows } from './readout';
@@ -1104,15 +1104,13 @@ function MetricChartView({
                 aria-pressed={!off}
                 {...hoverProps}
                 {...toggleHandlers(link, hideKey(s), drawnKeys)}
-                style={{
-                  color: s.color,
-                  ...(s.dashed && !off ? { textDecoration: 'underline dashed', textUnderlineOffset: '2px' } : null),
-                }}
+                style={s.dashed && !off ? { textDecoration: 'underline dashed', textUnderlineOffset: '2px' } : undefined}
                 className={cn(
-                  'inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-2xs leading-tight rounded-sm motion-safe:transition-opacity focus-visible:outline focus-visible:outline-ring',
+                  'inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-2xs leading-tight text-fg-1 rounded-sm motion-safe:transition-opacity focus-visible:outline focus-visible:outline-ring',
                   off && 'line-through',
                 )}
               >
+                <Swatch color={s.color} />
                 {s.label}
                 <span data-value={s.id} className="font-numeric text-fg-0 min-w-0 max-sm:hidden" />
               </button>
