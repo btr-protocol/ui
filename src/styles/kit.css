@@ -505,6 +505,12 @@ textarea {
   -webkit-user-select: text;
   user-select: text;
 }
+/* Table rows holding a control keep a 44px pitch on touch, so neighbouring hit pads never overlap (a `tr` height is a minimum). */
+@media (pointer: coarse) {
+  tr:has(> td :is(button, a[href], [role='button'])) {
+    height: var(--ctl-m);
+  }
+}
 /* A finger has no hover: dim on press instead. Instant (colour-only transitions ignore filter). */
 @media (pointer: coarse) {
   :is(button, a, [role="button"], .row-press, [role="tab"], label.tap-target):active:not(

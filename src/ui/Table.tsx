@@ -6,6 +6,7 @@
 import { SEVERITY_ICON } from '../lib/severity';
 import { openPopout } from '../lib/popout';
 import { safeHref } from '../lib/safeHref';
+import { useMedia } from '../lib/useMedia';
 import { mirrorX } from '../lib/scroll';
 import { itemAt, itemOffsets, virtualWindow } from '../lib/virtualWindow';
 import { Empty, PageState } from './Feedback';
@@ -550,7 +551,9 @@ export function Table<Row>({
   const { sortKey, sortDir, toggleSort } = useTableSort(initialSort);
   // Virtual window - only when virtual prop set
   const isVirtual = !!virtual;
-  const rowH = virtual?.rowHeight ?? (compact ? COMPACT_ROW_H : VIRTUAL_ROW_H);
+  // A finger needs 44px rows (kit.css does the same for plain rows with a control, `tr:has(...)`): the window's height model follows.
+  const coarse = useMedia('(pointer: coarse)');
+  const rowH = Math.max(virtual?.rowHeight ?? (compact ? COMPACT_ROW_H : VIRTUAL_ROW_H), coarse ? 44 : 0);
   const maxH = virtual?.maxHeight ?? 420;
   // The window needs px: a number is used as is, a CSS length is measured off the body (below).
   const [paneH, setPaneH] = useState(420);
