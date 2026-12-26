@@ -1,8 +1,7 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import type uPlot from 'uplot';
 import { useDom } from '../../../test/dom';
-import { nudge, tags } from './tags';
-import { onThemeChange } from './theme';
+import { nudge } from './tags';
 
 useDom();
 
@@ -22,7 +21,10 @@ describe('nudge', () => {
 
 describe('axis tag chips', () => {
   // Draws a price line tagged in each series colour onto a recording canvas context.
-  const draw = (color: string) => {
+  const draw = async (color: string) => {
+    // Fresh theme + tags modules: the live-colour cache and its observer belong to whichever document loaded them first.
+    for (const m of ['./theme', './tags']) delete require.cache[require.resolve(m)];
+    const { tags } = await import('./tags');
     const fills: string[] = [];
     const texts: string[] = [];
     let fill = '';
@@ -40,14 +42,12 @@ describe('axis tag chips', () => {
   };
   // Distinct sentinel tokens per theme: the chip must paint --bg-1 / --fg-0 as the live theme resolves them.
   const themes = { dark: { '--bg-1': '#101820', '--fg-0': '#f0f4f8' }, light: { '--bg-1': '#fafbfc', '--fg-0': '#0b1218' } };
-  beforeAll(() => void onThemeChange(() => {})); // arms the observer that drops the colour cache on a class switch
   for (const [theme, tok] of Object.entries(themes))
     test.each(['#a85a00', '#e99339', '#2f6bd9'])(`${theme}: series colour %s is a stripe on a --bg-1 chip; the text is --fg-0`, async (color) => {
       const root = document.documentElement;
       root.className = theme;
       for (const [k, v] of Object.entries(tok)) root.style.setProperty(k, v);
-      await new Promise((r) => setTimeout(r)); // MutationObserver tick: theme cache dropped
-      const { fills, texts } = draw(color);
+      const { fills, texts } = await draw(color);
       expect(fills).toEqual([tok['--bg-1'], color]); // chip fill, then the stripe
       expect(texts).toEqual([tok['--fg-0']]);
     });
