@@ -77,7 +77,7 @@ export const ROW_FOCUS =
  *  resolves a `width:100%` column to ~1e6px), sticky first column, compact 2xs cells. */
 const PHONE =
   'max-sm:overflow-x-auto max-sm:overflow-y-hidden max-sm:[&_table]:min-w-full max-sm:[&_td]:whitespace-nowrap max-sm:[&_th]:whitespace-nowrap max-sm:[&_td]:px-2 max-sm:[&_th]:px-2 ' +
-  'max-sm:[&_td:first-child]:sticky max-sm:[&_th:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_th:first-child]:left-0 max-sm:[&_td:first-child]:z-base max-sm:[&_th:first-child]:z-sticky max-sm:[&_td:first-child]:bg-[var(--row-bg,var(--bg-1))] max-sm:[&_th:first-child]:bg-bg-3';
+  'max-sm:[&_td:first-child]:sticky max-sm:[&_th:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_th:first-child]:left-0 max-sm:[&_td:first-child]:z-raised max-sm:[&_th:first-child]:z-sticky max-sm:[&_td:first-child]:bg-[var(--row-bg,var(--bg-1))] max-sm:[&_th:first-child]:bg-bg-3';
 /** THE figure-cell style (see `TableColumn.numeric`): monospace tabular digits so a column of
  *  figures lines up digit by digit; no size of its own, it shares the row's one size. */
 export const NUMERIC_CELL = 'font-numeric tabular-nums whitespace-nowrap';
@@ -986,11 +986,11 @@ export function Table<Row>({
             >
               <table data-table={variant} {...tableRole} className={TABLE_BASE}>
                 {/* The header and the pinned rows are one sticky group: the Total stays directly under the column header. */}
-                <thead className={noHeader ? 'sr-only' : 'sticky top-0 z-raised'}>
+                <thead className={noHeader ? 'sr-only' : 'sticky top-0 z-sticky'}>
                   {head}
                   {!noHeader && pinnedRows}
                 </thead>
-                {noHeader && pinned && pinned.length > 0 && <tbody className="sticky top-0 z-raised">{pinnedRows}</tbody>}
+                {noHeader && pinned && pinned.length > 0 && <tbody className="sticky top-0 z-sticky">{pinnedRows}</tbody>}
                 <tbody>
                   {sorted.length === 0 ? (
                     <tr>

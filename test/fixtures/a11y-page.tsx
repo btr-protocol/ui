@@ -13,10 +13,13 @@ const cell = (r: { id: string }) => <button type="button" aria-label={`addr ${r.
 const columns = [{ key: 'id', label: 'Address', render: cell }];
 const addrCols = [{ key: 'id', label: 'Address', render: (r: { id: string }) => <AddressDisplay value={`0x${r.id.repeat(40)}`} explorerHref="https://example.com" /> }];
 
+const wideCols = Array.from({ length: 8 }, (_, i) => ({ key: `c${i}`, label: `Column ${i}`, render: (r: { id: string }) => (i === 1 ? <a href="#x" className="relative block h-8 w-40">link {r.id}</a> : `cell ${i} ${r.id}`) }));
+
 render(
   <div style={{ padding: 16, width: 600 }}>
     <div id="plain"><Table columns={columns} data={rows} rowKey={(r) => r.id} searchable={false} title="Plain" /></div>
     <div id="virt"><Table columns={columns} data={rows} rowKey={(r) => r.id} searchable={false} title="Virtual" virtual={{ maxHeight: 300 }} /></div>
+    <div id="wide"><Table columns={wideCols} data={rows} rowKey={(r) => r.id} searchable={false} title="Wide" /></div>
     <div id="addr"><Table columns={addrCols} data={rows} rowKey={(r) => r.id} searchable={false} title="Addresses" /></div>
     <table id="linked"><tbody>
       <tr data-key="one" data-dim className="text-sm text-fg-1"><td><span className="inline-flex items-center gap-1"><Swatch color="#2f6bd9" />Dimmed row</span></td><td>1.00</td></tr>

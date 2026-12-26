@@ -30,6 +30,26 @@ describe('touch table rows (pointer: coarse)', () => {
     });
 });
 
+describe('sticky first column on a phone', () => {
+  test('a positioned link scrolled under the sticky cell never takes its taps', async () => {
+    const ctx = await kit.browser.newContext({ viewport: { width: 375, height: 800 }, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    await page.goto(kit.url.light!);
+    await page.waitForSelector('#wide tbody tr');
+    const m = await page.evaluate(() => {
+      const sc = document.querySelector<HTMLElement>('#wide .overflow-x-auto, #wide [class*="overflow-x-auto"]')!;
+      const sticky = document.querySelector<HTMLElement>('#wide tbody td:first-child')!;
+      sc.scrollLeft = sticky.getBoundingClientRect().width; // column 1 slides under the sticky cell
+      const r = sticky.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      const link = document.querySelector<HTMLElement>('#wide tbody a')!.getBoundingClientRect();
+      return { hit: !!hit && sticky.contains(hit), scrolled: sc.scrollLeft > 0, under: link.left < r.right };
+    });
+    expect(m).toEqual({ hit: true, scrolled: true, under: true });
+    await ctx.close();
+  });
+});
+
 describe('copy / explorer glyphs in a touch table row', () => {
   test('each is a >= 44x44 box; centre and 20px left/right probes hit the own button, never the neighbour', async () => {
     const ctx = await kit.browser.newContext({ viewport: { width: 800, height: 900 }, hasTouch: true, isMobile: true });
