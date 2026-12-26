@@ -116,7 +116,7 @@ for (const w of [375, 1440])
     expect(m.s.height).toBeCloseTo(m.hdr.height - m.hb, 0);
     expect(m.bl).toBe(1);
     expect(m.s.left).toBeGreaterThanOrEqual(m.seg.right - 0.5);
-    if (w !== 1440) expect(m.s.width).toBeCloseTo(40, 0);
+    if (w !== 1440) expect(m.s.width).toBeCloseTo(44, 0); // folded = 44px target (AAA 2.5.5)
   });
 
 t('Escape clears; changing the segment resets the query', async () => {
