@@ -237,7 +237,7 @@
        dividers, near-black text, every text token >=7:1 (AAA) on every surface. Rationale + token table: README. */
   --paper: #f1f0eb; /* canvas: warm stone, ~94% L; pure/near white glares behind dense data */
   --raised: #f9f8f5; /* panels, header, modals: one step above the canvas, never #fff */
-  --chart-grid: #f1f0ec; /* chart grid hairlines, half a step under --raised */
+  --chart-grid: var(--bg-2); /* chart grid hairlines */
   --chart-crosshair: color-mix(in srgb, var(--ink) 35%, var(--paper)); /* Crosshair and cursor rules: quieter than the axis text. */
   --ink: #1f1f1c; /* near-black, never #000: 14.5:1 on canvas */
   --fg-0: var(--ink);
@@ -265,22 +265,22 @@
   --fg-secondary: #173c89;
   --brand-safe: #0a7a43; /* Safe mark; the dark theme keeps #12ff80 */
   /* Series: the light chart ramp + its 8 extra hues; >=3:1 on canvas and raised (graphical objects). */
-  --series-1: #b5641c;
-  --series-2: #2f6bd9;
-  --series-3: #1b7f56;
-  --series-4: #b0359f;
-  --series-5: #7a6a22;
-  --series-6: #64529a;
-  --series-7: #16808f;
-  --series-8: #c03f4c;
-  --series-9: #549c00;
-  --series-10: #f04890;
-  --series-11: #f0543c;
-  --series-12: #a81800;
-  --series-13: #9c78d8;
-  --series-14: #1890cc;
-  --series-15: #306000;
-  --series-16: #784818;
+  --series-1: #d27021;
+  --series-2: #4279ce;
+  --series-3: #4f9a5c;
+  --series-4: #ba63a2;
+  --series-5: #b7800e;
+  --series-6: #6c5ab3;
+  --series-7: #1797a6;
+  --series-8: #ae4b59;
+  --series-9: #3e731d;
+  --series-10: #a0326b;
+  --series-11: #d66b56;
+  --series-12: #943826;
+  --series-13: #9f7aca;
+  --series-14: #17699a;
+  --series-15: #09633b;
+  --series-16: #7e4181;
 
   /* Tinted banner/chip backgrounds over raised; tone text above clears 4.5:1 on each. */
   --bg-green: color-mix(in srgb, var(--green) 10%, var(--bg-1));
