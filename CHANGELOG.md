@@ -7,6 +7,7 @@
 - WCAG AAA colour: every text token is >= 7:1 on bg-0..bg-4, the glass and the tints in both themes; control borders (`--line-ui`), the new `--focus` ring token and series are >= 3:1. Dark ramp steps 5% -> 4%; dark tone text is a saturated light tone per hue; `--red-solid` is `#9e1f2d`. `border-primary` / `--border-color-primary` now equal `--focus`; `--shadow-sm` and `--shadow-float` are wired into the preset's `shadow-sm` / `shadow-lg`.
 - Form controls (Input, MultiInput, SelectionList search, secondary Button) use the control border `border-line`; decorative dividers keep `--border-color`.
 - Heatmap fill tops out at 30% (was 40%) so cell text clears 7:1.
+- Charts: calmer light series hues (dark unchanged), light grid on `--bg-2`, a short tick instead of the dashed last-value rule with non-overlapping chips, a thin casing where lines cross bars, no watermark in light.
 
 ### Fixed
 
