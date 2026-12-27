@@ -52,3 +52,25 @@ describe('axis tag chips', () => {
       expect(texts).toEqual([tok['--fg-0']]);
     });
 });
+
+describe('last-value tags', () => {
+  test('an 8px tick per series at its level, chips pushed apart', async () => {
+    for (const m of ['./theme', './tags']) delete require.cache[require.resolve(m)];
+    const { tags } = await import('./tags');
+    const xs: number[] = [];
+    const chipsAt: number[] = [];
+    const ctx = {
+      fillRect: (_x: number, y: number, w: number) => w > 3 && chipsAt.push(y),
+      fillText() {},
+      measureText: () => ({ width: 10 }),
+      moveTo: (x: number) => xs.push(x),
+      lineTo: (x: number) => xs.push(x),
+      save() {}, restore() {}, beginPath() {}, stroke() {}, setLineDash() {},
+    } as unknown as CanvasRenderingContext2D;
+    const u = { ctx, bbox: { left: 0, top: 0, width: 100, height: 100 }, valToPos: (v: number) => v, series: [], data: [[1], [50], [51]], cursor: {} } as unknown as uPlot;
+    const last = [{ idx: 1, color: '#111111' }, { idx: 2, color: '#222222' }];
+    (tags({ fmt: String, last, crosshair: false, hLine: false, valueChip: false, timeChip: false }).hooks!.draw as (u: uPlot) => void)(u);
+    expect(xs).toEqual([92, 100, 92, 100]);
+    expect(chipsAt[1]! - chipsAt[0]!).toBeGreaterThanOrEqual(14);
+  });
+});
