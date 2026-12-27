@@ -345,31 +345,66 @@ export function paneCursor(sink: PaneCursorSink): (u: uPlot) => void {
 /** Line width (CSS px) an emphasised line is re-stroked at, over every other series. */
 const EMPH_WIDTH = 3;
 
+/** Line width over bars (else 2), and the casing that parts it from them. */
+const BAR_LINE_WIDTH = 1.75;
+const CASING_WIDTH = 3;
+
+type Drawn = uPlot.Series & { _paths?: { stroke?: unknown; fill?: unknown; clip?: unknown } | null };
+
+/** A cached uPlot path, or null (none yet, or a per-colour Map). */
+const path2d = (p: unknown): Path2D | null => (p && typeof p === 'object' && !(p instanceof Map) ? (p as Path2D) : null);
+
+/** Strokes series `s`'s cached path inside the plot (gaps clipped), also clipped to `within`: no rebuild, no extra path work. */
+function restroke(u: uPlot, s: Drawn, color: uPlot.Series['stroke'], width: number, dashed?: boolean, within?: Path2D): void {
+  const stroke = path2d(s._paths?.stroke);
+  if (!stroke) return;
+  const pr = uplotLib()?.pxRatio ?? 1;
+  const { ctx } = u;
+  const { left, top, width: w, height } = u.bbox;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(left, top, w, height);
+  ctx.clip();
+  if (s._paths!.clip) ctx.clip(s._paths!.clip as Path2D);
+  if (within) ctx.clip(within);
+  // uPlot's half-pixel shift for this series, so the stroke lands on the line already drawn.
+  const off = (((s.width ?? 1) * pr) % 2) / 2;
+  ctx.translate(off, off);
+  ctx.lineWidth = width * pr;
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = color as string;
+  ctx.setLineDash(dashed ? DASH.map((d) => d * pr) : []);
+  ctx.stroke(stroke);
+  ctx.restore();
+}
+
+/** Where a line or area edge crosses a bar, re-strokes it over a `bg` casing; off the bars it stays as drawn. */
+function casing(u: uPlot, cols: readonly PaneColumn[], bg: string): void {
+  let bars: Path2D | undefined;
+  cols.forEach((c, k) => {
+    const s = u.series[k + 1] as Drawn | undefined;
+    const fill = c.spec.type === 'histogram' && s?.show ? path2d(s._paths?.fill) : null;
+    if (fill) (bars ??= new Path2D()).addPath(fill);
+  });
+  if (!bars) return;
+  cols.forEach((c, k) => {
+    const s = u.series[k + 1] as Drawn | undefined;
+    if (!s?.show || c.spec.type === 'histogram' || c.spec.type === 'range') return;
+    restroke(u, s, bg, CASING_WIDTH, c.spec.dashed, bars);
+    restroke(u, s, (s.stroke as (u: uPlot, i: number) => string)(u, k + 1), BAR_LINE_WIDTH, c.spec.dashed, bars);
+  });
+}
+
 /**
- * Re-strokes the emphasised lines (and area edges) of a pane on top of everything, thicker, from uPlot's cached paths:
- * no rebuild, no extra path work. Bars and bands are not re-filled: they keep their colour while the others fade.
+ * Re-strokes the emphasised lines (and area edges) of a pane on top of everything, thicker.
+ * Bars and bands are not re-filled: they keep their colour while the others fade.
  */
 function overdraw(u: uPlot, cols: readonly PaneColumn[], emph: ReadonlySet<string>): void {
   if (emph.size === 0) return;
-  const pr = uplotLib()?.pxRatio ?? 1;
-  const { ctx } = u;
-  const { left, top, width, height } = u.bbox;
   cols.forEach((c, k) => {
-    const s = u.series[k + 1] as (uPlot.Series & { _paths?: { stroke?: unknown; clip?: unknown } | null }) | undefined;
+    const s = u.series[k + 1] as Drawn | undefined;
     if (!s?.show || c.spec.type === 'histogram' || !emph.has(c.spec.id)) return;
-    const p = s._paths;
-    if (!p?.stroke || typeof p.stroke !== 'object' || p.stroke instanceof Map) return;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(left, top, width, height);
-    ctx.clip();
-    if (p.clip) ctx.clip(p.clip as Path2D);
-    ctx.lineWidth = EMPH_WIDTH * pr;
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = c.spec.type === 'range' ? rangeEdgeColor(c.spec, false) : strokeOf(c.spec);
-    ctx.setLineDash(c.spec.dashed ? DASH.map((d) => d * pr) : []);
-    ctx.stroke(p.stroke as Path2D);
-    ctx.restore();
+    restroke(u, s, c.spec.type === 'range' ? rangeEdgeColor(c.spec, false) : strokeOf(c.spec), EMPH_WIDTH, c.spec.dashed);
   });
 }
 
@@ -457,6 +492,7 @@ function Pane(props: PaneProps) {
       const e = L.current.emph.current!;
       return e.size > 0 && !e.has(id);
     };
+    const lineWidth = cols.some((c) => c.spec.type === 'histogram') ? BAR_LINE_WIDTH : 2;
     const series: uPlot.Series[] = cols.map((c, i) => {
       const s = c.spec;
       // A per-bucket bar has no level to project: only level series carry a last-value tag (a flow area sets `tag: false`).
@@ -486,12 +522,12 @@ function Pane(props: PaneProps) {
         return {
           ...common,
           stroke,
-          width: 2,
+          width: lineWidth,
           dash,
           fill: (u: uPlot) => (!dimmed(s.id) ? rest(u) : faded ? faded(u) : dim()),
         };
       }
-      return { ...common, stroke, width: 2, dash };
+      return { ...common, stroke, width: lineWidth, dash };
     });
     // The value chips of one bucket: every series on the drawn value axis, in its colour. A hidden or left scale has no
     // axis to read it on, so it gets none. A % view prints the plotted percent; any other view the series' own figure.
@@ -570,7 +606,12 @@ function Pane(props: PaneProps) {
           },
         ],
         setCursor: [paneCursor(sink)],
-        draw: [(u: uPlot) => overdraw(u, cols, L.current.emph.current!)],
+        draw: [
+          (u: uPlot) => {
+            casing(u, cols, colors().bg1);
+            overdraw(u, cols, L.current.emph.current!);
+          },
+        ],
       },
     };
   };
