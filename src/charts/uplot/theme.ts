@@ -166,6 +166,23 @@ export function axisWidth(labels: readonly (string | null | undefined)[] | null,
 }
 
 /**
+ * A value axis's `values`. No label under a chip (closer than half a chip plus half a 10px label), and none the canvas
+ * edge would cut (within half a label of it).
+ */
+export const tickLabels =
+  (fmt: (v: number) => string, scale = 'y') =>
+  (u: uPlot, splits: number[]): string[] => {
+    const chips = axisChips.get(u)?.() ?? [];
+    const top = u.height ? u.bbox.top / (globalThis.devicePixelRatio || 1) : 0;
+    return splits.map((v) => {
+      if (v == null) return '';
+      const y = u.valToPos(v, scale);
+      const cut = !!u.height && (top + y < 5 || top + y > u.height - 5);
+      return cut || chips.some((c) => Math.abs(c.y - y) < (CHIP.h + 10) / 2) ? '' : fmt(v);
+    });
+  };
+
+/**
  * Value axis. Its width is the widest label it draws (see `axisWidth`), so it follows the window the user looks at.
  * With `group`, the width is the group's widest (see `groupGutter`), so linked panes and stacked charts share one
  * plot x position. `log` lays the ticks on 1-2-5 steps (see `logSplits`) and keeps them all (uPlot's log filter would
@@ -181,15 +198,7 @@ export function valueAxis(fmt: (v: number) => string, side: 1 | 3 = 1, scale = '
     ticks: { show: true, stroke: () => colors().chartBorder, width: 1, size: 4 },
     // The axis edge line: the y axis rule beside the plot.
     border: { show: true, stroke: () => colors().chartBorder, width: 1 },
-    // No label under a chip: closer than half a chip plus half a 10px label.
-    values: (u, splits) => {
-      const chips = axisChips.get(u)?.() ?? [];
-      return splits.map((v) => {
-        if (v == null) return '';
-        const y = chips.length ? u.valToPos(v, scale) : 0;
-        return chips.some((c) => Math.abs(c.y - y) < (CHIP.h + 10) / 2) ? '' : fmt(v);
-      });
-    },
+    values: tickLabels(fmt, scale),
     ...(log
       ? {
           splits: (u: uPlot, _axis: number, min: number, max: number) => logSplits(min, max, Math.max(2, Math.floor(u.over.clientHeight / 28))),
