@@ -53,6 +53,22 @@ describe('axis tag chips', () => {
     });
 });
 
+describe('value gutter with tags', () => {
+  test('fits the chip, and drops the tick label under it', async () => {
+    for (const m of ['./theme', './tags']) delete require.cache[require.resolve(m)];
+    const { axisWidth, measure, valueAxis } = await import('./theme');
+    const { tags } = await import('./tags');
+    const u = { bbox: { left: 0, top: 0, width: 100, height: 100 }, valToPos: (v: number) => v, series: [], data: [[1], [52]], over: { addEventListener() {} } } as unknown as uPlot;
+    (tags({ fmt: (v) => `$${v}.00`, last: [{ idx: 1, color: '#111111' }] }).hooks!.init as (u: uPlot) => void)(u);
+    const axis = valueAxis(String);
+    const labels = (axis.values as (u: uPlot, s: number[]) => string[])(u, [0, 50, 100]);
+    expect(labels).toEqual(['0', '', '100']);
+    const width = (axis.size as (u: uPlot, v: string[]) => number)(u, labels);
+    expect(width).toBe(axisWidth([], ['$52.00']));
+    expect(width).toBeGreaterThanOrEqual(measure('$52.00') + 11);
+  });
+});
+
 describe('last-value tags', () => {
   test('an 8px tick per series at its level, chips pushed apart', async () => {
     for (const m of ['./theme', './tags']) delete require.cache[require.resolve(m)];
