@@ -52,7 +52,7 @@
     "@btr-protocol/sdk": "^1.0.0"
   },
   "devDependencies": {
-    "@btr-protocol/sdk": "github:btr-protocol/sdk#89f9de214e780f419f6dba587bfff22150822104",
+    "@btr-protocol/sdk": "github:btr-protocol/sdk#b2387927b114ae2204f3c7879d88a00bfc6674c4",
     "@happy-dom/global-registrator": "^21.0.4",
     "@types/bun": "latest",
     "jsqr": "1.4.0",
