@@ -5,6 +5,10 @@ import { chartColors, type ThemeColors } from '../colors';
 
 /** Value-axis width beyond its widest label: the 4px tick and a 6px gap. */
 export const AXIS_PAD = 10;
+/** Value-axis chip, CSS px: offset from the plot, text padding, series stripe, height. */
+export const CHIP = { gap: 2, pad: 3, stripe: 3, h: 14 };
+/** A plot's last-value chips: text and nudged centre, CSS px from the plot top. The `tags` plugin registers them. */
+export const axisChips = new WeakMap<uPlot, () => { text: string; y: number }[]>();
 /** Time-axis height: one 10px label row. */
 export const TIME_AXIS_H = 28;
 /** 10px numeric mono, the chart caption size. `px` scales it (device px when drawing on the canvas). */
@@ -151,14 +155,32 @@ export function logSplits(min: number, max: number, count: number): number[] {
 }
 
 /**
- * Width of a value axis from the labels it draws (uPlot's `values`): the widest label in the axis font plus the tick
- * and gap. One rule for every value axis (kit charts and the price chart); 0 when no label is drawn.
+ * Width of a value axis: the wider of its drawn tick labels (uPlot's `values`) plus tick and gap, and its chips
+ * (`tags`) plus offset, stripe and padding. One rule for every value axis; 0 when nothing is drawn.
  */
-export function axisWidth(labels: readonly (string | null | undefined)[] | null): number {
+export function axisWidth(labels: readonly (string | null | undefined)[] | null, chips: readonly string[] = []): number {
   let w = 0;
-  for (const t of labels ?? []) if (t) w = Math.max(w, measure(t));
-  return w ? Math.ceil(w) + AXIS_PAD : 0;
+  for (const t of labels ?? []) if (t) w = Math.max(w, measure(t) + AXIS_PAD);
+  for (const t of chips) w = Math.max(w, measure(t) + CHIP.gap + CHIP.stripe + CHIP.pad * 2);
+  return Math.ceil(w);
 }
+
+/**
+ * A value axis's `values`. No label under a chip (closer than half a chip plus half a 10px label), and none the canvas
+ * edge would cut (within half a label of it).
+ */
+export const tickLabels =
+  (fmt: (v: number) => string, scale = 'y') =>
+  (u: uPlot, splits: number[]): string[] => {
+    const chips = axisChips.get(u)?.() ?? [];
+    const top = u.height ? u.bbox.top / (globalThis.devicePixelRatio || 1) : 0;
+    return splits.map((v) => {
+      if (v == null) return '';
+      const y = u.valToPos(v, scale);
+      const cut = !!u.height && (top + y < 5 || top + y > u.height - 5);
+      return cut || chips.some((c) => Math.abs(c.y - y) < (CHIP.h + 10) / 2) ? '' : fmt(v);
+    });
+  };
 
 /**
  * Value axis. Its width is the widest label it draws (see `axisWidth`), so it follows the window the user looks at.
@@ -176,15 +198,15 @@ export function valueAxis(fmt: (v: number) => string, side: 1 | 3 = 1, scale = '
     ticks: { show: true, stroke: () => colors().chartBorder, width: 1, size: 4 },
     // The axis edge line: the y axis rule beside the plot.
     border: { show: true, stroke: () => colors().chartBorder, width: 1 },
-    values: (_u, splits) => splits.map((v) => (v == null ? '' : fmt(v))),
+    values: tickLabels(fmt, scale),
     ...(log
       ? {
           splits: (u: uPlot, _axis: number, min: number, max: number) => logSplits(min, max, Math.max(2, Math.floor(u.over.clientHeight / 28))),
           filter: (_u: uPlot, splits: number[]) => splits,
         }
       : {}),
-    size: (_u, values) => {
-      const own = axisWidth(values);
+    size: (u, values) => {
+      const own = axisWidth(values, axisChips.get(u)?.().map((c) => c.text));
       return group ? groupGutter(group, own) : own;
     },
   };

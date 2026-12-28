@@ -92,7 +92,7 @@ function SplitRows({ legs, globals, twoColumns }: { legs: { rows: ReadoutRow[]; 
 /** The box itself: the anchor, the bucket's time and the caption; the body is the caller's grid. */
 function Box({ time, rest, caption, wide, children }: { time: number; rest: boolean; caption?: string; wide: boolean; children: ComponentChildren }) {
   return (
-    <div aria-hidden="true" className={cn('pointer-events-none absolute z-base rounded-sm bg-bg-1/80 px-1.5 py-0.5 font-numeric text-2xs leading-tight', ANCHOR, wide ? SPLIT_WIDTH : WIDTH)}>
+    <div aria-hidden="true" className={cn('pointer-events-none absolute z-base rounded-sm bg-bg-1 px-1.5 py-0.5 font-numeric text-2xs leading-tight', ANCHOR, wide ? SPLIT_WIDTH : WIDTH)}>
       <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-fg-2 tabular-nums">
         <span className="shrink-0">{timeLabel(time / 1000)}</span>
         {rest && <span className="shrink-0">latest</span>}

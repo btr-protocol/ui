@@ -75,7 +75,7 @@ const buttonVariants = cva(
         // bg-glass, not bg-bg-1/80: the palette has no alpha channel, so a slash-opacity colour
         // compiled to nothing. `--glass` is the translucent token. No blur: at 92% it is invisible.
         secondary:
-          'border border-border bg-glass text-fg-1 hover:border-primary hover:bg-bg-primary',
+          'border border-line bg-glass text-fg-1 hover:border-primary hover:bg-bg-primary',
         ghost: 'border border-transparent bg-transparent text-fg-2 hover:bg-bg-3 hover:text-fg-0',
       },
       // `header`: a button in a HeaderBar takes the toolbar cell (TOOLBAR_CELL), no height of its own.
@@ -137,7 +137,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       // same control as its neighbour and only its colour family differs.
       isDanger &&
         (variant === 'primary'
-          ? 'border-red-solid bg-red-solid text-white hover:brightness-110'
+          ? 'border-red-solid bg-red-solid text-white hover:brightness-95'
           : 'border-red bg-glass text-red hover:bg-bg-red hover:border-red'),
       // The active nav item's colour and hover tint MINUS its resting fill: a row action repeated
       // down a table cannot carry a filled CTA's weight and still has to read as an action.

@@ -22,7 +22,7 @@ const multiInputVariants = cva(
     variants: {
       error: {
         true: 'border-red focus:border-red',
-        false: 'border-border focus:border-primary',
+        false: 'border-line focus:border-primary',
       },
     },
     defaultVariants: {

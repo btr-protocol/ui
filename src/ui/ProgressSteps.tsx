@@ -22,11 +22,11 @@ export function ProgressSteps({ done, total, className }: ProgressStepsProps) {
         <span aria-hidden="true" className="flex h-2 w-24 shrink-0 gap-0.5 overflow-hidden rounded-full">
           {segs
             ? Array.from({ length: total }, (_, i) => (
-                <span key={i} className={cn('h-full flex-1', i < d ? 'bg-green' : 'progress-pending')} />
+                <span key={i} className={cn('h-full flex-1', i < d ? 'fc-fill bg-[var(--fg-success)]' : 'progress-pending')} />
               ))
             : (
                 <>
-                  {d > 0 && <span className="h-full bg-green" style={{ width: `${(d / total) * 100}%` }} />}
+                  {d > 0 && <span className="fc-fill h-full bg-[var(--fg-success)]" style={{ width: `${(d / total) * 100}%` }} />}
                   {d < total && <span className="progress-pending h-full flex-1" />}
                 </>
               )}

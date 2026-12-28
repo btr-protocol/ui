@@ -344,7 +344,7 @@ export function Dropdown<T = string>({
   const selectable = items.filter((i) => !i.disabled);
   const panelContent = (
     <>
-      <div className={cn(!sheet && 'max-h-64 overflow-y-auto')}>
+      <div className={cn(!sheet && 'max-h-64 overflow-y-auto overscroll-contain')}>
         {items.map((item, idx) => {
           const selectableIdx = selectable.findIndex((i) => i.value === item.value);
           const isHighlighted = selectableIdx === highlightedIndex && !item.disabled;
@@ -473,7 +473,7 @@ export function Dropdown<T = string>({
           <div
             ref={panelRef}
             data-dropdown-id={dropdownId}
-            className="fixed z-dropdown bg-bg-1 border border-border rounded-sm shadow-lg overflow-hidden pointer-events-auto font-title outline-none"
+            className="fixed z-dropdown bg-bg-1 border border-line rounded-sm shadow-lg overflow-hidden pointer-events-auto font-title outline-none"
             tabIndex={-1}
             style={{
               top: position.openUp ? 'auto' : `${position.top}px`,

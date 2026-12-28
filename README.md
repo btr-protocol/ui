@@ -107,20 +107,22 @@ import { MasterDetail, Table, StackedIcons, Timeline, ChainMultiSelect } from '@
 
 ## Light theme
 
-Designed, not mirrored from dark (Linear / Stripe / Mercury family). Dark separates surfaces by lightness; light keeps one warm off-white canvas and lifts content onto white-ish raised surfaces with quiet 1px borders, so nothing glares and nothing reads as a grey block. Text is near-black (never `#000`), muted text stays AA on every surface, the orange accent is darkened for text and used as a tinted background for chips and banners, and the series palette drops yellow/cyan (they vanish on white). Everything is a token in `src/styles/tokens.css` (`.light` block); components use no raw colours. `test/contrast.test.ts` computes WCAG ratios from the tokens (text 4.5:1, series / lines / brand mark 3:1) for both themes.
+Designed, not mirrored from dark (Linear / Stripe / Mercury family). Dark separates surfaces by lightness; light keeps one warm off-white canvas and lifts content onto white-ish raised surfaces with quiet 1px borders, so nothing glares and nothing reads as a grey block. Text is near-black (never `#000`), every text token is WCAG AAA (>= 7:1) on bg-0..bg-4 and the tints in both themes, the orange accent is darkened for text and used as a tinted background for chips and banners, and the series palette drops yellow/cyan (they vanish on white). Control borders (`--line-ui`), the focus ring (`--focus`) and series are >= 3:1; `--border-color` is a decorative divider only. Everything is a token in `src/styles/tokens.css` (`.light` block); components use no raw colours. `test/contrast.test.ts` computes unrounded WCAG ratios from the tokens for both themes (table-driven matrix).
 
 | Token | Light | Role |
 |---|---|---|
 | `--bg-0` (`--paper`) | `#f1f0eb` | canvas |
 | `--bg-1` (`--raised`) | `#f9f8f5` | panels, header, modals |
 | `--bg-2` / `--bg-3` / `--bg-4` | `#ebeae4` / `#e4e3dc` / `#dad9d1` | inset, hover, active |
-| `--border-color` / `--bg-5` | `#d9d8d0` / `#c9c8bf` | quiet line / strong line |
-| `--fg-0` / `--fg-1` / `--fg-2` | `#1f1f1c` / `#3b3b36` / `#5a5a53` | text, secondary, muted (>=4.5:1 on bg-0..3) |
-| `--fg-primary` (orange text) | `#9a5200` | AA on canvas and on `--bg-orange` |
-| `--fg-success/error/warning/info/secondary` | `#0f6b49 #a7323f #8f4f00 #1d6670 #2b55b8` | tone text, AA on its `--bg-*` tint |
-| `--series-1..6` | `#c26a00 #2f63e0 #0a8f64 #c02ac7 #6d55e6 #0e8a96` | chart series, >=3:1 |
+| `--border-color` / `--bg-5` | `#d9d8d0` / `#c9c8bf` | decorative divider / strong line |
+| `--fg-0` / `--fg-1` / `--fg-2` | `#1f1f1c` / `#2d2d29` / `#41413b` | text, secondary, muted (>= 7:1 on bg-0..4) |
+| `--fg-3` = `--line-ui` | `#73726b` | control borders, chrome (>= 3:1), never text |
+| `--focus` = `--border-color-primary` | `#a85a00` | focus ring and resting primary border (>= 3.5:1 on bg-0..4 and tints) |
+| `--fg-primary` (orange text) | `#683300` | AAA on canvas and on `--bg-orange` |
+| `--fg-success/error/warning/info/secondary/violet` | `#064831 #791925 #643300 #104851 #173c89 #482481` | tone text, AAA on surfaces and its `--bg-*` tint |
+| `--series-1..16` | see tokens.css | chart series, >= 3:1 on bg-0/bg-1 |
 | `--brand-safe` | `#0a7a43` (dark: `#12ff80`) | Safe mark |
-| `--shadow-float` | `0 1px 2px / 0 6px 16px` at 6-7% ink | popovers only; cards use borders |
+| `--shadow-sm` / `--shadow-float` | `0 2px 8px` / `0 1px 2px, 0 6px 16px` at 6-8% warm ink | panels / popovers |
 
 ## 0.6 wallet
 

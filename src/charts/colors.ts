@@ -1,6 +1,7 @@
 /** Resolved (canvas-parseable) theme colours for uPlot, which takes no CSS variables.
  *  Read fresh from the live tokens on every call, so a theme switch is picked up at once. */
 export interface ThemeColors {
+  fg0: string;
   fg2: string;
   bg1: string;
   bg2: string;
@@ -45,6 +46,7 @@ export function chartColors(): ThemeColors {
   const s = getComputedStyle(document.documentElement);
   const get = (name: string) => parseColor(s.getPropertyValue(name));
   return {
+    fg0: get('--fg-0'),
     fg2: get('--fg-2'),
     bg1: get('--bg-1'),
     bg2: get('--bg-2'),

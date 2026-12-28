@@ -38,43 +38,67 @@ function resolve(v: string, vars: Record<string, string>): RGBA {
   if (rgb) return [+rgb[1], +rgb[2], +rgb[3], rgb[4] ? +rgb[4] / 100 : 1];
   const mix = v.match(/^color-mix\(in srgb,\s*(.+?)\s+([\d.]+)%,\s*(.+)\)$/);
   if (mix) {
-    const a = resolve(mix[1], vars), b = resolve(mix[3], vars), p = +mix[2] / 100;
-    return [a[0] * p + b[0] * (1 - p), a[1] * p + b[1] * (1 - p), a[2] * p + b[2] * (1 - p), 1];
+    // premultiplied alpha, as CSS does
+    const x = resolve(mix[1], vars), y = resolve(mix[3], vars), p = +mix[2] / 100;
+    const a = x[3] * p + y[3] * (1 - p);
+    const c = (i: number) => (x[i] * x[3] * p + y[i] * y[3] * (1 - p)) / a;
+    return [c(0), c(1), c(2), a];
   }
+  if (v === 'transparent') return [0, 0, 0, 0];
   throw new Error(`cannot resolve ${v}`);
 }
 const over = (c: RGBA, bg: number[]): number[] => [0, 1, 2].map((i) => c[i] * c[3] + bg[i] * (1 - c[3]));
 const lum = (c: number[]) => c.reduce((s, x, i) => { x /= 255; return s + (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4) * [0.2126, 0.7152, 0.0722][i]; }, 0);
+/** `bg` is a token, or `--glass@--bg-2` = a translucent token painted over another surface (default --bg-0). */
 function ratio(vars: Record<string, string>, fg: string, bg: string): number {
-  const b = over(resolve(`var(${bg})`, vars), [255, 255, 255]);
+  const [top, under = '--bg-0'] = bg.split('@');
+  const b = over(resolve(`var(${top})`, vars), over(resolve(`var(${under})`, vars), [255, 255, 255]));
   const f = over(resolve(`var(${fg})`, vars), b);
   const [hi, lo] = [lum(f), lum(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
 }
 
-for (const [name, vars] of Object.entries({ dark, light })) {
-  test(`${name}: body and muted text >= 4.5:1 on every surface`, () => {
-    for (const fg of ['--fg-0', '--fg-1', '--fg-2'])
-      for (const bg of ['--bg-0', '--bg-1', '--bg-2', '--bg-3'])
-        expect(ratio(vars, fg, bg), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+// WCAG AAA, unrounded: text >= 7, non-text (control borders, focus, series, brand mark) >= 3, on every surface it can sit on.
+const SURF = ['--bg-0', '--bg-1', '--bg-2', '--bg-3', '--bg-4', '--glass', '--glass@--bg-2'];
+const TINT = ['--bg-green', '--bg-red', '--bg-orange', '--bg-blue'];
+const TEXT = ['--fg-0', '--fg-1', '--fg-2', '--fg-3-text', '--chart-text', '--fg-success', '--fg-error', '--fg-warning', '--fg-info', '--fg-violet', '--fg-primary', '--fg-secondary'];
+const SERIES = Array.from({ length: 16 }, (_, i) => `--series-${i + 1}`);
+/** [min ratio, foregrounds, backgrounds] */
+const MATRIX: [number, string[], string[]][] = [
+  [7, TEXT, [...SURF, ...TINT]],
+  [7, ['--fg-0', '--chart-text'], ['--bg-1', '--bg-2']], // axis chip text (charts/uplot/tags.ts): neutral fill, never the series colour
+  [7, ['--black'], ['--primary']],
+  [7, ['--white'], ['--red-solid']],
+  [7, ['--wallet-tile-fg'], ['--wallet-tile-bg']],
+  [3, ['--line-ui', '--focus', '--border-color-primary', '--fg-3'], [...SURF, ...TINT]],
+  [3, [...SERIES, '--brand-safe', '--focus'], ['--bg-0', '--bg-1']], // chip stripe / rule colours (the raw --primary swatch is not one: 2.1:1 on light)
+];
+for (const [name, vars] of Object.entries({ dark, light }))
+  test(`${name}: AAA contrast matrix`, () => {
+    for (const [min, fgs, bgs] of MATRIX)
+      for (const fg of fgs) for (const bg of bgs) expect(ratio(vars, fg, bg), `${fg} on ${bg}`).toBeGreaterThanOrEqual(min);
   });
-  test(`${name}: tone text >= 4.5:1 on surfaces and on its own tint`, () => {
-    const tints: Record<string, string> = { '--fg-success': '--bg-green', '--fg-error': '--bg-red', '--fg-secondary': '--bg-blue', '--fg-primary': '--bg-orange', '--fg-warning': '--bg-orange' };
-    for (const fg of ['--fg-success', '--fg-error', '--fg-warning', '--fg-primary', '--fg-secondary', '--fg-info'])
-      for (const bg of ['--bg-0', '--bg-1', '--bg-2']) expect(ratio(vars, fg, bg), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
-    for (const [fg, bg] of Object.entries(tints)) expect(ratio(vars, fg, bg), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
-  });
-  test(`${name}: series, brand mark and UI lines >= 3:1 on the canvas and raised surfaces`, () => {
-    for (const i of [1, 2, 3, 4, 5, 6])
-      for (const bg of ['--bg-0', '--bg-1']) expect(ratio(vars, `--series-${i}`, bg), `series-${i} on ${bg}`).toBeGreaterThanOrEqual(3);
-    expect(ratio(vars, '--line-ui', '--bg-0')).toBeGreaterThanOrEqual(3);
-    for (const bg of ['--bg-0', '--bg-1', '--bg-2']) expect(ratio(vars, '--line-ui', bg), `ProgressSteps missing segment (.progress-pending base, --line-ui) on ${bg}`).toBeGreaterThanOrEqual(3);
-    expect(ratio(vars, '--brand-safe', '--bg-0')).toBeGreaterThanOrEqual(3);
-  });
-}
 test('light canvas is a soft stone off-white (no glare), raised surfaces are lighter than the canvas', () => {
   expect(light['--paper']).toMatch(/^#(e[c-f]|f[0-4])/i);
   expect(light['--paper']).not.toMatch(/^#f(a|b|c|d|e|f)/i);
   const [c, r] = [resolve('var(--bg-0)', light), resolve('var(--bg-1)', light)];
   expect(lum(r.slice(0, 3))).toBeGreaterThan(lum(c.slice(0, 3)));
+});
+test('overlay surfaces (floating panel, select popover, modal card, footer sheet) draw the 3:1 --line-ui boundary, never --border-color', () => {
+  const src = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+  expect(src('styles/tailwind.preset.js')).toMatch(/'\.floating-panel': \{[^}]*border: '1px solid var\(--line-ui\)'/);
+  for (const [f, re] of [['ui/Select.tsx', /fixed z-dropdown[^"]*border border-line /], ['ui/BaseModal.tsx', /'surface fixed [^']*border border-line /], ['layout/Footer.tsx', /absolute bottom-full[^"]*border border-line /]] as const)
+    expect(src(f), f).toMatch(re);
+  for (const [name, vars] of Object.entries({ dark, light })) for (const s of SURF) expect(ratio(vars, '--line-ui', s), `${name} --line-ui on ${s}`).toBeGreaterThanOrEqual(3);
+});
+test('every text-* utility the preset overrides is AAA on bg-0..bg-4 (both themes), and no raw fill colour can fall through as text', async () => {
+  // @ts-expect-error plain JS preset, no declaration file
+  const { default: preset } = (await import('../src/styles/tailwind.preset.js')) as { default: { theme: { extend: unknown } } };
+  const ext = preset.theme.extend as { textColor: Record<string, string>; colors: Record<string, string> };
+  for (const [key, v] of Object.entries(ext.textColor)) {
+    const tok = v.match(/^var\((--[\w-]+)\)$/)![1]!;
+    for (const [name, vars] of Object.entries({ dark, light })) for (const bg of SURF.slice(0, 5)) expect(ratio(vars, tok, bg), `${name} text-${key} (${tok}) on ${bg}`).toBeGreaterThanOrEqual(7);
+  }
+  // The swatch colours that read as text somewhere (sentiment / brand / OEV) must each be remapped to an fg-* token.
+  for (const k of ['primary', 'secondary', 'oev', 'green', 'red', 'destructive']) expect(ext.textColor, `text-${k}`).toHaveProperty(k);
 });

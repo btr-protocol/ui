@@ -1,11 +1,11 @@
 /**
- * Canvas overlay plugin: crosshair lines and axis chips, last-value tags with a dashed rule, and generic
+ * Canvas overlay plugin: crosshair lines and axis chips, last-value tags with a short tick, and generic
  * price lines. Drawn on `hooks.draw` in device pixels; positions come from uPlot's own scales.
  */
 import type uPlot from 'uplot';
 import { uplotLib } from './lib';
 import { timeLabel } from '../../lib/chart';
-import { colors, DASH, font } from './theme';
+import { axisChips, CHIP, colors, DASH, font } from './theme';
 
 export type LineStyle = 'solid' | 'dashed' | 'dotted';
 
@@ -28,7 +28,7 @@ export interface PriceLine {
 export interface TagsOpts {
   /** Formats the value chips and the last-value tags. */
   fmt: (v: number) => string;
-  /** Series whose last value gets a chip on the value axis and a dashed rule (never stacked or hidden series). */
+  /** Series whose last value gets a chip on the value axis and a tick at its level (never stacked or hidden series). */
   last?: { idx: number; color: string }[];
   /** Price lines, read at each draw: change them and call `Plot.redraw()` or `u.redraw(false, false)`. */
   lines?: () => readonly PriceLine[];
@@ -120,15 +120,22 @@ export function tags(o: TagsOpts): uPlot.Plugin {
   const timeChip = o.timeChip ?? true;
   const valueChip = o.valueChip ?? true;
 
-  const chip = (ctx: CanvasRenderingContext2D, text: string, x: number, y: number, fill: string, ink: string, pr: number, align: 'left' | 'center') => {
-    const pad = 3 * pr;
-    const w = textWidth(ctx, text) + pad * 2;
-    const h = 14 * pr;
+  /** An opaque chip: neutral fill, `ink` text. A `stripe` colour (a series) is a 3px bar on its left edge, so the
+   *  colour carries identity (>= 3:1 as a graphic) and never the text (>= 7:1 on the neutral fill). */
+  const chip = (ctx: CanvasRenderingContext2D, text: string, x: number, y: number, fill: string, ink: string, pr: number, align: 'left' | 'center', stripe?: string) => {
+    const pad = CHIP.pad * pr;
+    const bar = stripe ? CHIP.stripe * pr : 0;
+    const w = textWidth(ctx, text) + pad * 2 + bar;
+    const h = CHIP.h * pr;
     const x0 = align === 'center' ? x - w / 2 : x;
     ctx.fillStyle = fill;
     ctx.fillRect(x0, y - h / 2, w, h);
+    if (stripe) {
+      ctx.fillStyle = stripe;
+      ctx.fillRect(x0, y - h / 2, bar, h);
+    }
     ctx.fillStyle = ink;
-    ctx.fillText(text, x0 + pad, y);
+    ctx.fillText(text, x0 + bar + pad, y);
   };
 
   const seg = (ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, color: string, width: number, style: LineStyle, pr: number) => {
@@ -142,6 +149,30 @@ export function tags(o: TagsOpts): uPlot.Plugin {
   };
   const rule = (ctx: CanvasRenderingContext2D, x0: number, x1: number, y: number, color: string, width: number, style: LineStyle, pr: number) =>
     seg(ctx, x0, y, x1, y, color, width, style, pr);
+  /** Chip centres (device px) of `items`, pushed apart so no two overlap. */
+  const stackY = (u: uPlot, items: { value: number }[], pr: number) =>
+    nudge(items.map((it) => u.valToPos(it.value, scale, true)), CHIP.h * pr, u.bbox.top, u.bbox.top + u.bbox.height);
+  /** Value-axis chips for `items`. */
+  const chipStack = (u: uPlot, items: { value: number; text: string; color: string }[], c: ReturnType<typeof colors>, pr: number) => {
+    const ys = stackY(u, items, pr);
+    const x = u.bbox.left + u.bbox.width + CHIP.gap * pr;
+    items.forEach((it, k) => chip(u.ctx, it.text, x, ys[k]!, c.bg1, c.fg0, pr, 'left', it.color));
+  };
+
+  /** The `last` series with a value inside the plot, and its level (device px). */
+  const lastItems = (u: uPlot) => {
+    const { top, height } = u.bbox;
+    const out: { value: number; text: string; color: string; y: number }[] = [];
+    for (const s of o.last ?? []) {
+      // A series the reader hid has no reading to tag.
+      if (u.series[s.idx]?.show === false) continue;
+      const v = lastValue((u.data[s.idx] ?? []) as ArrayLike<number | null>);
+      if (v == null) continue;
+      const y = u.valToPos(v, scale, true);
+      if (Number.isFinite(y) && y >= top && y <= top + height) out.push({ value: v, text: o.fmt(v), color: s.color, y });
+    }
+    return out;
+  };
 
   const drawTags = (u: uPlot) => {
     const { ctx } = u;
@@ -162,23 +193,16 @@ export function tags(o: TagsOpts): uPlot.Plugin {
       if (l.caption) {
         const w = textWidth(ctx, l.caption);
         const x = l.captionSide === 'right' ? right - w - 4 * pr : left + 4 * pr;
-        ctx.fillStyle = l.color;
+        ctx.fillStyle = c.chartText; // neutral: series colours fail 7:1 as text; the rule above carries the colour
         ctx.fillText(l.caption, x, y - 8 * pr);
       }
       const tag = l.axisTag === true ? o.fmt(l.value) : l.axisTag || null;
-      if (tag) chip(ctx, tag, right + 2 * pr, y, l.color, c.bg1, pr, 'left');
+      if (tag) chip(ctx, tag, right + CHIP.gap * pr, y, c.bg1, c.fg0, pr, 'left', l.color);
     }
 
-    for (const s of o.last ?? []) {
-      // A series the reader hid has no reading to tag.
-      if (u.series[s.idx]?.show === false) continue;
-      const v = lastValue(u.data[s.idx] as ArrayLike<number | null>);
-      if (v == null) continue;
-      const y = u.valToPos(v, scale, true);
-      if (!Number.isFinite(y) || y < top || y > bottom) continue;
-      rule(ctx, left, right, y, s.color, 1, 'dashed', pr);
-      chip(ctx, o.fmt(v), right + 2 * pr, y, s.color, c.bg1, pr, 'left');
-    }
+    const last = lastItems(u);
+    for (const it of last) rule(ctx, right - 8 * pr, right, it.y, it.color, 2, 'solid', pr);
+    chipStack(u, last, c, pr);
     ctx.restore();
   };
 
@@ -226,18 +250,20 @@ export function tags(o: TagsOpts): uPlot.Plugin {
     const y = top + u.cursor.top * pr;
     if (own && hLine) rule(ctx, left, right, y, c.crosshair, 1, 'dashed', pr);
     if (o.bucket) {
-      if (i >= 0) {
-        const items = o.bucket(u, i);
-        const ys = nudge(items.map((it) => u.valToPos(it.value, scale, true)), 14 * pr, top, bottom);
-        items.forEach((it, k) => chip(ctx, it.text, right + 2 * pr, ys[k]!, it.color, c.bg1, pr, 'left'));
-      }
-    } else if (own && valueChip) chip(ctx, o.fmt(u.posToVal(u.cursor.top, scale)), right + 2 * pr, y, c.bg2, c.chartText, pr, 'left');
+      if (i >= 0) chipStack(u, o.bucket(u, i), c, pr);
+    } else if (own && valueChip) chip(ctx, o.fmt(u.posToVal(u.cursor.top, scale)), right + CHIP.gap * pr, y, c.bg2, c.chartText, pr, 'left');
     ctx.restore();
   };
 
   return {
     hooks: {
       init: (u: uPlot) => {
+        axisChips.set(u, () => {
+          const pr = uplotLib()?.pxRatio ?? 1;
+          const items = lastItems(u);
+          const ys = stackY(u, items, pr);
+          return items.map((it, k) => ({ text: it.text, y: (ys[k]! - u.bbox.top) / pr }));
+        });
         u.over.addEventListener('pointerenter', () => hovered.add(u));
         u.over.addEventListener('pointerleave', () => hovered.delete(u));
       },
@@ -246,6 +272,11 @@ export function tags(o: TagsOpts): uPlot.Plugin {
         drawCrosshair(u);
       },
       setCursor: drawCrosshair,
+      // New values or a toggled series move the chips without moving a scale: re-lay the axis.
+      setData: (u: uPlot) => u.redraw(false, true),
+      setSeries: (u: uPlot, _idx: number | null, opts: uPlot.Series) => {
+        if (opts.show != null) u.redraw(false, true);
+      },
     },
   };
 }

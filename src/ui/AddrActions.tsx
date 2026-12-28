@@ -8,9 +8,9 @@ import { useCopy } from '../lib/useCopy';
 import { Tooltip } from './FloatingPanel';
 import { Icon } from './Icon';
 
-// Hit area: tall, but sideways under half the row gap (gap-1 / coarse:gap-3) so neighbours never overlap.
-const HIT =
-  'relative hover:text-primary transition-colors after:absolute after:-inset-y-2 after:-inset-x-0.5 after:content-[""] coarse:after:-inset-y-3 coarse:after:-inset-x-1.5';
+// Hit area: fine pointer = glyph +2px per side (gap 4px, no overlap); coarse = a real 44x44 box per glyph (AAA 2.5.5, no
+// inline exception: these sit in table cells), so two neighbours never overlap.
+const HIT = 'hit relative coarse:min-h-11 coarse:min-w-11 coarse:justify-center hover:text-primary transition-colors';
 
 export function CopyAddressButton({
   value,
@@ -118,7 +118,7 @@ export function AddressDisplay({
   if (!value) return null;
   const label = text ?? (full ? value : shortAddr(value));
   return (
-    <span className={cn('inline-flex items-center gap-1 coarse:gap-3 align-middle', className)}>
+    <span className={cn('inline-flex items-center gap-1 align-middle', className)}>
       {name && <span className="font-medium text-fg-0">{name}</span>}
       <span className={textClassName} title={title}>
         {label}

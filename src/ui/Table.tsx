@@ -6,6 +6,8 @@
 import { SEVERITY_ICON } from '../lib/severity';
 import { openPopout } from '../lib/popout';
 import { safeHref } from '../lib/safeHref';
+import { useMedia } from '../lib/useMedia';
+import { mirrorX } from '../lib/scroll';
 import { itemAt, itemOffsets, virtualWindow } from '../lib/virtualWindow';
 import { Empty, PageState } from './Feedback';
 import { DataSpinner } from './Spinner';
@@ -22,7 +24,8 @@ import { ExpandCell } from './toolbar';
 
 export const DATA_TABLE_HEADER =
   'border-b border-border bg-bg-3 text-xs uppercase tracking-wide text-fg-1 font-semibold';
-export const DATA_TABLE_ROW = 'transition-colors hover:bg-bg-2';
+/** `--row-bg` = the row's own fill, read by the phone's sticky first cell so it stays opaque in every state (PHONE). */
+export const DATA_TABLE_ROW = 'transition-colors hover:bg-bg-2 hover:[--row-bg:var(--bg-2)]';
 /**
  * The one row-actions reveal, shared by every list/table row (notifications log, pools table).
  * The row carries Tailwind's `group`; its actions container adds this and stays hidden until the
@@ -33,7 +36,7 @@ export const ROW_ACTIONS =
   'transition-opacity hoverable:opacity-0 group-hover:opacity-100 focus-within:opacity-100';
 /** Selected row of a `selectable` table: the SelectionModal highlight (primary tint + primary text, bold so
  *  the state is never colour alone). Cells that pin their own text colour must follow it themselves. */
-export const SELECTED_ROW = 'bg-bg-primary hover:bg-bg-primary text-primary font-semibold';
+export const SELECTED_ROW = 'bg-bg-primary hover:bg-bg-primary [--row-bg:var(--bg-primary)] hover:[--row-bg:var(--bg-primary)] text-primary font-semibold';
 
 /** Roving-focus target for a row key: arrows step (clamped), Home/End jump. null = not ours. */
 export function rowNavTarget(key: string, index: number, count: number): number | null {
@@ -73,8 +76,8 @@ export const ROW_FOCUS =
 /** Phones get the desktop table: horizontal scroll (nowrap cells; `min-w-full`, not `min-w-max`, which
  *  resolves a `width:100%` column to ~1e6px), sticky first column, compact 2xs cells. */
 const PHONE =
-  'max-sm:overflow-x-auto max-sm:[&_table]:min-w-full max-sm:[&_td]:whitespace-nowrap max-sm:[&_th]:whitespace-nowrap max-sm:[&_td]:px-2 max-sm:[&_th]:px-2 ' +
-  'max-sm:[&_td:first-child]:sticky max-sm:[&_th:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_th:first-child]:left-0 max-sm:[&_td:first-child]:z-base max-sm:[&_th:first-child]:z-sticky max-sm:[&_td:first-child]:bg-bg-1 max-sm:[&_th:first-child]:bg-bg-1';
+  'max-sm:overflow-x-auto max-sm:overflow-y-hidden max-sm:[&_table]:min-w-full max-sm:[&_td]:whitespace-nowrap max-sm:[&_th]:whitespace-nowrap max-sm:[&_td]:px-2 max-sm:[&_th]:px-2 ' +
+  'max-sm:[&_td:first-child]:sticky max-sm:[&_th:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_th:first-child]:left-0 max-sm:[&_td:first-child]:z-raised max-sm:[&_th:first-child]:z-sticky max-sm:[&_td:first-child]:bg-[var(--row-bg,var(--bg-1))] max-sm:[&_th:first-child]:bg-bg-3';
 /** THE figure-cell style (see `TableColumn.numeric`): monospace tabular digits so a column of
  *  figures lines up digit by digit; no size of its own, it shares the row's one size. */
 export const NUMERIC_CELL = 'font-numeric tabular-nums whitespace-nowrap';
@@ -253,6 +256,8 @@ export interface TableProps<Row> {
   searchable?: boolean;
   /** A click on a body or pinned row; the event carries the modifiers (Alt-click = show only this series). */
   onRowClick?: (row: Row, e: MouseEvent) => void;
+  /** Rows that act on `onRowClick` (default: all). A row it rejects (pinned total, disabled) is not a click target: no pointer cursor, no tab stop, no click. */
+  clickable?: (row: Row) => boolean;
   /** Makes rows selectable (master list): click / Enter / Space call it; ArrowUp/Down/Home/End move
    *  focus (roving tabindex); the row carries `aria-selected` and the `SELECTED_ROW` style. */
   onSelect?: (row: Row, key: string) => void;
@@ -285,7 +290,8 @@ export interface TableProps<Row> {
   /** Virtual window for unbounded feeds - fixed row height, max body height. */
   virtual?: {
     rowHeight?: number;
-    maxHeight?: number;
+    /** Body height cap: px, or any CSS length (`'100%'`, `'calc(100dvh - 12rem)'`) so a pane can fill; default 420. */
+    maxHeight?: number | string;
     overscan?: number;
     hasMore?: boolean;
     loadingMore?: boolean;
@@ -494,7 +500,7 @@ function DayRow({
     <tr id={id} aria-hidden="true" style={{ height: DAY_ROW_H }}>
       <td
         colSpan={cols}
-        // Exempt from the phone first-column rule in PHONE (sticky, bg-bg-1): a day row keeps its own band.
+        // Exempt from the phone first-column rule in PHONE (sticky, --row-bg): a day row keeps its own band.
         className="bg-bg-2 max-sm:!static max-sm:!bg-bg-2 px-3 text-left align-middle text-2xs font-normal uppercase tracking-wide text-fg-3"
       >
         {/* Pinned to the scroller's left edge: the full-width row scrolls sideways on a phone, and its
@@ -519,6 +525,7 @@ export function Table<Row>({
   searchPlaceholder = 'Search…',
   searchable = true,
   onRowClick,
+  clickable,
   onSelect,
   selectedKey = null,
   noHeader = false,
@@ -544,9 +551,15 @@ export function Table<Row>({
   const { sortKey, sortDir, toggleSort } = useTableSort(initialSort);
   // Virtual window - only when virtual prop set
   const isVirtual = !!virtual;
-  const rowH = virtual?.rowHeight ?? (compact ? COMPACT_ROW_H : VIRTUAL_ROW_H);
-  const MAX_BODY_H = virtual?.maxHeight ?? 420;
+  // A finger needs 44px rows (kit.css does the same for plain rows with a control, `tr:has(...)`): the window's height model follows.
+  const coarse = useMedia('(pointer: coarse)');
+  const rowH = Math.max(virtual?.rowHeight ?? (compact ? COMPACT_ROW_H : VIRTUAL_ROW_H), coarse ? 44 : 0);
+  const maxH = virtual?.maxHeight ?? 420;
+  // The window needs px: a number is used as is, a CSS length is measured off the body (below).
+  const [paneH, setPaneH] = useState(420);
+  const MAX_BODY_H = typeof maxH === 'number' ? maxH : paneH;
   const [scrollTop, setScrollTop] = useState(0);
+  const mirror = useRef(mirrorX()).current;
   const bodyRef = useRef<HTMLDivElement>(null);
   const headRef = useRef<HTMLTableElement>(null);
   const headWrapRef = useRef<HTMLDivElement>(null);
@@ -576,31 +589,54 @@ export function Table<Row>({
   useEffect(() => {
     if (!virtual?.loadingMore) pageRef.current = false;
   }, [virtual?.loadingMore]);
+  // Geometry is measured once per frame (rAF) when the pane's WIDTH changes (ResizeObserver: window resize, a
+  // scrollbar appearing, fonts settling) or the columns / rows change; an unchanged result sets no state.
+  const measure = useRef<() => void>();
+  measure.current = () => {
+    const body = bodyRef.current;
+    if (body) setSbGutter(body.offsetWidth - body.clientWidth);
+    const ths = headRef.current?.querySelectorAll('th:not([aria-hidden])');
+    if (!ths?.length) return;
+    const w = Array.from(ths).map((th) => (th as HTMLElement).offsetWidth);
+    // Phone: the body pans sideways, so a column is as wide as its widest rendered cell, not its
+    // header (pills and figures wider than the header overlapped the next column).
+    const phone = !!globalThis.matchMedia?.('(max-width: 639.98px)').matches;
+    setHeadFixed(phone);
+    if (phone) {
+      for (const tr of Array.from(body?.querySelectorAll('tbody tr') ?? []).slice(0, 40)) {
+        const tds = (tr as HTMLTableRowElement).cells;
+        if (tds.length !== w.length) continue;
+        for (let i = 0; i < w.length; i++) w[i] = Math.max(w[i]!, tds[i]!.scrollWidth);
+      }
+    }
+    setColW((cur) => (cur.length === w.length && cur.every((x, i) => x === w[i]) ? cur : w));
+  };
+  const raf = useRef(0);
+  const schedule = () => {
+    cancelAnimationFrame(raf.current);
+    raf.current = requestAnimationFrame(() => measure.current?.());
+  };
   useEffect(() => {
     if (!isVirtual) return;
-    const sync = () => {
-      const body = bodyRef.current;
-      if (body) setSbGutter(body.offsetWidth - body.clientWidth);
-      const ths = headRef.current?.querySelectorAll('th:not([aria-hidden])');
-      if (!ths?.length) return;
-      const w = Array.from(ths).map((th) => (th as HTMLElement).offsetWidth);
-      // Phone: the body pans sideways, so a column is as wide as its widest rendered cell, not its
-      // header (pills and figures wider than the header overlapped the next column).
-      const phone = !!globalThis.matchMedia?.('(max-width: 639.98px)').matches;
-      setHeadFixed(phone);
-      if (phone) {
-        for (const tr of Array.from(body?.querySelectorAll('tbody tr') ?? []).slice(0, 40)) {
-          const tds = (tr as HTMLTableRowElement).cells;
-          if (tds.length !== w.length) continue;
-          for (let i = 0; i < w.length; i++) w[i] = Math.max(w[i]!, tds[i]!.scrollWidth);
-        }
+    const body = bodyRef.current;
+    if (!body) return;
+    let w = -1;
+    const ro = new ResizeObserver(() => {
+      if (typeof maxH !== 'number') setPaneH(body.clientHeight);
+      if (body.clientWidth !== w) {
+        w = body.clientWidth;
+        schedule();
       }
-      setColW((cur) => (cur.length === w.length && cur.every((x, i) => x === w[i]) ? cur : w));
+    });
+    ro.observe(body);
+    return () => {
+      ro.disconnect();
+      cancelAnimationFrame(raf.current);
     };
-    sync();
-    window.addEventListener('resize', sync);
-    return () => window.removeEventListener('resize', sync);
-  }, [isVirtual, columns, data, sbGutter]);
+  }, [isVirtual, maxH]);
+  useEffect(() => {
+    if (isVirtual) schedule();
+  }, [isVirtual, columns, data]);
 
   const filtered = useMemo(() => {
     if (!query.trim()) return data;
@@ -695,7 +731,7 @@ export function Table<Row>({
             if (e.target !== el) return;
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
-              onSelect(row, key);
+              el.click();
               return;
             }
             const rows = Array.from(el.parentElement?.querySelectorAll<HTMLElement>(':scope > [data-row]') ?? []);
@@ -707,9 +743,22 @@ export function Table<Row>({
           },
         } as const)
       : {};
+  const canClick = (row: Row) => !!onRowClick && (clickable?.(row) ?? true);
+  /** A click-only row is keyboard-reachable: one tab stop, Enter / Space re-fire it as a real click. */
+  const clickProps = (row: Row) =>
+    canClick(row) && !selectable
+      ? ({
+          tabIndex: 0,
+          onKeyDown: (e: KeyboardEvent) => {
+            if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+            e.preventDefault();
+            (e.currentTarget as HTMLElement).click();
+          },
+        } as const)
+      : {};
   const pick = (row: Row, key: string, e: MouseEvent) => {
     onSelect?.(row, key);
-    onRowClick?.(row, e);
+    if (canClick(row)) onRowClick?.(row, e);
   };
   const tableRole = selectable ? ({ role: 'grid', 'aria-label': title } as const) : {};
 
@@ -762,15 +811,16 @@ export function Table<Row>({
   const pinnedRows = pinned?.map((row, idx) => (
     <tr
       key={rowKey(row, idx)}
+      {...clickProps(row)}
       {...rowProps?.(row)}
       className={cn(
         TABLE_ROW_BORDER,
-        'bg-bg-2 font-semibold',
-        rowProps && ROW_FOCUS,
-        onRowClick && 'cursor-pointer',
+        'bg-bg-2 [--row-bg:var(--bg-2)] font-semibold',
+        (rowProps || canClick(row)) && ROW_FOCUS,
+        canClick(row) && 'cursor-pointer',
         rowClassName?.(row),
       )}
-      onClick={onRowClick && ((e) => onRowClick(row, e))}
+      onClick={canClick(row) ? (e) => onRowClick!(row, e) : undefined}
     >
       <BodyCells columns={columns} row={row} compact={compact} />
     </tr>
@@ -795,18 +845,14 @@ export function Table<Row>({
           <DataSpinner label={loadingTitle} className="py-8" />
         ) : isVirtual ? (
           (() => {
-            const win = virtualWindow(
-              viewScrollTop,
-              MAX_BODY_H,
-              body.offsets,
-              virtual?.overscan ?? 8,
-            );
+            const overscan = virtual?.overscan ?? 8;
+            const win = virtualWindow(viewScrollTop, MAX_BODY_H, body.offsets, overscan);
             const view = body.items.slice(win.start, win.end);
             return (
               <div className={desktop}>
                 {/* The body is the ONE horizontal scroller (phone); the head clips and follows its
                     scrollLeft, so the two never drift apart and the wrapper never scrolls on its own. */}
-                <div ref={headWrapRef} className="overflow-hidden">
+                <div ref={headWrapRef} className="overflow-hidden" onScroll={() => mirror(headWrapRef.current, bodyRef.current)}>
                   <table ref={headRef} className={cn(TABLE_BASE, headFixed && 'table-fixed')}>
                     {/* Phone: the head takes the body's measured widths, so the two stay column-true. */}
                     {headFixed && colW.length === columns.length && (
@@ -822,11 +868,13 @@ export function Table<Row>({
                 <div
                   ref={bodyRef}
                   className="table-scroll overflow-y-auto [scrollbar-gutter:stable]"
-                  style={{ maxHeight: MAX_BODY_H }}
+                  style={{ maxHeight: maxH }}
                   onScroll={(e) => {
                     const el = e.target as HTMLDivElement;
-                    setScrollTop(el.scrollTop);
-                    if (headWrapRef.current) headWrapRef.current.scrollLeft = el.scrollLeft;
+                    // Re-render only when the rendered window moves, not on every scroll event.
+                    const next = virtualWindow(el.scrollTop, MAX_BODY_H, body.offsets, overscan);
+                    if (next.start !== win.start || next.end !== win.end) setScrollTop(el.scrollTop);
+                    mirror(el, headWrapRef.current, true);
                     const maybe = virtual?.onLoadMore;
                     if (maybe && virtual?.hasMore && !virtual?.loadingMore && !pageRef.current) {
                       const at = itemAt(body.offsets, el.scrollTop + el.clientHeight);
@@ -878,6 +926,7 @@ export function Table<Row>({
                             return (
                               <tr
                                 key={key}
+                                {...clickProps(row)}
                                 {...rowProps?.(row)}
                                 {...selProps(row, key)}
                                 aria-describedby={item.describedBy}
@@ -885,8 +934,8 @@ export function Table<Row>({
                                 className={cn(
                                   TABLE_ROW_BORDER,
                                   DATA_TABLE_ROW,
-                                  (rowProps || selectable) && ROW_FOCUS,
-                                  (onRowClick || selectable) && 'cursor-pointer',
+                                  (rowProps || selectable || canClick(row)) && ROW_FOCUS,
+                                  (canClick(row) || selectable) && 'cursor-pointer',
                                   key === selectedKey && SELECTED_ROW,
                                   rowClassName?.(row),
                                 )}
@@ -937,11 +986,11 @@ export function Table<Row>({
             >
               <table data-table={variant} {...tableRole} className={TABLE_BASE}>
                 {/* The header and the pinned rows are one sticky group: the Total stays directly under the column header. */}
-                <thead className={noHeader ? 'sr-only' : 'sticky top-0 z-raised'}>
+                <thead className={noHeader ? 'sr-only' : 'sticky top-0 z-sticky'}>
                   {head}
                   {!noHeader && pinnedRows}
                 </thead>
-                {noHeader && pinned && pinned.length > 0 && <tbody className="sticky top-0 z-raised">{pinnedRows}</tbody>}
+                {noHeader && pinned && pinned.length > 0 && <tbody className="sticky top-0 z-sticky">{pinnedRows}</tbody>}
                 <tbody>
                   {sorted.length === 0 ? (
                     <tr>
@@ -955,13 +1004,14 @@ export function Table<Row>({
                       return (
                         <tr
                           key={key}
+                          {...clickProps(row)}
                           {...rowProps?.(row)}
                           {...selProps(row, key)}
                           className={cn(
                             TABLE_ROW_BORDER,
                             DATA_TABLE_ROW,
-                            (rowProps || selectable) && ROW_FOCUS,
-                            (onRowClick || selectable) && 'cursor-pointer',
+                            (rowProps || selectable || canClick(row)) && ROW_FOCUS,
+                            (canClick(row) || selectable) && 'cursor-pointer',
                             key === selectedKey && SELECTED_ROW,
                             rowClassName?.(row),
                           )}

@@ -92,7 +92,7 @@ describe('InfoTip with focusable content', () => {
     await page.waitForTimeout(150);
     expect(await panels(page)).toBe(0);
     await page.keyboard.press('Escape');
-    await page.waitForTimeout(100);
+    await page.waitForFunction(() => document.querySelector('#state')?.textContent === 'closed', undefined, { timeout: 5000 });
     expect(await state(page)).toBe('closed');
     await page.close();
   });
@@ -100,7 +100,7 @@ describe('InfoTip with focusable content', () => {
   test('with no box open Escape still closes the modal at once', async () => {
     const page = await open();
     await page.keyboard.press('Escape');
-    await page.waitForTimeout(100);
+    await page.waitForFunction(() => document.querySelector('#state')?.textContent === 'closed', undefined, { timeout: 5000 });
     expect(await state(page)).toBe('closed');
     await page.close();
   });
@@ -203,5 +203,64 @@ describe('text-only InfoTip keeps its plain toggle', () => {
     expect(await page.evaluate(() => (window as unknown as { dp: boolean }).dp)).toBe(false);
     expect(await on(page, 'button[aria-label="Plain"]')).toBe(true);
     await page.close();
+  });
+});
+
+// Same-element hits: a neighbour's pad must never steal the click at a control's own centre.
+const selfHits = (page: Page, sels: string[]) =>
+  page.evaluate((ss) => ss.map((s) => {
+    const el = document.querySelector(s)!;
+    const r = el.getBoundingClientRect();
+    return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === el;
+  }), sels);
+
+describe('hit pad (AAA 2.5.5)', () => {
+  test('fine pointer: stacked InfoTips 20px apart and copy/explorer each hit themselves', async () => {
+    const page = await open();
+    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(false);
+    const sels = ['button[aria-label="Stack A"]', 'button[aria-label="Stack B"]', 'button[aria-label="Copy address"]', 'button[aria-label^="View address"]'];
+    expect(await selfHits(page, sels)).toEqual([true, true, true, true]);
+    // Box edges: 1px inside is the control itself; 1px outside never lands on a neighbour (the pad is <= 2px per side);
+    // 4px outside is past the pad. Stack A sits 20px above Stack B, the copy / explorer pair 4px apart.
+    const probe = await page.evaluate((ss) => {
+      const els = ss.map((s) => document.querySelector(s)!);
+      const at = (x: number, y: number) => document.elementFromPoint(x, y);
+      return els.map((el) => {
+        const r = el.getBoundingClientRect();
+        const cx = r.x + r.width / 2;
+        const cy = r.y + r.height / 2;
+        const foreign = (x: number, y: number) => { const t = at(x, y); return !!t && t !== el && els.includes(t as Element); };
+        return {
+          inside: [at(cx, r.top + 1), at(cx, r.bottom - 1), at(r.left + 1, cy), at(r.right - 1, cy)].every((t) => t === el),
+          outside1: [foreign(cx, r.top - 1), foreign(cx, r.bottom + 1), foreign(r.left - 1, cy), foreign(r.right + 1, cy)].some(Boolean),
+          outside4: [at(cx, r.top - 4), at(cx, r.bottom + 4), at(r.left - 4, cy), at(r.right + 4, cy)].some((t) => t === el),
+        };
+      });
+    }, sels);
+    expect(probe.map((p) => p.inside)).toEqual([true, true, true, true]);
+    expect(probe.map((p) => p.outside1)).toEqual([false, false, false, false]);
+    expect(probe.map((p) => p.outside4)).toEqual([false, false, false, false]);
+    await page.close();
+  });
+
+  test('coarse pointer: a lone InfoTip pads to >= 44x44 without moving', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 800, height: 600 }, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    await page.goto(`file://${join(cache, 'index.html')}`);
+    await page.waitForSelector('#modal');
+    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+    const m = await page.evaluate(() => {
+      const b = document.querySelector('button[aria-label="Plain"]') as HTMLElement;
+      const a = getComputedStyle(b, '::after');
+      return { h: parseFloat(a.height), w: parseFloat(a.width), bh: b.getBoundingClientRect().height };
+    });
+    expect(m.h).toBeGreaterThanOrEqual(44);
+    expect(m.w).toBeGreaterThanOrEqual(44);
+    expect(m.bh).toBeLessThan(44);
+    // Compiled order: the coarse rule follows the base rule, so a 40px control pads to exactly 44, not box + 16.
+    const tall = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('button[aria-label="Tall"]')!, '::after').height));
+    expect(tall).toBe(44);
+    expect(m.h).toBe(44);
+    await ctx.close();
   });
 });

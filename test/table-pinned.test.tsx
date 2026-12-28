@@ -22,7 +22,7 @@ const pinned: Row[] = [
 
 test('pinned rows sit in the sticky header group, directly under the column header', () => {
   const html = render(<Table columns={columns} data={data} rowKey={key} pinned={pinned} />);
-  expect(html).toContain('<thead class="sticky top-0 z-raised">');
+  expect(html).toContain('<thead class="sticky top-0 z-sticky">');
   const head = html.slice(html.indexOf('<thead'), html.indexOf('</thead>'));
   expect(head).toContain('Total');
   expect(head.indexOf('value')).toBeLessThan(head.indexOf('Total'));
@@ -39,14 +39,14 @@ test('Selected renders directly below Total, in the same sticky block, before th
 
 test('no pinned rows: the header is still sticky, no pinned block', () => {
   const html = render(<Table columns={columns} data={data} rowKey={key} />);
-  expect(html).toContain('<thead class="sticky top-0 z-raised">');
+  expect(html).toContain('<thead class="sticky top-0 z-sticky">');
   expect(html).not.toContain('Total');
 });
 
 test('noHeader with pinned rows: the pinned block is its own sticky body, the header stays sr-only', () => {
   const html = render(<Table columns={columns} data={data} rowKey={key} noHeader pinned={pinned} />);
   expect(html).toContain('<thead class="sr-only">');
-  expect(html).toContain('<tbody class="sticky top-0 z-raised">');
+  expect(html).toContain('<tbody class="sticky top-0 z-sticky">');
   expect(html.indexOf('Total')).toBeLessThan(html.indexOf('<tbody>'));
 });
 

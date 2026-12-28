@@ -27,9 +27,9 @@ interface ChartShellProps {
 const watermarkSize = (title: string) =>
   `clamp(0.625rem, calc((100cqw - 5.25rem) / ${0.6 * Math.max(title.length, 1)}), 3.75rem)`;
 
-/** The colour key of a legend or readout row: one square, the same size everywhere. */
+/** The colour key of a legend or readout row: one square, the same size everywhere. `data-sw` = the part a linked-row fade dims (text never fades). */
 export function Swatch({ color }: { color?: string }) {
-  return <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-[2px]" style={{ background: color }} />;
+  return <span aria-hidden="true" data-sw className="h-2 w-2 shrink-0 rounded-[2px]" style={{ background: color }} />;
 }
 
 export function ChartHeader({ title, className }: { title: string; className?: string }) {
@@ -68,8 +68,8 @@ export function ChartShell({
       {children}
       {title && !loading && !empty && (
         <div
-          // Hidden on phones: the title is already the legend heading there, and the watermark ran under it.
-          className="absolute inset-0 z-base flex max-sm:hidden items-center justify-center pointer-events-none"
+          // Dark only. Hidden on phones: the title is already the legend heading there, and the watermark ran under it.
+          className="absolute inset-0 z-base flex max-sm:hidden items-center justify-center pointer-events-none [.light_&]:hidden"
           style={watermarkBoxStyle}
         >
           <div

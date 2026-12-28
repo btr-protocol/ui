@@ -37,7 +37,8 @@ async function setup() {
   if (tw.exitCode) throw new Error(tw.stderr.toString());
   writeFileSync(join(cache, 'index.html'), '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="page.css"></head><body><script src="page.js"></script></body></html>');
   const { chromium: pw } = await import('playwright-core');
-  return pw.launch({ executablePath: exe });
+  // Classic scrollbars regardless of the OS pref (macOS flips overlay/classic with the last input device): the gutter test needs them.
+  return pw.launch({ executablePath: exe, args: ['--disable-features=OverlayScrollbar'] });
 }
 // Build + tailwind + Chromium launch take longer than bun's 5 s hook default.
 beforeAll(async () => {
@@ -67,8 +68,8 @@ async function settled(page: import('playwright-core').Page) {
   }));
 }
 
-async function open(width: number, theme = 'dark') {
-  const page = await browser!.newPage({ viewport: { width, height: 900 } });
+async function open(width: number, theme = 'dark', hasTouch = false) {
+  const page = await browser!.newPage({ viewport: { width, height: 900 }, hasTouch });
   pages.push(page);
   await page.goto(`file://${join(cache, 'index.html')}`);
   if (theme === 'light') await page.evaluate(() => document.documentElement.classList.add('light'));
@@ -115,7 +116,7 @@ for (const w of [375, 1440])
     expect(m.s.height).toBeCloseTo(m.hdr.height - m.hb, 0);
     expect(m.bl).toBe(1);
     expect(m.s.left).toBeGreaterThanOrEqual(m.seg.right - 0.5);
-    if (w !== 1440) expect(m.s.width).toBeCloseTo(40, 0);
+    if (w !== 1440) expect(m.s.width).toBeCloseTo(44, 0); // folded = 44px target (AAA 2.5.5)
   });
 
 t('Escape clears; changing the segment resets the query', async () => {
@@ -135,6 +136,10 @@ t('Escape clears; changing the segment resets the query', async () => {
 t('scrollbar gutter: header full width, columns align with the body', async () => {
   const page = await open(1440);
   await page.addStyleTag({ content: '#g ::-webkit-scrollbar { width: 15px } #g ::-webkit-scrollbar-thumb { background: #888 }' });
+  // The classic scrollbar changes the body's width after mount: the table re-measures on the resize notification
+  // (frame 1), commits the widths a frame later (2) and the browser lays them out (3). Reading at once raced that
+  // (the old ~1/3 flake); four frames always cover it.
+  await page.evaluate(() => new Promise<void>((done) => { let n = 4; const f = () => (--n ? requestAnimationFrame(f) : done()); requestAnimationFrame(f); }));
   const m = await page.evaluate(() => {
     const body = document.querySelector<HTMLElement>('#g .overflow-y-auto')!;
     const [head, rows] = [...document.querySelectorAll<HTMLTableElement>('#g table')];
@@ -154,4 +159,51 @@ t('scrollbar gutter: header full width, columns align with the body', async () =
   expect(m.headRight.length).toBe(m.rowRight.length);
   m.headRight.forEach((r, i) => expect(Math.abs(r - m.rowRight[i]!)).toBeLessThan(0.5));
   expect(Math.abs(m.rowRight.at(-1)! - (m.bodyRight - m.sb))).toBeLessThan(0.5);
+});
+
+// Real touch gestures (CDP synthesizeScrollGesture, source = touch): a swipe that starts on a table must scroll the
+// outer vertical pane, never latch on the table's own overflow. `dy`/`dx` are content movement (finger up = positive dy).
+async function swipe(page: import('playwright-core').Page, sel: string, dx: number, dy: number) {
+  const b = (await page.locator(sel).boundingBox())!;
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.synthesizeScrollGesture', { x: b.x + b.width / 2, y: b.y + b.height / 2, xDistance: -dx, yDistance: -dy, gestureSourceType: 'touch', speed: 1000 });
+  await cdp.detach();
+}
+for (const sel of ['#tt', '#sp'])
+  t(`phone touch: a vertical swipe on ${sel} scrolls the outer pane, a horizontal one the table`, async () => {
+    const page = await open(390, 'dark', true);
+    await page.evaluate(() => document.getElementById('outer')!.scrollIntoView());
+    // No horizontal scroller of the table may be a vertical one too: with 1px of overflow it latches the gesture.
+    const trap = await page.evaluate((s) => [...document.querySelectorAll<HTMLElement>(`${s} *`)].filter((e) => { const c = getComputedStyle(e); return c.overflowX !== 'visible' && /auto|scroll/.test(c.overflowY); }).length, sel);
+    expect(trap).toBe(0);
+    const y0 = await page.evaluate(() => document.getElementById('outer')!.scrollTop);
+    await swipe(page, `${sel} tbody`, 0, 200);
+    const y = await page.evaluate(() => document.getElementById('outer')!.scrollTop) - y0;
+    expect(y).toBeGreaterThan(100);
+    const x = await page.evaluate((s) => Math.max(0, ...[...document.querySelectorAll<HTMLElement>(`${s} *`)].map((e) => e.scrollLeft)), sel);
+    expect(x).toBe(0);
+    await swipe(page, `${sel} tbody`, 120, 0);
+    const x2 = await page.evaluate((s) => Math.max(0, ...[...document.querySelectorAll<HTMLElement>(`${s} *`)].map((e) => e.scrollLeft)), sel);
+    expect(x2).toBeGreaterThan(40);
+  });
+
+// Focusing a control in the clipped header scrolls the header itself: the rows must follow, and the rows still drive the header.
+t('ScrollPane: header scroll mirrors to the body and back, no feedback loop', async () => {
+  const page = await open(1440);
+  const frames = () => page.evaluate(() => new Promise<void>((d) => requestAnimationFrame(() => requestAnimationFrame(() => d()))));
+  await page.evaluate(() => { document.querySelector('#mh')!.parentElement!.scrollLeft = 120; });
+  await frames();
+  expect(await page.evaluate(() => document.querySelector('#mb')!.parentElement!.scrollLeft)).toBe(120);
+  await page.evaluate(() => { document.querySelector('#mb')!.parentElement!.scrollLeft = 40; });
+  await frames();
+  expect(await page.evaluate(() => document.querySelector('#mh')!.parentElement!.scrollLeft)).toBe(40);
+  expect(await page.evaluate(() => document.querySelector('#mb')!.parentElement!.scrollLeft)).toBe(40);
+});
+
+// The phone's sticky first column paints the row's own fill, not a fixed surface: header cell = its neighbours.
+t('phone: sticky first header cell has the header fill, first body cell the row fill', async () => {
+  const page = await open(390);
+  const bg = (sel: string) => page.evaluate((s) => getComputedStyle(document.querySelector(s)!).backgroundColor, sel);
+  expect(await bg('#tt th:first-child')).toBe(await bg('#tt th:nth-child(2)'));
+  expect(await bg('#tt tbody td:first-child')).not.toBe('rgba(0, 0, 0, 0)');
 });

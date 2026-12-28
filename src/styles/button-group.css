@@ -174,7 +174,7 @@
 }
 /* accent: the primary edge on top of the active tab (inset, so the metrics do not move). */
 .btn-group.btn-group-accent > [role='tab'][aria-selected='true'] {
-  box-shadow: inset 0 2px 0 var(--fg-primary); /* --fg-primary, not --primary: 3:1 on the raised light surface too */
+  box-shadow: inset 0 2px 0 var(--focus);
 }
 /* Hover on an unselected tab must not look selected: Button's own hover fill (`bg-bg-primary`) IS the selected fill. */
 @media (hover: hover) {

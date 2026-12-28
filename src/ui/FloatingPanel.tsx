@@ -452,6 +452,7 @@ export function FloatingPanel({
             top: placed.top,
             maxHeight: placed.maxHeight,
             overflowY: placed.maxHeight ? 'auto' : undefined,
+            overscrollBehavior: 'contain',
             // Never wider than the viewport less the pad, whatever the caller asked for.
             maxWidth: `min(${width}, ${PANEL_FIT})`,
           }}

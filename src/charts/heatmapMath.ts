@@ -34,13 +34,13 @@ export function heatDomain(values: readonly (readonly (number | null | undefined
   return lo === hi ? { min: lo, max: lo + 1 } : { min: lo, max: hi };
 }
 
-/** Largest fill share: cells stay subdued. The text tones below clear 4.5:1 on every fill up to here (heatmap.test.ts). */
-export const HEAT_FILL_MAX = 0.4;
+/** Largest fill share: cells stay subdued. The text tones below clear 7:1 on every fill up to here (heatmap.test.ts). */
+export const HEAT_FILL_MAX = 0.3;
 /** Largest share of --fg-0 mixed into a cell's text token, reached at the top of the scale. */
 const HEAT_INK_MAX = 0.7;
 /** Fill tone of a heat cell: one of the three series tokens. */
 export type HeatTone = '--green' | '--red' | '--orange';
-/** Text token per fill tone: the --fg-* tones already clear 4.5:1 on the tinted surfaces of their hue. */
+/** Text token per fill tone: the --fg-* tones already clear 7:1 on the tinted surfaces of their hue. */
 const INK_TOKEN: Record<HeatTone, string> = { '--green': '--fg-success', '--red': '--fg-error', '--orange': '--fg-primary' };
 
 /** Cell fill: share (0..1) of the tone mixed into the surface. Diverging: green above 0, red below; sequential: the brand colour. */

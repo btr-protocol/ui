@@ -10,7 +10,7 @@ describe('heat scale', () => {
   });
   test('tone follows the sign, share the magnitude', () => {
     const d = { min: -1, max: 1 };
-    expect(heatTone(0.5, d, true)).toEqual({ tone: '--green', share: 0.2 });
+    expect(heatTone(0.5, d, true)).toEqual({ tone: '--green', share: 0.15 });
     expect(heatTone(-1, d, true)?.tone).toBe('--red');
     expect(heatTone(null, d, true)).toBeNull();
     expect(heatTone(1, { min: 0, max: 1 }, false)?.tone).toBe('--orange');
@@ -96,18 +96,18 @@ const steps = Array.from({ length: 21 }, (_, i) => i / 20);
 
 describe('heat text', () => {
   const diverging = { min: -1, max: 1 };
-  test('every cell text clears 4.5:1 on its fill, in light and dark, across the scale', () => {
+  test('every cell text clears 7:1 on its fill, in light and dark, across the scale', () => {
     for (const [name, p] of Object.entries(THEMES))
       for (const s of steps.slice(1))
         for (const v of [s, -s]) {
           const t = heatTone(v, diverging, true);
           const ratio = contrast(rgb(heatFill(t)!, p), rgb(heatInk(t), p));
-          expect([name, v, ratio >= 4.5]).toEqual([name, v, true]);
+          expect([name, v, ratio >= 7]).toEqual([name, v, true]);
         }
     for (const [name, p] of Object.entries(THEMES))
       for (const s of steps.slice(1)) {
         const t = heatTone(s, { min: 0, max: 1 }, false);
-        expect([name, contrast(rgb(heatFill(t)!, p), rgb(heatInk(t), p)) >= 4.5]).toEqual([name, true]);
+        expect([name, contrast(rgb(heatFill(t)!, p), rgb(heatInk(t), p)) >= 7]).toEqual([name, true]);
       }
   });
   test('sign symmetry: same intensity, the sign picks the hue token only', () => {

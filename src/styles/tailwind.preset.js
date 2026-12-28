@@ -51,26 +51,25 @@ export default {
         DEFAULT: 'var(--border-color)',
         primary: 'var(--border-color-primary)',
       },
-      // `ring-primary` is a focus/selection indicator too, so it takes the same 1.4.11 treatment
-      // as `ring-ring` below: the raw swatch is 2.18:1 on the light page.
+      // Focus/selection ring: --focus (>= 3:1 on every surface), never the raw --primary swatch (2.18:1 on the light page).
       ringColor: {
-        DEFAULT: 'var(--fg-primary)',
-        primary: 'var(--fg-primary)',
+        DEFAULT: 'var(--focus)',
+        primary: 'var(--focus)',
       },
+      boxShadow: { sm: 'var(--shadow-sm)', lg: 'var(--shadow-float)' }, // resting panel / floating overlay
       // Coloured TEXT resolves to the --fg-* sentiment tokens, coloured FILL keeps the raw swatch.
-      // Dark aliases --fg-* straight back to the swatch, so this is a no-op there; light darkens
-      // them to clear 4.5:1. Mapping it here rather than renaming ~110 `text-primary`/`text-green`
+      // Both themes define --fg-* as AAA (>= 7:1) tones apart from the swatches. Mapping it here rather than renaming ~110 `text-primary`/`text-green`
       // call sites keeps one behaviour change in one place.
       textColor: {
         primary: 'var(--fg-primary)',
         secondary: 'var(--fg-secondary)',
+        oev: 'var(--fg-secondary)', // the OEV band blue is a fill; as text it is the AAA blue (raw --blue is 3.5:1 on light)
         green: 'var(--fg-success)',
         red: 'var(--fg-error)',
         success: 'var(--fg-success)',
         error: 'var(--fg-error)',
         warning: 'var(--fg-warning)',
-        // `fg-3` is the BORDER rung of the ramp, not a text rung: 2.82:1 (dark) / 2.85:1 (light)
-        // on bg-0, under even the 3:1 large-text floor, so it cannot be text at any size. The
+        // `fg-3` is the BORDER rung of the ramp (>= 3:1, under the 7:1 text floor), not a text rung. The
         // ~124 `text-fg-3` call sites resolve to the muted TEXT rung instead; `bg-fg-3`,
         // `border-fg-3` and the scrollbar thumb still read the real --fg-3 from `colors` below.
         'fg-3': 'var(--fg-3-text)',
@@ -88,12 +87,9 @@ export default {
         red: 'var(--red)',
         destructive: 'var(--red)',
         'red-solid': 'var(--red-solid)',
-        line: 'var(--line-ui)', // control boundary, 3:1
+        line: 'var(--line-ui)', // control boundary, >= 3:1
         border: 'var(--border-color)',
-        // The focus indicator, not a fill: raw --primary is 2.18:1 on the light page, under the
-        // 3:1 that WCAG 1.4.11 asks of a non-text indicator. --fg-primary aliases --primary in
-        // dark (no-op there) and darkens to 5.52:1 in light.
-        ring: 'var(--fg-primary)',
+        ring: 'var(--focus)',
         background: 'var(--bg-0)',
         card: 'var(--bg-1)',
 
@@ -165,9 +161,22 @@ export default {
         '@media (pointer: coarse), (max-width: 1023.98px)': {
           '.toolbar-btn': { 'min-width': 'var(--ctl-m)', 'justify-content': 'center' },
         },
+        // `hit` = a centred ::after that grows the HIT AREA of a small `relative` control, no layout change. Fine pointer:
+        // box + 2px per side both ways (never reaches a neighbour >= 4px away). Coarse: >= 44px (AAA 2.5.5), overriding kit.css's generic coarse pad.
+        '.hit::after': {
+          content: '""',
+          position: 'absolute',
+          top: '50%',
+          left: '50%',
+          width: 'calc(100% + 4px)',
+          height: 'calc(100% + 4px)',
+          transform: 'translate(-50%, -50%)',
+        },
+        // AFTER the base rule: same specificity, so source order decides.
         '@media (pointer: coarse)': {
           // `.tap-min` is the opt-in floor for any control smaller than --ctl-m on touch (glyphs keep size).
           '.tap-min': { 'min-height': 'var(--ctl-m)', 'min-width': 'var(--ctl-m)', 'justify-content': 'center' },
+          '.hit::after': { width: '100%', height: '100%', 'min-width': '44px', 'min-height': '44px' },
         },
         '.toolbar-btn-active': {
           'background-color': 'var(--bg-primary)',
@@ -187,9 +196,9 @@ export default {
           'font-weight': '500',
           color: 'var(--fg-1)',
           'background-color': 'var(--bg-1)',
-          border: '1px solid var(--border-color)',
+          border: '1px solid var(--line-ui)', // overlay boundary: 3:1 (1.4.11), unlike the decorative --border-color
           'border-radius': 'var(--radius-sm)',
-          'box-shadow': '0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)',
+          'box-shadow': 'var(--shadow-float)',
           // Long words wrap instead of widening the panel (its width is clamped in FloatingPanel).
           'overflow-wrap': 'anywhere',
         },
