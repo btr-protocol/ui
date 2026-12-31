@@ -5,6 +5,7 @@ import { useDom } from './dom';
 
 useDom();
 
+// Local CSS block/var parsing mirrors test/contrast.test.ts: the harness has no shared CSS-parser helper.
 type RGBA = [number, number, number, number];
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '');
 const declsOf = (block: string) =>
@@ -60,15 +61,15 @@ const over = (c: RGBA, bg: RGBA): RGBA => [
 ];
 const hex = (c: RGBA) =>
   `#${c.slice(0, 3).map((x) => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, '0')).join('')}`;
-/** Resolve a token chain to an OPAQUE hex: translucent text-ramp overrides composite over --bg-1. */
-function opaque(vars: Record<string, string>, name: string): string {
-  const c = color(`var(${name})`, vars);
-  if (c[3] === 1) return hex(c);
-  const bg = color('var(--bg-1)', vars);
-  return hex(over(c, [bg[0], bg[1], bg[2], 1]));
+/** Resolve a token var chain to its computed CSS value (vars substituted, no hex sampling). */
+function expand(vars: Record<string, string>, value: string, depth = 0): string {
+  if (depth > 12 || !value.includes('var(')) return value;
+  return value.replace(/var\((--[\w-]+)\)/g, (_, name: string) =>
+    expand(vars, vars[name] ?? '', depth + 1),
+  );
 }
 
-test('chartBorder chains resolve to opaque hex across root, light and high-contrast overrides', () => {
+test('real token chains compute chartBorder over bg-1 for root, light and high-contrast', () => {
   const tokens = strip(readFileSync(new URL('../src/styles/tokens.css', import.meta.url), 'utf8'));
   const kit = strip(readFileSync(new URL('../src/styles/kit.css', import.meta.url), 'utf8'));
   const root = block(tokens, ':root');
@@ -82,11 +83,25 @@ test('chartBorder chains resolve to opaque hex across root, light and high-contr
     'dark prefers-contrast': { ...root, ...hc },
     'light prefers-contrast': { ...light, ...hc },
   };
+  const style = document.documentElement.style;
   for (const [name, vars] of Object.entries(cases)) {
-    const resolved = opaque(vars, '--border-color');
-    expect(resolved, name).toMatch(/^#[0-9a-f]{6}$/);
-    // The real canvas parser reads the same opaque hex through chartColors().
-    document.documentElement.style.setProperty('--border-color', resolved);
-    expect(chartColors().chartBorder, name).toBe(resolved);
+    const borderCss = expand(vars, vars['--border-color']!);
+    const bg1Css = expand(vars, vars['--bg-1']!);
+    // Write the resolved CHAIN VALUE (rgba for HC), never the expected composited hex.
+    style.setProperty('--border-color', borderCss);
+    style.setProperty('--bg-1', bg1Css);
+    const bg1 = color(bg1Css, vars);
+    const expected = hex(over(color(borderCss, vars), [bg1[0], bg1[1], bg1[2], 1]));
+    expect(chartColors().chartBorder, name).toBe(expected);
   }
+});
+
+test('plain hex and alpha values parse and composite over --bg-1', () => {
+  const style = document.documentElement.style;
+  style.setProperty('--bg-1', '#ffffff');
+  style.setProperty('--border-color', '#112233');
+  expect(chartColors().chartBorder).toBe('#112233');
+  style.setProperty('--bg-1', '#000000');
+  style.setProperty('--border-color', 'rgb(255 255 255 / 50%)');
+  expect(chartColors().chartBorder).toBe('#808080');
 });

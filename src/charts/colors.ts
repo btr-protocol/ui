@@ -15,51 +15,113 @@ export interface ThemeColors {
 let ctx: CanvasRenderingContext2D | null = null;
 const to = (x: number) => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, '0');
 const hex = (r: number, g: number, b: number) => `#${to(r)}${to(g)}${to(b)}`;
+type RGBA = [number, number, number, number];
 
-/** Any CSS colour to #rrggbb; #000000 on failure. */
-function parseColor(value: string): string {
+/** Resolve var(--x) chains from a computed style (also covers happy-dom's raw custom-prop values). */
+function resolveVars(v: string, s: CSSStyleDeclaration, depth = 0): string {
+  if (depth > 12 || !v.includes('var(')) return v;
+  return v.replace(/var\((--[\w-]+)(?:,\s*([^)]+))?\)/g, (_, name: string, fallback?: string) => {
+    const got = s.getPropertyValue(name).trim() || fallback || '';
+    return resolveVars(got, s, depth + 1);
+  });
+}
+
+const channel = (x: string) => (x.endsWith('%') ? parseFloat(x) * 2.55 : Number(x));
+const alphaOf = (x: string | undefined) =>
+  x == null ? 1 : x.endsWith('%') ? parseFloat(x) / 100 : Number(x);
+
+/** Any CSS colour → RGBA (hex, rgb/rgba, color-mix, transparent, canvas fallback). */
+function parseColorRGBA(value: string, depth = 0): RGBA | null {
   const v = value.trim();
-  if (!v) return '#000000';
-  if (v[0] === '#') return v.length === 4 ? `#${v[1]}${v[1]}${v[2]}${v[2]}${v[3]}${v[3]}`.toLowerCase() : v.toLowerCase();
-  // Canvas does not support color-mix(): mix manually.
-  const m = v.match(/color-mix\(in\s+srgb,\s*([^,]+?)\s+(\d+(?:\.\d+)?)%,\s*([^)]+)\)/i);
-  if (m) {
-    const p = parseFloat(m[2]) / 100;
-    const a = parseColor(m[1]);
-    const b = parseColor(m[3]);
-    const c = (s: string, i: number) => parseInt(s.slice(i, i + 2), 16);
-    return hex(c(a, 1) * p + c(b, 1) * (1 - p), c(a, 3) * p + c(b, 3) * (1 - p), c(a, 5) * p + c(b, 5) * (1 - p));
+  if (!v || depth > 8) return null;
+  if (v === 'transparent') return [0, 0, 0, 0];
+  if (v[0] === '#') {
+    const h = v.length === 4 ? [...v.slice(1)].map((c) => c + c).join('') : v.slice(1);
+    if (h.length !== 6 && h.length !== 8) return null;
+    return [
+      parseInt(h.slice(0, 2), 16),
+      parseInt(h.slice(2, 4), 16),
+      parseInt(h.slice(4, 6), 16),
+      h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1,
+    ];
+  }
+  if (/^rgba?\(/i.test(v)) {
+    const inner = v.slice(v.indexOf('(') + 1, -1).trim().replace(/\s*,\s*/g, ' ');
+    const [rgbPart = '', aPart] = inner.split('/');
+    const parts = rgbPart.trim().split(/\s+/);
+    if (parts.length < 3) return null;
+    return [
+      channel(parts[0]!),
+      channel(parts[1]!),
+      channel(parts[2]!),
+      alphaOf(aPart ?? parts[3]),
+    ];
+  }
+  const mix = v.match(/^color-mix\(\s*in\s+srgb\s*,\s*(.+?)\s+([\d.]+)%\s*,\s*(.+)\s*\)$/i);
+  if (mix) {
+    const p = parseFloat(mix[2]!) / 100;
+    const a = parseColorRGBA(mix[1]!, depth + 1);
+    const b = parseColorRGBA(mix[3]!, depth + 1) ?? [0, 0, 0, 0];
+    if (!a) return null;
+    const alpha = a[3] * p + b[3] * (1 - p);
+    if (alpha === 0) return [0, 0, 0, 0];
+    return [
+      (a[0] * a[3] * p + b[0] * b[3] * (1 - p)) / alpha,
+      (a[1] * a[3] * p + b[1] * b[3] * (1 - p)) / alpha,
+      (a[2] * a[3] * p + b[2] * b[3] * (1 - p)) / alpha,
+      alpha,
+    ];
   }
   ctx ??= document.createElement('canvas').getContext('2d');
-  if (!ctx) return '#000000';
+  if (!ctx) return null;
   ctx.fillStyle = v;
   const n = String(ctx.fillStyle);
-  if (n[0] === '#') return n.toLowerCase();
-  const rgb = n.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i);
-  if (rgb) return hex(Number(rgb[1]), Number(rgb[2]), Number(rgb[3]));
-  const srgb = n.match(/^color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/i);
-  if (srgb) return hex(parseFloat(srgb[1]) * 255, parseFloat(srgb[2]) * 255, parseFloat(srgb[3]) * 255);
-  return '#000000';
+  if (n === v) {
+    const srgb = n.match(/^color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+))?/i);
+    if (srgb) return [parseFloat(srgb[1]!) * 255, parseFloat(srgb[2]!) * 255, parseFloat(srgb[3]!) * 255, srgb[4] ? parseFloat(srgb[4]) : 1];
+    return null;
+  }
+  return parseColorRGBA(n, depth + 1);
 }
+
+const over = (fg: RGBA, bg: RGBA): RGBA => [
+  fg[0] * fg[3] + bg[0] * (1 - fg[3]),
+  fg[1] * fg[3] + bg[1] * (1 - fg[3]),
+  fg[2] * fg[3] + bg[2] * (1 - fg[3]),
+  1,
+];
+const hexOf = (c: RGBA) => hex(c[0], c[1], c[2]);
+
+const token = (s: CSSStyleDeclaration, name: string): RGBA =>
+  parseColorRGBA(resolveVars(s.getPropertyValue(name).trim(), s)) ?? [0, 0, 0, 1];
 
 export function chartColors(): ThemeColors {
   const s = getComputedStyle(document.documentElement);
-  const get = (name: string) => parseColor(s.getPropertyValue(name));
+  const bg0 = over(token(s, '--bg-0'), [255, 255, 255, 1]);
+  const bg1 = over(token(s, '--bg-1'), bg0);
+  const bg2 = over(token(s, '--bg-2'), bg0);
+  // Alpha-bearing tokens composite over the resolved bg-1 surface (no dropped alpha in canvas).
+  const on = (name: string) => hexOf(over(token(s, name), bg1));
   return {
-    fg0: get('--fg-0'),
-    fg2: get('--fg-2'),
-    bg1: get('--bg-1'),
-    bg2: get('--bg-2'),
-    chartBorder: get('--border-color'),
-    chartGrid: get('--chart-grid'),
-    crosshair: get('--chart-crosshair'),
+    fg0: on('--fg-0'),
+    fg2: on('--fg-2'),
+    bg1: hexOf(bg1),
+    bg2: hexOf(bg2),
+    chartBorder: on('--border-color'),
+    chartGrid: on('--chart-grid'),
+    crosshair: on('--chart-crosshair'),
     // Text tokens may be non-colour shorthand; the front passes the raw value.
-    chartText: s.getPropertyValue('--chart-text').trim(),
+    chartText: resolveVars(s.getPropertyValue('--chart-text').trim(), s),
   };
 }
 
-/** One theme token (e.g. `--orange`) as #rrggbb. */
-export const themeColor = (name: string): string => parseColor(getComputedStyle(document.documentElement).getPropertyValue(name));
+/** One theme token (e.g. `--orange`) as #rrggbb composited over bg-1 when it carries alpha. */
+export const themeColor = (name: string): string => {
+  const s = getComputedStyle(document.documentElement);
+  const bg0 = over(token(s, '--bg-0'), [255, 255, 255, 1]);
+  const bg1 = over(token(s, '--bg-1'), bg0);
+  return hexOf(over(token(s, name), bg1));
+};
 
 export const SERIES_COUNT = 16;
 /** CSS variable of the n-th series colour (cycles after 6). Pair with `themeColor` for the canvas. */
