@@ -89,13 +89,32 @@ test('overlay surfaces (floating panel, select popover, modal card, footer sheet
   expect(src('styles/tailwind.preset.js')).toMatch(/'\.floating-panel': \{[^}]*border: '1px solid var\(--border-overlay\)'/);
   for (const [f, re] of [['ui/Select.tsx', /fixed z-dropdown[^"]*border border-overlay /], ['ui/BaseModal.tsx', /'surface fixed [^']*border border-overlay /], ['layout/Footer.tsx', /absolute bottom-full[^"]*border border-overlay /], ['ui/Feedback.tsx', /'surface pointer-events-auto[^']*border border-overlay/]] as const)
     expect(src(f), f).toMatch(re);
-  // Control boundaries stay >= 3:1 (1.4.11); the overlay hairline is deliberately quiet (~1.25:1 on bg-1).
+  // Control boundaries stay >= 3:1 (1.4.11); the overlay hairline is quiet (~1.25:1 on bg-1 and
+  // bg-0) and OPAQUE so the canvas chart parser resolves it as a real colour.
+  expect(dark['--border-width']).toBe('1px');
+  expect(light['--border-width'] ?? dark['--border-width']).toBe('1px');
   for (const [name, vars] of Object.entries({ dark, light })) {
     for (const s of SURF) expect(ratio(vars, '--line-ui', s), `${name} --line-ui on ${s}`).toBeGreaterThanOrEqual(3);
-    const quiet = ratio(vars, '--border-overlay', '--bg-1');
-    expect(quiet, `${name} --border-overlay on --bg-1`).toBeGreaterThanOrEqual(1.15);
-    expect(quiet, `${name} --border-overlay on --bg-1`).toBeLessThan(1.5);
+    for (const bg of ['--bg-0', '--bg-1']) {
+      expect(resolve('var(--border-overlay)', vars)[3], `${name} --border-overlay alpha`).toBe(1);
+      const quiet = ratio(vars, '--border-overlay', bg);
+      expect(quiet, `${name} --border-overlay on ${bg}`).toBeGreaterThanOrEqual(1.15);
+      expect(quiet, `${name} --border-overlay on ${bg}`).toBeLessThan(1.5);
+    }
   }
+});
+
+test('interactive control boundaries use the 3:1 --line-ui, not the quiet overlay token', () => {
+  const src = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+  const groups = src('styles/button-group.css');
+  expect(groups).toContain('border: 1px solid var(--line-ui)');
+  expect(groups).toContain('border-inline-start: 1px solid var(--line-ui)');
+  expect(groups).not.toContain('border: var(--border)');
+  expect(src('ui/DrillButton.tsx')).toContain('border border-line');
+  expect(src('ui/DrillButton.tsx')).not.toContain('border border-border');
+  expect(src('ui/SegmentedControl.tsx')).toContain('border-line');
+  expect(src('ui/TabStrip.tsx')).toContain('border-line border-t-2 border-t-primary');
+  expect(src('styles/kit.css')).toMatch(/@media \(prefers-contrast: more\)[\s\S]*--border-overlay: var\(--line-ui\)/);
 });
 test('every text-* utility the preset overrides is AAA on bg-0..bg-4 (both themes), and no raw fill colour can fall through as text', async () => {
   // @ts-expect-error plain JS preset, no declaration file

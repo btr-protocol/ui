@@ -200,8 +200,9 @@
      "Nested radius"), so no component hard-codes a radius for its depth. */
   --r: 16px;
   --border-width: 1px;
-  /* Quiet overlay hairline: ~1.25:1 on bg-1 (decorative, never a control boundary). */
-  --border-overlay: color-mix(in srgb, var(--fg-3) 14%, transparent);
+  /* Quiet overlay hairline: OPAQUE hex equivalent of fg-3 14% over bg-1 (~1.25:1), so canvas
+     chart parsers (charts/colors.ts) read a real colour instead of a translucent color-mix. */
+  --border-overlay: #343434;
   --line-overlay: var(--border-overlay);
   --border-color: var(--border-overlay); /* decorative dividers only */
   --chart-text: var(--fg-2); /* Chart axis labels */

@@ -8,7 +8,7 @@
   isolation: isolate;
   /* `--radius-sm` is the app's nested-radius scale; the kit tokens only carry the base `--r`. */
   --btn-group-r: var(--radius-sm, calc(var(--r, 16px) * 0.5));
-  border: var(--border);
+  border: 1px solid var(--line-ui);
   border-radius: var(--btn-group-r);
   background: var(--bg-1);
 }
@@ -21,10 +21,10 @@
   border-radius: 0;
 }
 .btn-group > :not([hidden]) ~ :not([hidden]) { /* after the reset above: equal specificity, this one wins; a [hidden] child never leaves a divider */
-  border-inline-start: var(--border);
+  border-inline-start: 1px solid var(--line-ui);
 }
 .btn-group :is(button, a, [role='button']):hover {
-  border-color: var(--border-color);
+  border-color: var(--line-ui);
 }
 .btn-group > :first-child,
 .btn-group > :first-child :is(button, a, [role='button']) {
@@ -71,8 +71,8 @@
 }
 .btn-group-wrap > * {
   box-shadow:
-    -1px 0 0 var(--border-color),
-    0 -1px 0 var(--border-color);
+    -1px 0 0 var(--line-ui),
+    0 -1px 0 var(--line-ui);
 }
 
 /* ── Tabs on a group (ui/SegmentedControl.tsx) ───────────────────────────────────────────────
@@ -191,7 +191,7 @@
   background: var(--bg-2);
 }
 .tabs-panel {
-  border: var(--border);
+  border: 1px solid var(--line-ui);
   border-radius: var(--radius-lg, var(--r, 16px));
   border-start-start-radius: 0;
 }

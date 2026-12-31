@@ -74,7 +74,7 @@ export function TabStrip({ tabs, active, onSelect, onClose, onPin, onReorder, cl
             }}
             className={cn(
               'group flex h-9 shrink-0 select-none items-center gap-1 rounded-t-md border border-b-0 pr-1.5 text-xs font-medium transition-colors',
-              t.id === active ? '-mb-px h-[37px] border-border border-t-2 border-t-primary bg-bg-1 text-fg-0' : 'border-transparent text-fg-2 hover:bg-bg-2 hover:text-fg-0',
+              t.id === active ? '-mb-px h-[37px] border-line border-t-2 border-t-primary bg-bg-1 text-fg-0' : 'border-transparent text-fg-2 hover:bg-bg-2 hover:text-fg-0',
               drag === t.id && 'opacity-50',
             )}
           >

@@ -182,7 +182,7 @@ export function SegmentedControl<T extends string>({
         const variant = nav ? ('ghost' as const) : undefined;
         if (inHeader) {
           return (
-            <button key={opt.value} {...tab} type="button" onClick={pick} className={cn(TOOLBAR_CELL, 'border-border [&+&]:border-l', selected && 'toolbar-btn-active', opt.disabled && 'cursor-not-allowed opacity-50')}>
+            <button key={opt.value} {...tab} type="button" onClick={pick} className={cn(TOOLBAR_CELL, 'border-line [&+&]:border-l', selected && 'toolbar-btn-active', opt.disabled && 'cursor-not-allowed opacity-50')}>
               {opt.label}
             </button>
           );
