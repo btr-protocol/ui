@@ -473,7 +473,7 @@ export function Dropdown<T = string>({
           <div
             ref={panelRef}
             data-dropdown-id={dropdownId}
-            className="fixed z-dropdown bg-bg-1 border border-line rounded-sm shadow-lg overflow-hidden pointer-events-auto font-title outline-none"
+            className="fixed z-dropdown bg-bg-1 border border-overlay rounded-sm shadow-lg overflow-hidden pointer-events-auto font-title outline-none"
             tabIndex={-1}
             style={{
               top: position.openUp ? 'auto' : `${position.top}px`,

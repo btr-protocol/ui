@@ -189,7 +189,7 @@ export function Toast({
       aria-live="polite"
       onClick={auto ? onDismiss : undefined}
       className={cn(
-        'surface pointer-events-auto relative overflow-hidden flex items-start gap-2 px-2.5 py-2 rounded-lg bg-bg-1 shadow-sm border border-border',
+        'surface pointer-events-auto relative overflow-hidden flex items-start gap-2 px-2.5 py-2 rounded-lg bg-bg-1 shadow-sm border border-overlay',
         auto && onDismiss && 'cursor-pointer',
         className,
       )}

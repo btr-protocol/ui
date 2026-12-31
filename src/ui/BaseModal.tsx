@@ -293,7 +293,7 @@ export function BaseModal({
         aria-labelledby={titleId}
         className={cn(
           'modal-card z-modal outline-none',
-          'surface fixed left-1/2 top-1/2 grid w-full -translate-x-1/2 -translate-y-1/2 border border-line bg-bg-1 shadow-lg sm:rounded-lg',
+          'surface fixed left-1/2 top-1/2 grid w-full -translate-x-1/2 -translate-y-1/2 border border-overlay bg-bg-1 shadow-lg sm:rounded-lg',
           MODAL_WIDTH[size],
           anchor === 'top' && 'sm:top-16 sm:translate-y-0',
           'flex flex-col max-h-[min(50rem,calc(80*var(--dvh)))] overflow-hidden font-title',

@@ -618,5 +618,6 @@ textarea {
   :root:root {
     --line-ui: var(--fg-2);
     --border-color: var(--line-ui);
+    --border-overlay: var(--line-ui);
   }
 }

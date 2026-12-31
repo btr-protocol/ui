@@ -84,12 +84,18 @@ test('light canvas is a soft stone off-white (no glare), raised surfaces are lig
   const [c, r] = [resolve('var(--bg-0)', light), resolve('var(--bg-1)', light)];
   expect(lum(r.slice(0, 3))).toBeGreaterThan(lum(c.slice(0, 3)));
 });
-test('overlay surfaces (floating panel, select popover, modal card, footer sheet) draw the 3:1 --line-ui boundary, never --border-color', () => {
+test('overlay surfaces (floating panel, select popover, modal card, footer sheet, toast) draw the quiet --border-overlay hairline, never the 3:1 --line-ui control line', () => {
   const src = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
-  expect(src('styles/tailwind.preset.js')).toMatch(/'\.floating-panel': \{[^}]*border: '1px solid var\(--line-ui\)'/);
-  for (const [f, re] of [['ui/Select.tsx', /fixed z-dropdown[^"]*border border-line /], ['ui/BaseModal.tsx', /'surface fixed [^']*border border-line /], ['layout/Footer.tsx', /absolute bottom-full[^"]*border border-line /]] as const)
+  expect(src('styles/tailwind.preset.js')).toMatch(/'\.floating-panel': \{[^}]*border: '1px solid var\(--border-overlay\)'/);
+  for (const [f, re] of [['ui/Select.tsx', /fixed z-dropdown[^"]*border border-overlay /], ['ui/BaseModal.tsx', /'surface fixed [^']*border border-overlay /], ['layout/Footer.tsx', /absolute bottom-full[^"]*border border-overlay /], ['ui/Feedback.tsx', /'surface pointer-events-auto[^']*border border-overlay/]] as const)
     expect(src(f), f).toMatch(re);
-  for (const [name, vars] of Object.entries({ dark, light })) for (const s of SURF) expect(ratio(vars, '--line-ui', s), `${name} --line-ui on ${s}`).toBeGreaterThanOrEqual(3);
+  // Control boundaries stay >= 3:1 (1.4.11); the overlay hairline is deliberately quiet (~1.25:1 on bg-1).
+  for (const [name, vars] of Object.entries({ dark, light })) {
+    for (const s of SURF) expect(ratio(vars, '--line-ui', s), `${name} --line-ui on ${s}`).toBeGreaterThanOrEqual(3);
+    const quiet = ratio(vars, '--border-overlay', '--bg-1');
+    expect(quiet, `${name} --border-overlay on --bg-1`).toBeGreaterThanOrEqual(1.15);
+    expect(quiet, `${name} --border-overlay on --bg-1`).toBeLessThan(1.5);
+  }
 });
 test('every text-* utility the preset overrides is AAA on bg-0..bg-4 (both themes), and no raw fill colour can fall through as text', async () => {
   // @ts-expect-error plain JS preset, no declaration file

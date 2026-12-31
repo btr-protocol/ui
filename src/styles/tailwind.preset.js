@@ -89,6 +89,7 @@ export default {
         'red-solid': 'var(--red-solid)',
         line: 'var(--line-ui)', // control boundary, >= 3:1
         border: 'var(--border-color)',
+        overlay: 'var(--border-overlay)', // quiet overlay hairline, ~1.25:1
         ring: 'var(--focus)',
         background: 'var(--bg-0)',
         card: 'var(--bg-1)',
@@ -196,7 +197,7 @@ export default {
           'font-weight': '500',
           color: 'var(--fg-1)',
           'background-color': 'var(--bg-1)',
-          border: '1px solid var(--line-ui)', // overlay boundary: 3:1 (1.4.11), unlike the decorative --border-color
+          border: '1px solid var(--border-overlay)', // quiet overlay boundary, never the 3:1 control line
           'border-radius': 'var(--radius-sm)',
           'box-shadow': 'var(--shadow-float)',
           // Long words wrap instead of widening the panel (its width is clamped in FloatingPanel).

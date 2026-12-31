@@ -199,8 +199,11 @@
   /* Layout - Border Radius. ONE base (--r) drives the whole scale; nesting lowers it (index.css
      "Nested radius"), so no component hard-codes a radius for its depth. */
   --r: 16px;
-  --border-width: 0.08rem;
-  --border-color: var(--bg-4); /* decorative dividers only */
+  --border-width: 1px;
+  /* Quiet overlay hairline: ~1.25:1 on bg-1 (decorative, never a control boundary). */
+  --border-overlay: color-mix(in srgb, var(--fg-3) 14%, transparent);
+  --line-overlay: var(--border-overlay);
+  --border-color: var(--border-overlay); /* decorative dividers only */
   --chart-text: var(--fg-2); /* Chart axis labels */
   --chart-grid: color-mix(in srgb, var(--black) 92.5%, var(--white)); /* Chart grid hairlines, half a step above --bg-1. One flat mix: canvas colours are parsed by hand. */
   --chart-crosshair: color-mix(in srgb, var(--white) 30%, var(--black)); /* Crosshair and cursor rules: quieter than the axis text, one flat mix. */
@@ -252,6 +255,7 @@
   --bg-4: #dad9d1; /* active, pressed */
   --bg-5: #c9c8bf; /* strong border */
   --border-color: #d9d8d0; /* quiet 1px line: 1.35:1 on raised, 1.25:1 on canvas */
+  --border-overlay: var(--border-color);
   --focus: #a85a00; /* focus ring and resting primary border: >= 3:1 on bg-0..bg-4 and the tints */
   --shadow-float: 0 1px 2px rgb(31 31 28 / 6%), 0 6px 16px rgb(31 31 28 / 8%);
   --shadow-sm: 0 2px 8px rgb(31 31 28 / 6%); /* restrained warm lift for raised panels */
