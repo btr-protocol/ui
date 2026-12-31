@@ -118,7 +118,23 @@ test('interactive control boundaries use the 3:1 --line-ui, not the quiet overla
   expect(src('ui/DrillButton.tsx')).not.toContain('border border-border');
   expect(src('ui/SegmentedControl.tsx')).toContain('border-line');
   expect(src('ui/TabStrip.tsx')).toContain('border-line border-t-2 border-t-primary');
-  expect(src('styles/kit.css')).toMatch(/@media \(prefers-contrast: more\)[\s\S]*--border-overlay: var\(--line-ui\)/);
+});
+
+test('prefers-contrast tokens compute to the 7:1 text ramp on every surface', () => {
+  const kit = readFileSync(new URL('../src/styles/kit.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const m = kit.match(/@media \(prefers-contrast: more\)\s*\{\s*:root:root\s*\{([^}]*)\}\s*\}/);
+  expect(m).not.toBeNull();
+  const hc = Object.fromEntries([...m![1]!.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((x) => [x[1], x[2].trim()]));
+  expect(hc['--line-ui']).toBe('var(--fg-2)');
+  expect(hc['--border-color']).toBe('var(--line-ui)');
+  expect(hc['--border-overlay']).toBe('var(--line-ui)');
+  for (const [name, vars] of Object.entries({ dark: { ...dark, ...hc }, light: { ...light, ...hc } })) {
+    for (const s of [...SURF, ...TINT]) {
+      expect(ratio(vars, '--line-ui', s), `${name} hc --line-ui on ${s}`).toBeGreaterThanOrEqual(7);
+      expect(ratio(vars, '--border-color', s), `${name} hc --border-color on ${s}`).toBeGreaterThanOrEqual(7);
+      expect(ratio(vars, '--border-overlay', s), `${name} hc --border-overlay on ${s}`).toBeGreaterThanOrEqual(7);
+    }
+  }
 });
 test('every text-* utility the preset overrides is AAA on bg-0..bg-4 (both themes), and no raw fill colour can fall through as text', async () => {
   // @ts-expect-error plain JS preset, no declaration file
