@@ -20,7 +20,8 @@ function decls(sel: string): Record<string, string> {
   return out;
 }
 const dark = decls(':root');
-const light = { ...dark, ...decls('.light') };
+const lightOwn = decls('.light');
+const light = { ...dark, ...lightOwn };
 
 type RGBA = [number, number, number, number];
 function resolve(v: string, vars: Record<string, string>): RGBA {
@@ -92,10 +93,13 @@ test('overlay surfaces (floating panel, select popover, modal card, footer sheet
   // Control boundaries stay >= 3:1 (1.4.11); the overlay hairline is quiet (~1.25:1 on bg-1 and
   // bg-0) and OPAQUE so the canvas chart parser resolves it as a real colour.
   expect(dark['--border-width']).toBe('1px');
-  expect(light['--border-width'] ?? dark['--border-width']).toBe('1px');
+  // Parse the .light block itself: it either inherits the root 1px or declares 1px, never fractional.
+  expect(lightOwn['--border-width'] ?? dark['--border-width']).toBe('1px');
+  expect(light['--border-width']).toBe('1px');
   for (const [name, vars] of Object.entries({ dark, light })) {
     for (const s of SURF) expect(ratio(vars, '--line-ui', s), `${name} --line-ui on ${s}`).toBeGreaterThanOrEqual(3);
-    for (const bg of ['--bg-0', '--bg-1']) {
+    expect(ratio(vars, '--line-ui', '--glass'), `${name} --line-ui on --glass`).toBeGreaterThanOrEqual(3);
+    for (const bg of ['--bg-0', '--bg-1', '--glass@--bg-2']) {
       expect(resolve('var(--border-overlay)', vars)[3], `${name} --border-overlay alpha`).toBe(1);
       const quiet = ratio(vars, '--border-overlay', bg);
       expect(quiet, `${name} --border-overlay on ${bg}`).toBeGreaterThanOrEqual(1.15);
