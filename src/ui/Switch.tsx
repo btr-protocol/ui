@@ -40,7 +40,7 @@ const Switch: FunctionalComponent<SwitchProps> = ({
         disabled={disabled}
         className={cn(
           'peer h-5 w-9 coarse:h-7 coarse:w-12 shrink-0 cursor-pointer rounded-full',
-          'border border-line transition-colors',
+          'border border-border transition-colors',
           'disabled:cursor-not-allowed disabled:opacity-50',
           'appearance-none',
           'bg-bg-2 checked:border-ring checked:bg-bg-primary',

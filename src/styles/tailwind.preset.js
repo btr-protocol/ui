@@ -87,8 +87,8 @@ export default {
         red: 'var(--red)',
         destructive: 'var(--red)',
         'red-solid': 'var(--red-solid)',
-        line: 'var(--line-ui)', // control boundary, >= 3:1
-        border: 'var(--border-color)',
+        line: 'var(--line-ui)', // strong edge (focus / hover / active), >= 3:1; never a resting border
+        border: 'var(--border-color)', // resting borders (controls, segments, cards), ~1.25:1
         overlay: 'var(--border-overlay)', // quiet overlay hairline, ~1.25:1
         ring: 'var(--focus)',
         background: 'var(--bg-0)',

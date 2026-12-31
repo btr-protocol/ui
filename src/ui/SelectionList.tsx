@@ -34,7 +34,7 @@ export function SelectionList({ searchPlaceholder = 'Search…', filters, maxHei
       <div className="border-b border-border bg-bg-1">
         <div className={cn('flex h-12 items-center gap-2', mark ? 'px-3' : MODAL_PADDING)}>
           {/* One bordered field: the active filters are chips in it (the front's scope chip in the search header), the funnel opens the filter picker. */}
-          <div className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-sm border border-line bg-bg-2 pl-1.5 pr-1 focus-within:border-primary">
+          <div className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-sm border border-border bg-bg-2 pl-1.5 pr-1 hover:border-line focus-within:border-primary">
             {filters?.filter((f) => chips.includes(f.id)).map((f) => (
               <Badge key={f.id} variant="chip" className="shrink-0">
                 <button type="button" onClick={() => setChips((c) => c.filter((x) => x !== f.id))} title={`Remove ${label(f)}`} className="inline-flex items-center gap-1">

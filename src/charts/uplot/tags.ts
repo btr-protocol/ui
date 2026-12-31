@@ -71,6 +71,39 @@ export function nudge(ys: readonly number[], h: number, lo: number, hi: number):
   return out;
 }
 
+/** Most last-value chips a plot `height` px tall can stack without touching: one chip per CHIP.h (at least 1). */
+export function lastTagCapacity(height: number, chipH: number): number {
+  return Math.max(1, Math.floor(height / chipH));
+}
+
+/**
+ * Last-value chips to draw for `items`, in paint order. A duplicate reading collapses to its first
+ * series (13 legs flat at 0% draw ONE 0% chip, not 13); when several series share a plot
+ * (`items.length > 2`) an all-zero tag list drops entirely (the baseline needs no text); and
+ * `capacity` (plot height / chip height) caps the rest so `nudge` can never overlap chips to fit.
+ */
+export function foldLastTags<T extends { text: string }>(
+  items: readonly T[],
+  zeroText: string,
+  capacity = Infinity,
+): T[] {
+  if (items.length === 0) return [];
+  const many = items.length > 2;
+  const out: T[] = [];
+  const seen = new Set<string>();
+  for (const it of items) {
+    if (seen.has(it.text)) continue;
+    seen.add(it.text);
+    out.push(it);
+  }
+  if (many && out.every((it) => it.text === zeroText)) return [];
+  if (out.length <= capacity) return out;
+  // Over the plot height: drop the zero chip first, then keep the first readings that fit.
+  const nonZero = out.filter((it) => it.text !== zeroText);
+  const zero = out.filter((it) => it.text === zeroText);
+  return nonZero.length >= capacity ? nonZero.slice(0, capacity) : [...nonZero, ...zero].slice(0, capacity);
+}
+
 /** Index of the entry of ascending `xs` nearest to `v` (ties go to the earlier one). */
 export function nearestIndex(xs: ArrayLike<number>, v: number): number {
   let lo = 0;
@@ -159,8 +192,8 @@ export function tags(o: TagsOpts): uPlot.Plugin {
     items.forEach((it, k) => chip(u.ctx, it.text, x, ys[k]!, c.bg1, c.fg0, pr, 'left', it.color));
   };
 
-  /** The `last` series with a value inside the plot, and its level (device px). */
-  const lastItems = (u: uPlot) => {
+  /** The `last` series with a value inside the plot, and its level (device px), folded to the chips the gutter can hold. */
+  const lastItems = (u: uPlot, pr: number) => {
     const { top, height } = u.bbox;
     const out: { value: number; text: string; color: string; y: number }[] = [];
     for (const s of o.last ?? []) {
@@ -171,7 +204,7 @@ export function tags(o: TagsOpts): uPlot.Plugin {
       const y = u.valToPos(v, scale, true);
       if (Number.isFinite(y) && y >= top && y <= top + height) out.push({ value: v, text: o.fmt(v), color: s.color, y });
     }
-    return out;
+    return foldLastTags(out, o.fmt(0), lastTagCapacity(height, CHIP.h * pr));
   };
 
   const drawTags = (u: uPlot) => {
@@ -200,7 +233,7 @@ export function tags(o: TagsOpts): uPlot.Plugin {
       if (tag) chip(ctx, tag, right + CHIP.gap * pr, y, c.bg1, c.fg0, pr, 'left', l.color);
     }
 
-    const last = lastItems(u);
+    const last = lastItems(u, pr);
     for (const it of last) rule(ctx, right - 8 * pr, right, it.y, it.color, 2, 'solid', pr);
     chipStack(u, last, c, pr);
     ctx.restore();
@@ -260,7 +293,7 @@ export function tags(o: TagsOpts): uPlot.Plugin {
       init: (u: uPlot) => {
         axisChips.set(u, () => {
           const pr = uplotLib()?.pxRatio ?? 1;
-          const items = lastItems(u);
+          const items = lastItems(u, pr);
           const ys = stackY(u, items, pr);
           return items.map((it, k) => ({ text: it.text, y: (ys[k]! - u.bbox.top) / pr }));
         });

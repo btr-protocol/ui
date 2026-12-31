@@ -33,7 +33,7 @@ export interface InputProps extends Omit<HTMLAttributes<HTMLInputElement>, 'size
 // The boxed chrome, written once. The border is a class, not the `style={{ border: 'var(--border)' }}`
 // this carried since the first commit: an inline declaration outranks every selector, so
 // `focus:border-primary` and `input[aria-invalid='true']`'s red could never paint over it.
-const BOXED = `bg-bg-2 border border-line focus:border-primary focus-visible:outline-offset-0 ${BORDER_RADIUS}`;
+const BOXED = `bg-bg-2 border border-border hover:border-line focus:border-primary focus-visible:outline-offset-0 ${BORDER_RADIUS}`;
 
 // `amount` and `bare` are unboxed: no border, no fill, and no height/padding off the size scale.
 // They sit in a rail the caller already sized (a token row, a modal header, a swatch), so the

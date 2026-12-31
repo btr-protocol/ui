@@ -203,12 +203,13 @@
   /* Quiet overlay hairline: OPAQUE hex equivalent of fg-3 14% over bg-1 (~1.25:1), so canvas
      chart parsers (charts/colors.ts) read a real colour instead of a translucent color-mix. */
   --border-overlay: #343434;
-  --border-color: var(--border-overlay); /* decorative dividers only */
+  --border-color: var(--border-overlay); /* resting borders: dividers, controls, segments, cards */
   --chart-text: var(--fg-2); /* Chart axis labels */
   --chart-grid: color-mix(in srgb, var(--black) 92.5%, var(--white)); /* Chart grid hairlines, half a step above --bg-1. One flat mix: canvas colours are parsed by hand. */
   --chart-crosshair: color-mix(in srgb, var(--white) 30%, var(--black)); /* Crosshair and cursor rules: quieter than the axis text, one flat mix. */
-  /* Boundary of a CONTROL (input, select, switch, checkbox, segmented): >= 3:1 on bg-0..bg-4 (1.4.11); the same ramp rung as --fg-3.
-     --border-color stays for decorative dividers only. */
+  /* Strong edge: focus / hover / active only, >= 3:1 on bg-0..bg-4 (1.4.11); the same ramp rung as --fg-3.
+     Resting borders are the quiet --border-overlay (owner design decision 2026-12-31: subtle borders everywhere;
+     accessibility comes from :focus-visible outlines and hover states, never a 3:1 resting hairline). */
   --line-ui: var(--fg-3);
   --focus: var(--primary); /* focus ring and primary hover border: >= 3:1 on bg-0..bg-4 (kit.css :focus-visible, preset ring) */
   --border-color-primary: var(--focus);
@@ -246,7 +247,7 @@
   --fg-0: var(--ink);
   --fg-1: #2d2d29; /* secondary text, >= 7:1 on bg-0..bg-4 and ~1.35:1 steps from fg-2 */
   --fg-2: #41413b; /* muted text: >= 7:1 on bg-0..bg-4 */
-  --fg-3: #73726b; /* chrome and control borders (via --line-ui), never text: >= 3:1 on bg-0..bg-4 */
+  --fg-3: #73726b; /* chrome and strong (focus/hover) edges via --line-ui, never a resting border or text: >= 3:1 on bg-0..bg-4 */
 
   --bg-0: var(--paper);
   --bg-1: var(--raised);

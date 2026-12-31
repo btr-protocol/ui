@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type uPlot from 'uplot';
 import { useDom } from '../../../test/dom';
-import { nudge } from './tags';
+import { foldLastTags, lastTagCapacity, nudge } from './tags';
 
 useDom();
 
@@ -88,5 +88,90 @@ describe('last-value tags', () => {
     (tags({ fmt: String, last, crosshair: false, hLine: false, valueChip: false, timeChip: false }).hooks!.draw as (u: uPlot) => void)(u);
     expect(xs).toEqual([92, 100, 92, 100]);
     expect(chipsAt[1]! - chipsAt[0]!).toBeGreaterThanOrEqual(14);
+  });
+});
+
+
+describe('foldLastTags', () => {
+  const pct = (v: number) => (v === 0 ? '0%' : `${+(v * 100).toFixed(2)}%`);
+
+  test('13 series flat at 0% and one at 7.69% draw one 0% chip and the 7.69% chip', () => {
+    const items = [
+      ...Array.from({ length: 12 }, (_, i) => ({ idx: i + 1, value: 0, text: '0%' })),
+      { idx: 13, value: 0.0769, text: '7.69%' },
+    ];
+    expect(foldLastTags(items, '0%').map((x) => x.text)).toEqual(['0%', '7.69%']);
+  });
+
+  test('all series at zero drop their tags entirely', () => {
+    const items = Array.from({ length: 13 }, (_, i) => ({ idx: i + 1, value: 0, text: '0%' }));
+    expect(foldLastTags(items, '0%')).toEqual([]);
+  });
+
+  test('a single zero series keeps its chip; only duplicate readings collapse', () => {
+    expect(foldLastTags([{ text: '0%' }], '0%').map((x) => x.text)).toEqual(['0%']);
+    expect(foldLastTags([{ text: '0%' }, { text: '0%' }], '0%').map((x) => x.text)).toEqual(['0%']);
+  });
+
+  test('capacity drops the zero chip first, then keeps the readings that fit', () => {
+    const items = [{ text: '0%' }, { text: '1%' }, { text: '2%' }, { text: '3%' }];
+    expect(foldLastTags([{ text: '0%' }], '0%').map((x) => x.text)).toEqual(['0%']);
+    expect(foldLastTags(items, '0%', 2).map((x) => x.text)).toEqual(['1%', '2%']);
+    expect(foldLastTags([{ text: '0%' }, { text: '1%' }, { text: '2%' }], '0%', 2).map((x) => x.text)).toEqual(['1%', '2%']);
+    expect(foldLastTags([{ text: '0%' }, { text: '1%' }], '0%', 2).map((x) => x.text)).toEqual(['0%', '1%']);
+    expect(lastTagCapacity(87, 14)).toBe(6);
+    expect(lastTagCapacity(10, 14)).toBe(1);
+  });
+});
+
+describe('last-value tags on a crowded 13-series axis', () => {
+  const draw = async (vals: number[], height = 230) => {
+    for (const m of ['./theme', './tags']) delete require.cache[require.resolve(m)];
+    const { tags } = await import('./tags');
+    const chips: string[] = [];
+    const ticks: string[] = [];
+    const ctx = {
+      fillRect: () => {},
+      fillText: (t: string) => chips.push(t),
+      measureText: (t: string) => ({ width: t.length * 6 }),
+      moveTo: (x: number) => ticks.push(`m${x}`),
+      lineTo: (x: number) => ticks.push(`l${x}`),
+      save() {}, restore() {}, beginPath() {}, stroke() {}, setLineDash() {},
+    } as unknown as CanvasRenderingContext2D;
+    const data = [[1], ...vals.map((v) => [v])];
+    const series = [{}, ...vals.map(() => ({ show: true }))];
+    const u = {
+      ctx,
+      bbox: { left: 0, top: 0, width: 100, height },
+      // linear 0..1 axis over the plot height
+      valToPos: (v: number) => height - v * height,
+      series,
+      data,
+      cursor: {},
+      over: { addEventListener() {} },
+    } as unknown as uPlot;
+    const last = vals.map((_, i) => ({ idx: i + 1, color: `#00000${i % 10}` }));
+    const fmt = (v: number) => (v === 0 ? '0%' : `${+(v * 100).toFixed(2)}%`);
+    (tags({ fmt, last, crosshair: false, hLine: false, valueChip: false, timeChip: false }).hooks!.draw as (u: uPlot) => void)(u);
+    return { chips, ticks };
+  };
+
+  test('fixture: 12x 0% + 1x 7.69% draws 2 chips and 2 ticks, never 13 stacked', async () => {
+    const { chips, ticks } = await draw(Array.from({ length: 12 }, () => 0).concat(0.0769));
+    expect(chips).toEqual(['0%', '7.69%']);
+    expect(ticks).toHaveLength(4); // two 8px ticks = 4 endpoints
+  });
+
+  test('all-zero 13 series draw no chips at all', async () => {
+    const { chips, ticks } = await draw(Array.from({ length: 13 }, () => 0));
+    expect(chips).toEqual([]);
+    expect(ticks).toEqual([]);
+  });
+
+  test('distinct readings are capped to the plot height so no two chips overlap', async () => {
+    const vals = Array.from({ length: 13 }, (_, i) => (i + 1) / 13);
+    const { chips } = await draw(vals, 87);
+    expect(chips.length).toBeLessThanOrEqual(lastTagCapacity(87, 14));
+    expect(chips.length).toBeGreaterThan(0);
   });
 });

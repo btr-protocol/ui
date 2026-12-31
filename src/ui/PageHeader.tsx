@@ -28,9 +28,9 @@ export interface PageHeaderProps {
 export function PageHeader({ title, subtitle, crumbs, controls, actions }: PageHeaderProps) {
   const right = controls ?? actions;
   return (
-    <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
+    <header className="scroll-mt-[var(--chrome-t)] flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
       <div className="min-w-0">
-        <h1 className="break-words text-3xl font-semibold text-fg-0">
+        <h1 className="scroll-mt-[var(--chrome-t)] break-words text-3xl font-semibold text-fg-0">
           {crumbs?.map((c) => (
             <span key={c.href}>
               <a href={safeInternalHref(c.href)} onClick={c.onClick} className="rounded-sm text-fg-2 transition-colors hover:text-fg-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{c.label}</a>

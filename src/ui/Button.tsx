@@ -75,7 +75,7 @@ const buttonVariants = cva(
         // bg-glass, not bg-bg-1/80: the palette has no alpha channel, so a slash-opacity colour
         // compiled to nothing. `--glass` is the translucent token. No blur: at 92% it is invisible.
         secondary:
-          'border border-line bg-glass text-fg-1 hover:border-primary hover:bg-bg-primary',
+          'border border-border bg-glass text-fg-1 hover:border-primary hover:bg-bg-primary',
         ghost: 'border border-transparent bg-transparent text-fg-2 hover:bg-bg-3 hover:text-fg-0',
       },
       // `header`: a button in a HeaderBar takes the toolbar cell (TOOLBAR_CELL), no height of its own.

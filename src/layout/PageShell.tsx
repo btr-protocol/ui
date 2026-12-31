@@ -37,7 +37,7 @@ export function PageShell({
     );
   }
   return (
-    <section className={cn('w-full px-[var(--page-x)] py-6 space-y-6', className)}>
+    <section className={cn('w-full scroll-mt-[var(--chrome-t)] px-[var(--page-x)] py-6 space-y-6', className)}>
       {title && <PageHeader title={title} subtitle={subtitle} crumbs={crumbs} controls={controls ?? actions} />}
       {children}
     </section>

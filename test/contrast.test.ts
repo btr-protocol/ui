@@ -90,8 +90,8 @@ test('overlay surfaces (floating panel, select popover, modal card, footer sheet
   expect(src('styles/tailwind.preset.js')).toMatch(/'\.floating-panel': \{[^}]*border: '1px solid var\(--border-overlay\)'/);
   for (const [f, re] of [['ui/Select.tsx', /fixed z-dropdown[^"]*border border-overlay /], ['ui/BaseModal.tsx', /'surface fixed [^']*border border-overlay /], ['layout/Footer.tsx', /absolute bottom-full[^"]*border border-overlay /], ['ui/Feedback.tsx', /'surface pointer-events-auto[^']*border border-overlay/]] as const)
     expect(src(f), f).toMatch(re);
-  // Control boundaries stay >= 3:1 (1.4.11); the overlay hairline is quiet (~1.25:1 on bg-1 and
-  // bg-0) and OPAQUE so the canvas chart parser resolves it as a real colour.
+  // The strong edge token --line-ui stays >= 3:1 for focus / hover / active; the resting border
+  // hairline is quiet (~1.25:1 on bg-1 and bg-0) and OPAQUE so the canvas chart parser resolves it as a real colour.
   expect(dark['--border-width']).toBe('1px');
   // Parse the .light block itself: it either inherits the root 1px or declares 1px, never fractional.
   expect(lightOwn['--border-width'] ?? dark['--border-width']).toBe('1px');
@@ -108,16 +108,49 @@ test('overlay surfaces (floating panel, select popover, modal card, footer sheet
   }
 });
 
-test('interactive control boundaries use the 3:1 --line-ui, not the quiet overlay token', () => {
+// Owner design decision (2026-12-31): resting borders are quiet everywhere; controls, segments and
+// cards use the ~1.25-1.5:1 --border-overlay hairline, never the 3:1 --line-ui. Non-text contrast
+// (WCAG 1.4.11) is carried by the 2px :focus-visible outline (--focus, >= 3:1) and the hover state.
+test('resting control/segment/card borders use the quiet overlay token, never the strong --line-ui', () => {
   const src = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
   const groups = src('styles/button-group.css');
-  expect(groups).toContain('border: 1px solid var(--line-ui)');
-  expect(groups).toContain('border-inline-start: 1px solid var(--line-ui)');
+  expect(groups).toContain('border: 1px solid var(--border-overlay)');
+  expect(groups).toContain('border-inline-start: 1px solid var(--border-overlay)');
+  expect(groups).toContain('.tabs-panel {\n  border: 1px solid var(--border-overlay);');
+  expect(groups).not.toMatch(/border:\s*1px solid var\(--line-ui\)/);
   expect(groups).not.toContain('border: var(--border)');
-  expect(src('ui/DrillButton.tsx')).toContain('border border-line');
-  expect(src('ui/DrillButton.tsx')).not.toContain('border border-border');
-  expect(src('ui/SegmentedControl.tsx')).toContain('border-line');
-  expect(src('ui/TabStrip.tsx')).toContain('border-line border-t-2 border-t-primary');
+  expect(src('ui/DrillButton.tsx')).toContain('border border-border');
+  expect(src('ui/DrillButton.tsx')).not.toContain('border border-line');
+  expect(src('ui/Button.tsx')).toContain("'border border-border bg-glass text-fg-1 hover:border-primary");
+  expect(src('ui/Input.tsx')).toContain('border border-border hover:border-line focus:border-primary');
+  expect(src('ui/MultiInput.tsx')).toContain('border-border hover:border-line focus:border-primary');
+  expect(src('ui/SelectionList.tsx')).toContain('border border-border');
+  expect(src('ui/Switch.tsx')).toContain('border border-border');
+  expect(src('ui/Checkbox.tsx')).toContain('border border-border');
+  expect(src('ui/Slider.tsx')).toContain('border border-border');
+  expect(src('ui/SegmentedControl.tsx')).toContain('border-border [&+&]:border-l');
+  expect(src('ui/SegmentedControl.tsx')).not.toContain('border-line');
+  expect(src('ui/TabStrip.tsx')).toContain('border-border border-t-2 border-t-primary');
+  expect(src('ui/TabStrip.tsx')).not.toMatch(/'[^']*border-line[^']*'/);
+  for (const [name, vars] of Object.entries({ dark, light }))
+    for (const s of ['--bg-0', '--bg-1', '--glass@--bg-2']) {
+      const quiet = ratio(vars, '--border-overlay', s);
+      expect(quiet, `${name} resting border --border-overlay on ${s}`).toBeGreaterThanOrEqual(1.15);
+      expect(quiet, `${name} resting border --border-overlay on ${s}`).toBeLessThan(1.5);
+    }
+});
+
+test('focus and hover stay strong: 2px --focus outline and >= 3:1 accent edges', () => {
+  const src = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+  const kit = src('styles/kit.css');
+  expect(kit).toMatch(/:focus-visible \{\s*outline: 2px solid var\(--focus\);\s*outline-offset: 2px;/);
+  expect(src('ui/Button.tsx')).toContain('hover:border-primary');
+  expect(src('ui/DrillButton.tsx')).toContain('hover:border-primary');
+  expect(src('ui/Input.tsx')).toContain('focus:border-primary');
+  expect(src('ui/TabStrip.tsx')).toContain('border-t-2 border-t-primary');
+  for (const [name, vars] of Object.entries({ dark, light })) {
+    for (const s of [...SURF, ...TINT]) expect(ratio(vars, '--focus', s), `${name} --focus on ${s}`).toBeGreaterThanOrEqual(3);
+  }
 });
 
 test('prefers-contrast tokens compute to the 7:1 text ramp on every surface', () => {
