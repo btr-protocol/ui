@@ -34,7 +34,7 @@ const Checkbox: FunctionalComponent<CheckboxProps> = ({
         onChange={handleChange}
         disabled={disabled}
         className={cn(
-          'peer h-5 w-5 coarse:h-6 coarse:w-6 shrink-0 rounded-xs border border-border',
+          'peer h-5 w-5 coarse:h-6 coarse:w-6 shrink-0 rounded-xs border border-border hover:border-line',
           'disabled:cursor-not-allowed disabled:opacity-50',
           'appearance-none cursor-pointer',
           'checked:bg-bg-primary checked:border-primary',

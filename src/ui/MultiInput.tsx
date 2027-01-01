@@ -17,7 +17,7 @@ export interface MultiInputProps {
 }
 
 const multiInputVariants = cva(
-  'inline-flex items-center justify-center font-medium font-title text-center transition-colors focus:outline-none',
+  'inline-flex items-center justify-center font-medium font-title text-center transition-colors',
   {
     variants: {
       error: {

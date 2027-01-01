@@ -200,9 +200,9 @@
      "Nested radius"), so no component hard-codes a radius for its depth. */
   --r: 16px;
   --border-width: 1px;
-  /* Quiet overlay hairline: OPAQUE hex equivalent of fg-3 14% over bg-1 (~1.25:1), so canvas
-     chart parsers (charts/colors.ts) read a real colour instead of a translucent color-mix. */
-  --border-overlay: #343434;
+  /* Quiet resting hairline: OPAQUE hex, >= 1.15:1 on bg-0..bg-4 and glass (average <= 1.5, see
+     test/contrast.test.ts), so canvas chart parsers (charts/colors.ts) read a real colour. */
+  --border-overlay: #080808;
   --border-color: var(--border-overlay); /* resting borders: dividers, controls, segments, cards */
   --chart-text: var(--fg-2); /* Chart axis labels */
   --chart-grid: color-mix(in srgb, var(--black) 92.5%, var(--white)); /* Chart grid hairlines, half a step above --bg-1. One flat mix: canvas colours are parsed by hand. */
@@ -255,7 +255,7 @@
   --bg-3: #e4e3dc; /* hover */
   --bg-4: #dad9d1; /* active, pressed */
   --bg-5: #c9c8bf; /* strong border */
-  --border-color: #d9d8d0; /* quiet 1px line: 1.35:1 on raised, 1.25:1 on canvas */
+  --border-color: #cac9c0; /* quiet 1px line: >= 1.15:1 on bg-0..bg-4 and glass, avg 1.43:1 */
   --border-overlay: var(--border-color);
   --focus: #a85a00; /* focus ring and resting primary border: >= 3:1 on bg-0..bg-4 and the tints */
   --shadow-float: 0 1px 2px rgb(31 31 28 / 6%), 0 6px 16px rgb(31 31 28 / 8%);

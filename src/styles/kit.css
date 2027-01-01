@@ -54,7 +54,9 @@
 
 /* Validation feedback must never inherit focus/hover color interpolation. */
 input[aria-invalid="true"],
+input[aria-invalid="true"]:hover,
 select[aria-invalid="true"],
+select[aria-invalid="true"]:hover,
 input[aria-invalid="true"]:focus,
 select[aria-invalid="true"]:focus {
   border-color: var(--red);

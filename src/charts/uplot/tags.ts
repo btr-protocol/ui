@@ -77,31 +77,43 @@ export function lastTagCapacity(height: number, chipH: number): number {
 }
 
 /**
- * Last-value chips to draw for `items`, in paint order. A duplicate reading collapses to its first
- * series (13 legs flat at 0% draw ONE 0% chip, not 13); when several series share a plot
- * (`items.length > 2`) an all-zero tag list drops entirely (the baseline needs no text); and
- * `capacity` (plot height / chip height) caps the rest so `nudge` can never overlap chips to fit.
+ * Last-value chips to draw for `items`, in paint order. A duplicate reading collapses by VALUE to
+ * its first series (13 legs flat at 0 draw ONE 0% chip, not 13; two distinct values that merely
+ * format alike stay distinct); when several series share a plot (`items.length > 2`) a list whose
+ * readings are all actual zero drops entirely (the baseline needs no text); and `capacity`
+ * (plot height / chip height) caps the rest so `nudge` can never overlap chips to fit, pinning the
+ * extremes (highest and lowest readings) first and dropping an actual-zero chip before others.
  */
-export function foldLastTags<T extends { text: string }>(
+export function foldLastTags<T extends { value: number; text: string }>(
   items: readonly T[],
-  zeroText: string,
   capacity = Infinity,
 ): T[] {
   if (items.length === 0) return [];
-  const many = items.length > 2;
-  const out: T[] = [];
-  const seen = new Set<string>();
+  const seen = new Set<number>();
+  const unique: T[] = [];
   for (const it of items) {
-    if (seen.has(it.text)) continue;
-    seen.add(it.text);
-    out.push(it);
+    if (seen.has(it.value)) continue;
+    seen.add(it.value);
+    unique.push(it);
   }
-  if (many && out.every((it) => it.text === zeroText)) return [];
-  if (out.length <= capacity) return out;
-  // Over the plot height: drop the zero chip first, then keep the first readings that fit.
-  const nonZero = out.filter((it) => it.text !== zeroText);
-  const zero = out.filter((it) => it.text === zeroText);
-  return nonZero.length >= capacity ? nonZero.slice(0, capacity) : [...nonZero, ...zero].slice(0, capacity);
+  if (items.length > 2 && unique.every((it) => it.value === 0)) return [];
+  if (unique.length <= capacity) return unique;
+  const nonZero = unique.filter((it) => it.value !== 0);
+  const pool = nonZero.length >= capacity ? nonZero : unique;
+  let max: T | undefined;
+  let min: T | undefined;
+  for (const it of pool) {
+    if (!max || it.value > max.value) max = it;
+    if (!min || it.value < min.value) min = it;
+  }
+  const keep = new Set<T>();
+  if (max) keep.add(max);
+  if (keep.size < capacity && min) keep.add(min);
+  for (const it of pool) {
+    if (keep.size >= capacity) break;
+    keep.add(it);
+  }
+  return unique.filter((it) => keep.has(it));
 }
 
 /** Index of the entry of ascending `xs` nearest to `v` (ties go to the earlier one). */
@@ -204,7 +216,7 @@ export function tags(o: TagsOpts): uPlot.Plugin {
       const y = u.valToPos(v, scale, true);
       if (Number.isFinite(y) && y >= top && y <= top + height) out.push({ value: v, text: o.fmt(v), color: s.color, y });
     }
-    return foldLastTags(out, o.fmt(0), lastTagCapacity(height, CHIP.h * pr));
+    return foldLastTags(out, lastTagCapacity(height, CHIP.h * pr));
   };
 
   const drawTags = (u: uPlot) => {

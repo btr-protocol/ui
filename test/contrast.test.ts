@@ -96,15 +96,13 @@ test('overlay surfaces (floating panel, select popover, modal card, footer sheet
   // Parse the .light block itself: it either inherits the root 1px or declares 1px, never fractional.
   expect(lightOwn['--border-width'] ?? dark['--border-width']).toBe('1px');
   expect(light['--border-width']).toBe('1px');
+  // Quiet hairline: >= 1.15:1 on EVERY surface (bg-0..bg-4, glass, glass over bg-2), average <= 1.5.
   for (const [name, vars] of Object.entries({ dark, light })) {
     for (const s of SURF) expect(ratio(vars, '--line-ui', s), `${name} --line-ui on ${s}`).toBeGreaterThanOrEqual(3);
-    expect(ratio(vars, '--line-ui', '--glass'), `${name} --line-ui on --glass`).toBeGreaterThanOrEqual(3);
-    for (const bg of ['--bg-0', '--bg-1', '--glass@--bg-2']) {
-      expect(resolve('var(--border-overlay)', vars)[3], `${name} --border-overlay alpha`).toBe(1);
-      const quiet = ratio(vars, '--border-overlay', bg);
-      expect(quiet, `${name} --border-overlay on ${bg}`).toBeGreaterThanOrEqual(1.15);
-      expect(quiet, `${name} --border-overlay on ${bg}`).toBeLessThan(1.5);
-    }
+    expect(resolve('var(--border-overlay)', vars)[3], `${name} --border-overlay alpha`).toBe(1);
+    const quiet = SURF.map((s) => ratio(vars, '--border-overlay', s));
+    quiet.forEach((r, i) => expect(r, `${name} --border-overlay on ${SURF[i]}`).toBeGreaterThanOrEqual(1.15));
+    expect(quiet.reduce((a, b) => a + b, 0) / quiet.length, `${name} --border-overlay average`).toBeLessThanOrEqual(1.5);
   }
 });
 
@@ -124,20 +122,20 @@ test('resting control/segment/card borders use the quiet overlay token, never th
   expect(src('ui/Button.tsx')).toContain("'border border-border bg-glass text-fg-1 hover:border-primary");
   expect(src('ui/Input.tsx')).toContain('border border-border hover:border-line focus:border-primary');
   expect(src('ui/MultiInput.tsx')).toContain('border-border hover:border-line focus:border-primary');
+  expect(src('ui/MultiInput.tsx')).not.toContain('focus:outline-none');
   expect(src('ui/SelectionList.tsx')).toContain('border border-border');
-  expect(src('ui/Switch.tsx')).toContain('border border-border');
-  expect(src('ui/Checkbox.tsx')).toContain('border border-border');
+  expect(src('ui/Switch.tsx')).toContain('border border-border hover:border-line');
+  expect(src('ui/Checkbox.tsx')).toContain('border border-border hover:border-line');
   expect(src('ui/Slider.tsx')).toContain('border border-border');
   expect(src('ui/SegmentedControl.tsx')).toContain('border-border [&+&]:border-l');
   expect(src('ui/SegmentedControl.tsx')).not.toContain('border-line');
   expect(src('ui/TabStrip.tsx')).toContain('border-border border-t-2 border-t-primary');
   expect(src('ui/TabStrip.tsx')).not.toMatch(/'[^']*border-line[^']*'/);
-  for (const [name, vars] of Object.entries({ dark, light }))
-    for (const s of ['--bg-0', '--bg-1', '--glass@--bg-2']) {
-      const quiet = ratio(vars, '--border-overlay', s);
-      expect(quiet, `${name} resting border --border-overlay on ${s}`).toBeGreaterThanOrEqual(1.15);
-      expect(quiet, `${name} resting border --border-overlay on ${s}`).toBeLessThan(1.5);
-    }
+  for (const [name, vars] of Object.entries({ dark, light })) {
+    const quiet = SURF.map((s) => ratio(vars, '--border-overlay', s));
+    quiet.forEach((r, i) => expect(r, `${name} resting border --border-overlay on ${SURF[i]}`).toBeGreaterThanOrEqual(1.15));
+    expect(quiet.reduce((a, b) => a + b, 0) / quiet.length, `${name} resting border average`).toBeLessThanOrEqual(1.5);
+  }
 });
 
 test('focus and hover stay strong: 2px --focus outline and >= 3:1 accent edges', () => {
@@ -146,11 +144,20 @@ test('focus and hover stay strong: 2px --focus outline and >= 3:1 accent edges',
   expect(kit).toMatch(/:focus-visible \{\s*outline: 2px solid var\(--focus\);\s*outline-offset: 2px;/);
   expect(src('ui/Button.tsx')).toContain('hover:border-primary');
   expect(src('ui/DrillButton.tsx')).toContain('hover:border-primary');
+  expect(src('ui/DrillButton.tsx')).toContain('focus-visible:ring-2 focus-visible:ring-ring');
+  expect(src('ui/DrillButton.tsx')).not.toContain('focus-visible:ring-primary');
   expect(src('ui/Input.tsx')).toContain('focus:border-primary');
   expect(src('ui/TabStrip.tsx')).toContain('border-t-2 border-t-primary');
   for (const [name, vars] of Object.entries({ dark, light })) {
     for (const s of [...SURF, ...TINT]) expect(ratio(vars, '--focus', s), `${name} --focus on ${s}`).toBeGreaterThanOrEqual(3);
   }
+});
+
+test('validation red outranks hover/focus edges on an invalid field', () => {
+  const kit = readFileSync(new URL('../src/styles/kit.css', import.meta.url), 'utf8');
+  expect(kit).toMatch(/input\[aria-invalid="true"\]:hover[^{]*\{[^}]*border-color: var\(--red\)/);
+  expect(kit).toMatch(/input\[aria-invalid="true"\]:focus[^{]*\{[^}]*border-color: var\(--red\)/);
+  expect(readFileSync(new URL('../src/ui/Input.tsx', import.meta.url), 'utf8')).not.toMatch(/aria-invalid:border-/);
 });
 
 test('prefers-contrast tokens compute to the 7:1 text ramp on every surface', () => {

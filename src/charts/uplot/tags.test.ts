@@ -94,33 +94,52 @@ describe('last-value tags', () => {
 
 describe('foldLastTags', () => {
   const pct = (v: number) => (v === 0 ? '0%' : `${+(v * 100).toFixed(2)}%`);
+  const tag = (value: number, text = pct(value)) => ({ value, text });
 
   test('13 series flat at 0% and one at 7.69% draw one 0% chip and the 7.69% chip', () => {
-    const items = [
-      ...Array.from({ length: 12 }, (_, i) => ({ idx: i + 1, value: 0, text: '0%' })),
-      { idx: 13, value: 0.0769, text: '7.69%' },
-    ];
-    expect(foldLastTags(items, '0%').map((x) => x.text)).toEqual(['0%', '7.69%']);
+    const items = [...Array.from({ length: 12 }, () => tag(0)), tag(0.0769)];
+    expect(foldLastTags(items).map((x) => x.text)).toEqual(['0%', '7.69%']);
   });
 
-  test('all series at zero drop their tags entirely', () => {
-    const items = Array.from({ length: 13 }, (_, i) => ({ idx: i + 1, value: 0, text: '0%' }));
-    expect(foldLastTags(items, '0%')).toEqual([]);
+  test('duplicate readings collapse by value, not by formatted text: distinct values that format alike both survive', () => {
+    const items = [tag(0.001, '0.10%'), tag(0.001, '0.10%'), tag(0.0014, '0.10%')];
+    expect(foldLastTags(items).map((x) => x.value)).toEqual([0.001, 0.0014]);
+  });
+
+  test('all series at actual zero drop their tags entirely', () => {
+    const items = Array.from({ length: 13 }, () => tag(0));
+    expect(foldLastTags(items)).toEqual([]);
+  });
+
+  test('actual-zero detection, not text: a tiny non-zero reading that formats like zero is not dropped', () => {
+    const tiny = [tag(0, '0%'), tag(0, '0%'), tag(0.0001, '0%'), tag(0.0002, '0%')];
+    expect(foldLastTags(tiny).map((x) => x.value)).toEqual([0, 0.0001, 0.0002]);
+    const allTiny = [tag(0.0001, '0%'), tag(0.0002, '0%'), tag(0.0003, '0%')];
+    expect(foldLastTags(allTiny).map((x) => x.value)).toEqual([0.0001, 0.0002, 0.0003]);
   });
 
   test('a single zero series keeps its chip; only duplicate readings collapse', () => {
-    expect(foldLastTags([{ text: '0%' }], '0%').map((x) => x.text)).toEqual(['0%']);
-    expect(foldLastTags([{ text: '0%' }, { text: '0%' }], '0%').map((x) => x.text)).toEqual(['0%']);
+    expect(foldLastTags([tag(0)]).map((x) => x.text)).toEqual(['0%']);
+    expect(foldLastTags([tag(0), tag(0)]).map((x) => x.text)).toEqual(['0%']);
   });
 
-  test('capacity drops the zero chip first, then keeps the readings that fit', () => {
-    const items = [{ text: '0%' }, { text: '1%' }, { text: '2%' }, { text: '3%' }];
-    expect(foldLastTags([{ text: '0%' }], '0%').map((x) => x.text)).toEqual(['0%']);
-    expect(foldLastTags(items, '0%', 2).map((x) => x.text)).toEqual(['1%', '2%']);
-    expect(foldLastTags([{ text: '0%' }, { text: '1%' }, { text: '2%' }], '0%', 2).map((x) => x.text)).toEqual(['1%', '2%']);
-    expect(foldLastTags([{ text: '0%' }, { text: '1%' }], '0%', 2).map((x) => x.text)).toEqual(['0%', '1%']);
+  test('capacity pins the extremes (max and min readings) and drops an actual-zero chip first', () => {
+    const items = [tag(0), tag(0.01), tag(0.02), tag(0.03)];
+    // max 3% and min 1% survive; zero is dropped first, then the middle reading is cut.
+    expect(foldLastTags(items, 2).map((x) => x.text)).toEqual(['1%', '3%']);
+    const zeroFirst = [tag(0), tag(0.01), tag(0.02)];
+    expect(foldLastTags(zeroFirst, 2).map((x) => x.text)).toEqual(['1%', '2%']);
+    // With room for both the extremes and the zero there is nothing to cut.
+    expect(foldLastTags([tag(0), tag(0.01)], 2).map((x) => x.text)).toEqual(['0%', '1%']);
+    // One slot: the highest reading survives.
+    expect(foldLastTags([tag(0.01), tag(0.03), tag(0.02)], 1).map((x) => x.text)).toEqual(['3%']);
     expect(lastTagCapacity(87, 14)).toBe(6);
     expect(lastTagCapacity(10, 14)).toBe(1);
+  });
+
+  test('negative and positive extremes both survive the cap, in paint order', () => {
+    const items = [tag(-0.05), tag(0.01), tag(0.02), tag(0.03)];
+    expect(foldLastTags(items, 2).map((x) => x.value)).toEqual([-0.05, 0.03]);
   });
 });
 

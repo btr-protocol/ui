@@ -81,6 +81,40 @@ export function Slider({
   };
   const endDrag = () => setIsDragging(false);
 
+  // Keyboard: arrows step, Home/End jump to the ends, Page keys take ten steps; the value snaps to
+  // the range and only fires when it actually changed.
+  const handleKeyDown = (e: KeyboardEvent) => {
+    if (disabled || readOnly) return;
+    let raw: number;
+    switch (e.key) {
+      case 'ArrowRight':
+      case 'ArrowUp':
+        raw = currentValue + step;
+        break;
+      case 'ArrowLeft':
+      case 'ArrowDown':
+        raw = currentValue - step;
+        break;
+      case 'PageUp':
+        raw = currentValue + step * 10;
+        break;
+      case 'PageDown':
+        raw = currentValue - step * 10;
+        break;
+      case 'Home':
+        raw = min;
+        break;
+      case 'End':
+        raw = max;
+        break;
+      default:
+        return;
+    }
+    e.preventDefault();
+    const next = Math.min(max, Math.max(min, Number(raw.toPrecision(12))));
+    if (next !== currentValue) onValueChange?.([next]);
+  };
+
   // Generate tick marks
   const ticks = useMemo(() => {
     if (!showTicks) return [];
@@ -100,9 +134,19 @@ export function Slider({
       <div className={cn('relative w-full', showTicks && 'mb-4')}>
         <div
           ref={sliderRef}
+          role="slider"
+          tabIndex={disabled ? -1 : 0}
+          aria-valuemin={min}
+          aria-valuemax={max}
+          aria-valuenow={currentValue}
+          aria-valuetext={displayValue}
+          aria-orientation="horizontal"
+          aria-disabled={disabled || undefined}
+          aria-readonly={readOnly || undefined}
           className={cn(
             // `before` widens the hit area to ~30dp above/below the 6px track; touch-none hands the drag to us.
             'relative h-1.5 touch-none rounded-full cursor-pointer select-none bg-bg-3 slider-hit',
+            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg-0',
             disabled && 'opacity-50 cursor-not-allowed',
             readOnly && 'cursor-default',
             className,
@@ -111,6 +155,7 @@ export function Slider({
           onPointerMove={handlePointerMove}
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
+          onKeyDown={handleKeyDown}
         >
           {/* Track fill */}
           <div
