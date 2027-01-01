@@ -91,17 +91,24 @@ test('overlay surfaces (floating panel, select popover, modal card, footer sheet
   for (const [f, re] of [['ui/Select.tsx', /fixed z-dropdown[^"]*border border-overlay /], ['ui/BaseModal.tsx', /'surface fixed [^']*border border-overlay /], ['layout/Footer.tsx', /absolute bottom-full[^"]*border border-overlay /], ['ui/Feedback.tsx', /'surface pointer-events-auto[^']*border border-overlay/]] as const)
     expect(src(f), f).toMatch(re);
   // The strong edge token --line-ui stays >= 3:1 for focus / hover / active; the resting border
-  // hairline is quiet (~1.25:1 on bg-1 and bg-0) and OPAQUE so the canvas chart parser resolves it as a real colour.
+  // hairline is quiet on every surface (dark translucent fg-3 mix, light opaque warm grey; the
+  // canvas chart parser composites alpha over --bg-1).
   expect(dark['--border-width']).toBe('1px');
   // Parse the .light block itself: it either inherits the root 1px or declares 1px, never fractional.
   expect(lightOwn['--border-width'] ?? dark['--border-width']).toBe('1px');
   expect(light['--border-width']).toBe('1px');
-  // Quiet hairline: >= 1.15:1 on EVERY surface (bg-0..bg-4, glass, glass over bg-2), average <= 1.5.
+  // Quiet hairline: >= 1.15:1 and <= 1.6:1 on EVERY surface (bg-0..bg-4, glass, glass over bg-2),
+  // average <= 1.5 (no average-only hiding). Dark is translucent and must composite; light opaque.
   for (const [name, vars] of Object.entries({ dark, light })) {
     for (const s of SURF) expect(ratio(vars, '--line-ui', s), `${name} --line-ui on ${s}`).toBeGreaterThanOrEqual(3);
-    expect(resolve('var(--border-overlay)', vars)[3], `${name} --border-overlay alpha`).toBe(1);
+    const alpha = resolve('var(--border-overlay)', vars)[3];
+    if (name === 'dark') expect(alpha, 'dark --border-overlay alpha').toBeGreaterThan(0);
+    else expect(alpha, 'light --border-overlay alpha').toBe(1);
     const quiet = SURF.map((s) => ratio(vars, '--border-overlay', s));
-    quiet.forEach((r, i) => expect(r, `${name} --border-overlay on ${SURF[i]}`).toBeGreaterThanOrEqual(1.15));
+    quiet.forEach((r, i) => {
+      expect(r, `${name} --border-overlay on ${SURF[i]}`).toBeGreaterThanOrEqual(1.15);
+      expect(r, `${name} --border-overlay on ${SURF[i]}`).toBeLessThanOrEqual(1.6);
+    });
     expect(quiet.reduce((a, b) => a + b, 0) / quiet.length, `${name} --border-overlay average`).toBeLessThanOrEqual(1.5);
   }
 });
@@ -133,7 +140,10 @@ test('resting control/segment/card borders use the quiet overlay token, never th
   expect(src('ui/TabStrip.tsx')).not.toMatch(/'[^']*border-line[^']*'/);
   for (const [name, vars] of Object.entries({ dark, light })) {
     const quiet = SURF.map((s) => ratio(vars, '--border-overlay', s));
-    quiet.forEach((r, i) => expect(r, `${name} resting border --border-overlay on ${SURF[i]}`).toBeGreaterThanOrEqual(1.15));
+    quiet.forEach((r, i) => {
+      expect(r, `${name} resting border --border-overlay on ${SURF[i]}`).toBeGreaterThanOrEqual(1.15);
+      expect(r, `${name} resting border --border-overlay on ${SURF[i]}`).toBeLessThanOrEqual(1.6);
+    });
     expect(quiet.reduce((a, b) => a + b, 0) / quiet.length, `${name} resting border average`).toBeLessThanOrEqual(1.5);
   }
 });

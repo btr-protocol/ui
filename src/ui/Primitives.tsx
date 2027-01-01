@@ -16,6 +16,8 @@ const FORM_ROW_GAP: Record<FormRowGap, string> = {
 
 export interface FormRowProps {
   label: ComponentChildren;
+  /** Id of the control this label names: renders the label as a real <label for> instead of a span. */
+  htmlFor?: string;
   value?: ComponentChildren;
   children?: ComponentChildren;
   gap?: FormRowGap;
@@ -26,6 +28,7 @@ export interface FormRowProps {
 
 export function FormRow({
   label,
+  htmlFor,
   value,
   children,
   gap,
@@ -35,7 +38,11 @@ export function FormRow({
 }: FormRowProps) {
   return (
     <div className={cn('flex items-center justify-between', gap && FORM_ROW_GAP[gap], className)}>
-      <span className={cn('min-w-0', labelClassName)}>{label}</span>
+      {htmlFor ? (
+        <label htmlFor={htmlFor} className={cn('min-w-0', labelClassName)}>{label}</label>
+      ) : (
+        <span className={cn('min-w-0', labelClassName)}>{label}</span>
+      )}
       <span className={cn('shrink-0 text-right', valueClassName)}>{value ?? children}</span>
     </div>
   );

@@ -76,27 +76,32 @@ export function lastTagCapacity(height: number, chipH: number): number {
   return Math.max(1, Math.floor(height / chipH));
 }
 
+/** Reading epsilon for tag dedupe: equal within float noise AND the same formatted text collapse. */
+const TAG_EPS = 1e-12;
+const sameReading = (a: number, b: number) => Math.abs(a - b) <= TAG_EPS * Math.max(1, Math.abs(a), Math.abs(b));
+
 /**
- * Last-value chips to draw for `items`, in paint order. A duplicate reading collapses by VALUE to
- * its first series (13 legs flat at 0 draw ONE 0% chip, not 13; two distinct values that merely
- * format alike stay distinct); when several series share a plot (`items.length > 2`) a list whose
- * readings are all actual zero drops entirely (the baseline needs no text); and `capacity`
- * (plot height / chip height) caps the rest so `nudge` can never overlap chips to fit, pinning the
- * extremes (highest and lowest readings) first and dropping an actual-zero chip before others.
+ * Last-value chips to draw for `items`, in paint order.
+ * - Dedupe: collapse only series whose values are equal within the display epsilon AND whose
+ *   formatted text is the same (13 legs flat at 0 draw ONE 0% chip; two distinct values that merely
+ *   format alike both stay).
+ * - Zero drop: when more than two series share the plot and EVERY actual value is 0, drop all tags
+ *   (the baseline needs no text). Two all-zero series collapse to one chip like any duplicate.
+ * - Capacity (plot height / chip height): `<= 0` draws none. Otherwise keep the highest and lowest
+ *   readings and the last series first (dropping an actual-zero chip when room is short), then fill
+ *   in paint order so `nudge` can never overlap chips to fit.
  */
 export function foldLastTags<T extends { value: number; text: string }>(
   items: readonly T[],
   capacity = Infinity,
 ): T[] {
-  if (items.length === 0) return [];
-  const seen = new Set<number>();
+  if (items.length === 0 || capacity <= 0) return [];
   const unique: T[] = [];
   for (const it of items) {
-    if (seen.has(it.value)) continue;
-    seen.add(it.value);
+    if (unique.some((seen) => seen.text === it.text && sameReading(seen.value, it.value))) continue;
     unique.push(it);
   }
-  if (items.length > 2 && unique.every((it) => it.value === 0)) return [];
+  if (items.length > 2 && items.every((it) => it.value === 0)) return [];
   if (unique.length <= capacity) return unique;
   const nonZero = unique.filter((it) => it.value !== 0);
   const pool = nonZero.length >= capacity ? nonZero : unique;
@@ -109,6 +114,8 @@ export function foldLastTags<T extends { value: number; text: string }>(
   const keep = new Set<T>();
   if (max) keep.add(max);
   if (keep.size < capacity && min) keep.add(min);
+  const last = pool[pool.length - 1];
+  if (last && keep.size < capacity) keep.add(last);
   for (const it of pool) {
     if (keep.size >= capacity) break;
     keep.add(it);

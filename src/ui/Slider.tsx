@@ -1,8 +1,8 @@
 import { cn } from '../lib/cn';
-import type { Ref } from 'preact';
+import type { HTMLAttributes, Ref } from 'preact';
 import { useCallback, useMemo, useRef, useState } from 'preact/hooks';
 
-interface SliderProps {
+export interface SliderProps extends Omit<HTMLAttributes<HTMLDivElement>, 'value' | 'defaultValue' | 'children' | 'ref'> {
   value?: number[];
   defaultValue?: number[];
   min?: number;
@@ -34,6 +34,7 @@ export function Slider({
   tickCount = 5,
   readOnly = false,
   ref,
+  ...rest
 }: SliderProps) {
   const [isDragging, setIsDragging] = useState(false);
   const sliderRef = useRef<HTMLDivElement>(null);
@@ -54,7 +55,7 @@ export function Slider({
     (pos: number): number => {
       const clampedPos = Math.max(0, Math.min(1, pos));
       const val = min + clampedPos * (max - min);
-      const roundedVal = Math.round(val / step) * step;
+      const roundedVal = min + Math.round((val - min) / step) * step;
       return Math.min(Math.max(roundedVal, min), max);
     },
     [min, max, step],
@@ -111,7 +112,9 @@ export function Slider({
         return;
     }
     e.preventDefault();
-    const next = Math.min(max, Math.max(min, Number(raw.toPrecision(12))));
+    // Same min-relative grid as the pointer snap: an off-grid value lands on the nearest step.
+    const snapped = min + Math.round((raw - min) / step) * step;
+    const next = Math.min(max, Math.max(min, Number(snapped.toPrecision(12))));
     if (next !== currentValue) onValueChange?.([next]);
   };
 
@@ -134,6 +137,7 @@ export function Slider({
       <div className={cn('relative w-full', showTicks && 'mb-4')}>
         <div
           ref={sliderRef}
+          {...rest}
           role="slider"
           tabIndex={disabled ? -1 : 0}
           aria-valuemin={min}
@@ -167,8 +171,8 @@ export function Slider({
           {!readOnly && (
             <div
               className={cn(
-                // Border, not fill, carries the thumb: --white on the compressed light track is
-                // only 1.21:1, so the disc alone would dissolve into it.
+                // The thumb fill (bg-ring, >= 3:1 on every surface) carries the control; its border
+                // is the same quiet resting hairline as every other control.
                 'fc-fill absolute top-1/2 w-3 h-3 coarse:w-5 coarse:h-5 bg-ring border border-border rounded-full transform -translate-y-1/2 -translate-x-1/2 transition-all duration-75 z-raised shadow-lg',
                 isDragging && 'scale-110',
                 !disabled && 'hover:scale-105',

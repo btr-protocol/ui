@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { render } from 'preact';
-import { Slider } from '../src';
+import { SettingRow, Slider } from '../src';
 import { useDom } from './dom';
 
 useDom();
@@ -64,3 +64,41 @@ describe('Slider keyboard accessibility', () => {
     expect(readOnly.seen).toEqual([]);
   });
 });
+
+describe('Slider accessible name and min-relative keyboard snap', () => {
+  const mount = (vnode: preact.ComponentChild) => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    render(vnode, host);
+    return host;
+  };
+
+  test('SettingRow htmlFor names the slider through label for and aria-label', () => {
+    const host = mount(
+      <SettingRow label="Ring count" htmlFor="ring-slider">
+        <Slider id="ring-slider" aria-label="Ring count" value={[8]} min={4} max={32} step={1} />
+      </SettingRow>,
+    );
+    const slider = host.querySelector('[role="slider"]')!;
+    const label = host.querySelector('label')!;
+    expect(label.getAttribute('for')).toBe('ring-slider');
+    expect(slider.id).toBe('ring-slider');
+    expect(slider.getAttribute('aria-label')).toBe('Ring count');
+    expect(label.textContent).toContain('Ring count');
+    host.remove();
+  });
+
+  test('arrow keys snap on the same min-relative grid as pointer dragging (off-grid value)', () => {
+    const host = mount(
+      <Slider value={[14]} min={2} max={100} step={5} onValueChange={(v) => (seen = v)} />,
+    );
+    const el = host.querySelector('[role="slider"]') as HTMLElement;
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    // min=2, step=5 grid: 2, 7, 12, 17 ...; 14 + 5 = 19 snaps to 17 (not 19, not 20).
+    expect(seen).toEqual([17]);
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
+    expect(seen).toEqual([7]);
+    host.remove();
+  });
+});
+let seen: number[] = [];

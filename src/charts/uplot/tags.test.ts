@@ -69,6 +69,27 @@ describe('value gutter with tags', () => {
   });
 });
 
+describe('value gutter with crowded all-zero series', () => {
+  test('dropped tags leave the value axis tick labels untouched', async () => {
+    for (const m of ['./theme', './tags']) delete require.cache[require.resolve(m)];
+    const { axisChips, valueAxis } = await import('./theme');
+    const { tags } = await import('./tags');
+    const u = {
+      bbox: { left: 0, top: 0, width: 100, height: 100 },
+      valToPos: () => 50,
+      series: [{}, ...Array.from({ length: 13 }, () => ({ show: true }))],
+      data: [[1], ...Array.from({ length: 13 }, () => [0])],
+      over: { addEventListener() {} },
+    } as unknown as uPlot;
+    const last = Array.from({ length: 13 }, (_, i) => ({ idx: i + 1, color: '#111111' }));
+    (tags({ fmt: (v) => `${+(v * 100).toFixed(2)}%`, last }).hooks!.init as (u: uPlot) => void)(u);
+    expect(axisChips.get(u)?.()).toEqual([]);
+    const axis = valueAxis((v) => `${v}%`);
+    const labels = (axis.values as (u: uPlot, s: number[]) => string[])(u, [0, 50, 100]);
+    expect(labels).toEqual(['0%', '50%', '100%']);
+  });
+});
+
 describe('last-value tags', () => {
   test('an 8px tick per series at its level, chips pushed apart', async () => {
     for (const m of ['./theme', './tags']) delete require.cache[require.resolve(m)];
@@ -101,9 +122,12 @@ describe('foldLastTags', () => {
     expect(foldLastTags(items).map((x) => x.text)).toEqual(['0%', '7.69%']);
   });
 
-  test('duplicate readings collapse by value, not by formatted text: distinct values that format alike both survive', () => {
+  test('duplicate readings collapse only when value-epsilon AND formatted text both match', () => {
     const items = [tag(0.001, '0.10%'), tag(0.001, '0.10%'), tag(0.0014, '0.10%')];
     expect(foldLastTags(items).map((x) => x.value)).toEqual([0.001, 0.0014]);
+    // Float noise around the same reading collapses; the same value in a different formatted text does not.
+    expect(foldLastTags([tag(0, '0%'), tag(1e-16, '0%')]).map((x) => x.value)).toEqual([0]);
+    expect(foldLastTags([tag(1, '1%'), tag(1, '$1')]).map((x) => x.text)).toEqual(['1%', '$1']);
   });
 
   test('all series at actual zero drop their tags entirely', () => {
@@ -140,6 +164,17 @@ describe('foldLastTags', () => {
   test('negative and positive extremes both survive the cap, in paint order', () => {
     const items = [tag(-0.05), tag(0.01), tag(0.02), tag(0.03)];
     expect(foldLastTags(items, 2).map((x) => x.value)).toEqual([-0.05, 0.03]);
+  });
+
+  test('the last series survives after max and min, then paint order fills', () => {
+    const items = [tag(0.01), tag(0.02), tag(0.03), tag(0.015)];
+    expect(foldLastTags(items, 3).map((x) => x.value)).toEqual([0.01, 0.03, 0.015]);
+    expect(foldLastTags(items, 2).map((x) => x.value)).toEqual([0.01, 0.03]);
+  });
+
+  test('capacity <= 0 draws no chips', () => {
+    expect(foldLastTags([tag(0.01), tag(0.02)], 0)).toEqual([]);
+    expect(foldLastTags([tag(0.01), tag(0.02)], -3)).toEqual([]);
   });
 });
 
